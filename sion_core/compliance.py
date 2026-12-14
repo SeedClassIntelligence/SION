@@ -19,7 +19,9 @@ ALL_BUILD_STAGES = tuple(f"B{i:02d}" for i in range(1, 13))
 CORE_VERIFIED_STAGES = ("B01", "B02", "B03", "B04", "B05")
 DEFENSE_VERIFIED_STAGES = ("B06", "B07", "B08", "B09")
 VERIFIED_STAGES_B01_TO_B09 = CORE_VERIFIED_STAGES + DEFENSE_VERIFIED_STAGES
+VERIFIED_STAGES_B01_TO_B10 = VERIFIED_STAGES_B01_TO_B09 + ("B10",)
 PENDING_RUNTIME_STAGES = ("B10", "B11", "B12")
+PENDING_AFTER_B10_STAGES = ("B11", "B12")
 
 
 @dataclass(frozen=True)
@@ -35,6 +37,7 @@ class ComplianceStandingReport:
     spiritual_genome_boot_passed: bool
     evidence_ledger_intact: bool
     defense_complex_verified: bool
+    b10_runtime_harness_verified: bool
     material_update_reassessment_required: bool
     honesty_statement: str
 
@@ -42,8 +45,9 @@ class ComplianceStandingReport:
 def assess_core_compliance(
     core: SionConstitutionalCore,
     *,
+    organism: object | None = None,
     product_id: str = "sion-core",
-    product_version: str = "0.2.0",
+    product_version: str = "0.3.0",
     material_update_pending: bool = False,
     reassessment_completed: bool = True,
 ) -> tuple[ComplianceStandingReport, ProductComplianceManifest]:
@@ -52,8 +56,14 @@ def assess_core_compliance(
     boot_ok = core.boot_report.passed
     ledger_ok = core.evidence_ledger.verify_chain_integrity()
     defense_ok = core.verify_defense_complex_integrity()
+    b10_ok = bool(organism is not None and getattr(organism, "verify_organism_integrity", lambda: False)())
 
-    if boot_ok and ledger_ok and defense_ok and not reassess_needed:
+    if boot_ok and ledger_ok and defense_ok and b10_ok and not reassess_needed:
+        level = "OSP-C1"
+        label = "Constitutional, Defense & Runtime Harness Core Verified (B01-B10 Verified; B11-B12 Pending)"
+        verified = VERIFIED_STAGES_B01_TO_B10
+        pending = PENDING_AFTER_B10_STAGES
+    elif boot_ok and ledger_ok and defense_ok and not reassess_needed:
         level = "OSP-C1"
         label = "Constitutional & Sovereign Defense Core Verified (B01-B09 Verified; B10-B12 Pending)"
         verified = VERIFIED_STAGES_B01_TO_B09
@@ -94,18 +104,37 @@ def assess_core_compliance(
         spiritual_genome_boot_passed=boot_ok,
         evidence_ledger_intact=ledger_ok,
         defense_complex_verified=defense_ok,
+        b10_runtime_harness_verified=b10_ok,
         material_update_reassessment_required=reassess_needed,
         honesty_statement=(
             "B01-B05 Constitutional Core (Ed25519 Seed Signatures, 15 Typed Contracts, FW-01..FW-04, "
-            "Append-Only Evidence Ledger) and B06-B09 Live Sovereign Defense Complex (SPD-F01..F07, "
+            "Append-Only Evidence Ledger), B06-B09 Live Sovereign Defense Complex (SPD-F01..F07, "
             "11-field Moral Genome, CTP, SPDI-A001, SEEDSHIELD, BREATH CHECK, ARM(S), 6 Archetypes, "
             "SSIU L0-L4, SwarmLock, Intent Mirror, Origin Drift Sensor, 7-state Guardian + Safe "
-            "Non-Operation + R2P2 + single-use Ed25519 Guardian Unlock, Spiritual Defense Replay) "
-            "are verified. OSP-C2..OSP-C5 are NOT claimed until B10-B12 (Master/8 Sub-Harnesses, "
-            "OS/container product enforcement boundaries, and independent assessment) pass."
+            "Non-Operation + R2P2 + single-use Ed25519 Guardian Unlock, Spiritual Defense Replay), "
+            "and (when booted as SionOrganism) B10 Internal SCIA Runtime Physiology (H00 Master + "
+            "H01-H08 Sub-Harnesses, 43-processor deterministic zero-LLM SeedFlow, SeedLink REUSE->COMPOSE->"
+            "CONSTRUCT Auto MIKH Constructor, BIONETIKS 37-agent S3 Expert Runtime, S4-S8 live loop, "
+            "read-only MCO, and non-strippable Original Seed Creator Attribution) are verified. "
+            "OSP-C2..OSP-C5 are NOT claimed until B11-B12 (OS/container product enforcement boundaries "
+            "and independent external assessment) pass."
         ),
     )
     return report, manifest
+
+
+def boot_sion_organism(
+    manifest_path: str | None = None,
+    *,
+    expected_manifest_sha256: str | None = None,
+):
+    """One-call canonical boot of SION — The Embodied Sovereign Organism (B01-B10)."""
+    from sion_core.runtime.master_harness import SionOrganism
+
+    core = boot_sion_constitutional_core(
+        manifest_path, expected_manifest_sha256=expected_manifest_sha256
+    )
+    return SionOrganism(core)
 
 
 def boot_sion_constitutional_core(

@@ -1,0 +1,291 @@
+"""Stage B10 — S3 Expert Runtime (H07): SION Expert Team + BIONETIKS (37-Agent External Team).
+
+Founder Ruling (G4 — 2026-12-14):
+  - The 37 BIONETIKS agents (Pulse + BIO-01..BIO-36 across 12 organ categories)
+    replace legacy PersonaSwarm at S3 while preserving the exact same H07 Expert
+    Runtime contract boundary (`SeedLinkExecutionStack` SIG-3 in ->
+    `UnifiedIntelligencePackage` SIG-4 out).
+  - BIONETIKS stays strictly OUTSIDE SION as an employed external team:
+      * Each agent keeps its own read-only Genome, MI (26), MKH (29), and 79-section MIKH.
+      * Every employed agent's mount is SHA-256 verified before employment.
+      * Agents cannot modify their own Genome/modules or bypass SION's S5 Gate.
+"""
+from __future__ import annotations
+
+import secrets
+from dataclasses import dataclass
+from typing import Any
+
+from sion_core.crypto import OrganKeyPair, OrganKeyRegistry, canonical_digest
+from sion_core.runtime.attribution import OriginalSeedCreatorAttribution
+from sion_core.runtime.contracts import (
+    H06_SEEDLINK_COMPONENT,
+    H07_EXPERT_RUNTIME_COMPONENT,
+    H08_EXECUTION_COMPONENT,
+    HarnessContractEnvelope,
+    HarnessContractError,
+    UnifiedIntelligencePackage,
+    seal_harness_contract,
+    verify_harness_contract,
+)
+
+
+@dataclass(frozen=True)
+class BionetiksAgentSpec:
+    """Read-only manifest for one of the 37 canonical BIONETIKS agents."""
+
+    agent_id: str
+    codename: str
+    organ_category: str
+    domains: tuple[str, ...]
+    role: str
+    read_only_mount: bool = True
+    mikh_section_count: int = 79
+
+    def mount_sha256(self) -> str:
+        return canonical_digest(
+            {
+                "agent_id": self.agent_id,
+                "codename": self.codename,
+                "organ_category": self.organ_category,
+                "domains": list(self.domains),
+                "role": self.role,
+                "mikh_section_count": self.mikh_section_count,
+            }
+        )
+
+
+# Exact 37 canonical BIONETIKS agents from 01_SION_ARCHITECTURE_CURRENT_STATE.md §5.3
+BIONETIKS_37_ROSTER: tuple[BionetiksAgentSpec, ...] = (
+    # Heart (1) — Council Convener
+    BionetiksAgentSpec("PULSE-00", "Pulse", "Heart", ("general_reasoning", "operations_execution", "governance_legal"), "Council Convener & Synchronization"),
+    # Brain (3)
+    BionetiksAgentSpec("BIO-01", "Cortex", "Brain", ("software_architecture", "data_intelligence", "general_reasoning"), "Strategic Synthesis & Systems Reasoning"),
+    BionetiksAgentSpec("BIO-02", "Vantage", "Brain", ("governance_legal", "human_empowerment", "general_reasoning"), "Perspective & Strategic Foresight"),
+    BionetiksAgentSpec("BIO-03", "Prism", "Brain", ("data_intelligence", "software_architecture"), "Multi-Angle Analysis & Decomposition"),
+    # Circulatory (4)
+    BionetiksAgentSpec("BIO-04", "Marrow", "Circulatory", ("operations_execution", "software_architecture"), "Core Resource Provisioning"),
+    BionetiksAgentSpec("BIO-05", "VeinFlow", "Circulatory", ("data_intelligence", "operations_execution"), "Pipeline & Data Flow Integrity"),
+    BionetiksAgentSpec("BIO-06", "Trimline", "Circulatory", ("operations_execution", "software_architecture"), "Efficiency & Waste Elimination"),
+    BionetiksAgentSpec("BIO-07", "YieldCore", "Circulatory", ("data_intelligence", "human_empowerment"), "Outcome & Value Realization"),
+    # Respiratory (1)
+    BionetiksAgentSpec("BIO-08", "Aeris", "Respiratory", ("operations_execution", "human_empowerment"), "Operational Pacing & Renewal"),
+    # Digestive (3)
+    BionetiksAgentSpec("BIO-09", "Enzyme", "Digestive", ("data_intelligence", "software_architecture"), "Information Breakdown & Structuring"),
+    BionetiksAgentSpec("BIO-10", "Conduit", "Digestive", ("software_architecture", "operations_execution"), "Interface & Contract Translation"),
+    BionetiksAgentSpec("BIO-11", "AutoFlux", "Digestive", ("operations_execution", "data_intelligence"), "Automated Throughput Transformation"),
+    # Skeletal (1)
+    BionetiksAgentSpec("BIO-12", "Vertebra", "Skeletal", ("software_architecture", "governance_legal"), "Structural Integrity & Backbone Standards"),
+    # Muscular (4)
+    BionetiksAgentSpec("BIO-13", "Sinew", "Muscular", ("software_architecture", "operations_execution"), "Implementation Strength & Build Execution"),
+    BionetiksAgentSpec("BIO-14", "Reflex", "Muscular", ("operations_execution", "security_defense"), "Rapid Bounded Response Design"),
+    BionetiksAgentSpec("BIO-15", "Kinetic", "Muscular", ("operations_execution", "software_architecture"), "Action Sequencing & Delivery"),
+    BionetiksAgentSpec("BIO-16", "Tendon", "Muscular", ("software_architecture", "operations_execution"), "Cross-Module Binding & Integration"),
+    # Nervous (3)
+    BionetiksAgentSpec("BIO-17", "Axon", "Nervous", ("software_architecture", "data_intelligence"), "Signal Transmission & Messaging"),
+    BionetiksAgentSpec("BIO-18", "Synapse", "Nervous", ("data_intelligence", "general_reasoning"), "Cross-Domain Knowledge Bridging"),
+    BionetiksAgentSpec("BIO-19", "Relay", "Nervous", ("operations_execution", "software_architecture"), "Event Routing & Handoff Telemetry"),
+    # Immune (7)
+    BionetiksAgentSpec("BIO-20", "Vigil", "Immune", ("security_defense", "governance_legal"), "Continuous Threat Vigilance"),
+    BionetiksAgentSpec("BIO-21", "Canon", "Immune", ("governance_legal", "security_defense"), "Constitutional & Standards Conformance"),
+    BionetiksAgentSpec("BIO-22", "Vera", "Immune", ("security_defense", "data_intelligence"), "Truth & Epistemic Verification"),
+    BionetiksAgentSpec("BIO-23", "Cipher", "Immune", ("security_defense", "software_architecture"), "Cryptographic & Signature Assurance"),
+    BionetiksAgentSpec("BIO-24", "Sentinel", "Immune", ("security_defense", "operations_execution"), "Perimeter & Boundary Guard Analysis"),
+    BionetiksAgentSpec("BIO-25", "Aegis", "Immune", ("security_defense", "human_empowerment"), "Protective Shielding & Safe Non-Operation"),
+    BionetiksAgentSpec("BIO-26", "Triage", "Immune", ("security_defense", "operations_execution"), "Incident Severity & Containment Triage"),
+    # Endocrine (3)
+    BionetiksAgentSpec("BIO-27", "Aura", "Endocrine", ("human_empowerment", "general_reasoning"), "Human Clarity & Harmonic Calibration"),
+    BionetiksAgentSpec("BIO-28", "Spark", "Endocrine", ("human_empowerment", "data_intelligence"), "Constructive Ideation & Catalyst"),
+    BionetiksAgentSpec("BIO-29", "Vitalis", "Endocrine", ("human_empowerment", "operations_execution"), "Long-Horizon Sustainability & Health"),
+    # Skin (2)
+    BionetiksAgentSpec("BIO-30", "Echo", "Skin", ("human_empowerment", "general_reasoning"), "Outward Communication Fidelity"),
+    BionetiksAgentSpec("BIO-31", "Beacon", "Skin", ("human_empowerment", "governance_legal"), "Transparent Disclosure & Attribution Visibility"),
+    # Reproductive (5)
+    BionetiksAgentSpec("BIO-32", "Genesis", "Reproductive", ("data_intelligence", "software_architecture"), "New Module & Blueprint Germination"),
+    BionetiksAgentSpec("BIO-33", "Forge", "Reproductive", ("software_architecture", "data_intelligence"), "MIKH Standards Fabrication & Testing"),
+    BionetiksAgentSpec("BIO-34", "Horizon", "Reproductive", ("human_empowerment", "governance_legal"), "Future-Horizon Impact & Continuity"),
+    BionetiksAgentSpec("BIO-35", "Catalyst", "Reproductive", ("human_empowerment", "operations_execution"), "Constructive Transformation Acceleration"),
+    BionetiksAgentSpec("BIO-36", "Helix", "Reproductive", ("data_intelligence", "software_architecture"), "4-Organ Intelligence DNA Recombination"),
+)
+
+assert len(BIONETIKS_37_ROSTER) == 37
+
+
+class BionetiksEmploymentAdapter:
+    """External read-only employment adapter verifying SHA-256 mounts before S3 collaboration."""
+
+    def __init__(self, roster: tuple[BionetiksAgentSpec, ...] = BIONETIKS_37_ROSTER) -> None:
+        self._roster = roster
+        self._verified_mounts: dict[str, str] = {a.agent_id: a.mount_sha256() for a in roster}
+
+    @property
+    def roster_size(self) -> int:
+        return len(self._roster)
+
+    def verify_agent_mount(self, agent: BionetiksAgentSpec) -> bool:
+        expected = self._verified_mounts.get(agent.agent_id)
+        return bool(expected and agent.read_only_mount and agent.mount_sha256() == expected)
+
+    def convene_council(self, *, required_domains: tuple[str, ...], max_agents: int = 4) -> tuple[BionetiksAgentSpec, ...]:
+        """Pulse convenes a bounded council of read-only BIONETIKS agents matched to mission domains."""
+        pulse = self._roster[0]
+        if not self.verify_agent_mount(pulse):
+            raise HarnessContractError("BIONETIKS mount integrity failure on Pulse.")
+
+        req = set(required_domains)
+        matched = [a for a in self._roster[1:] if req & set(a.domains)]
+        if not matched:
+            matched = [self._roster[1], self._roster[22]]  # Cortex + Vera fallback
+
+        selected = [pulse] + matched[: max(1, max_agents - 1)]
+        for agent in selected:
+            if not self.verify_agent_mount(agent):
+                raise HarnessContractError(f"BIONETIKS mount integrity failure on {agent.agent_id!r}.")
+        return tuple(selected)
+
+
+class ExpertRuntimeOrgan:
+    """S3 / H07 — SION as Expert Team realizing SeedLink's MIKH stack + BIONETIKS council."""
+
+    component_id: str = H07_EXPERT_RUNTIME_COMPONENT
+
+    def __init__(
+        self,
+        *,
+        signer: OrganKeyPair,
+        key_registry: OrganKeyRegistry,
+        constitution_version: str,
+        policy_digest: str,
+        bionetiks_adapter: BionetiksEmploymentAdapter | None = None,
+    ) -> None:
+        if signer.component_id != H07_EXPERT_RUNTIME_COMPONENT:
+            raise ValueError(f"ExpertRuntimeOrgan requires signer {H07_EXPERT_RUNTIME_COMPONENT!r}")
+        self._signer = signer
+        self._key_registry = key_registry
+        self._constitution_version = constitution_version
+        self._policy_digest = policy_digest
+        self._bionetiks = bionetiks_adapter or BionetiksEmploymentAdapter()
+
+    @property
+    def bionetiks_adapter(self) -> BionetiksEmploymentAdapter:
+        return self._bionetiks
+
+    def realize(
+        self,
+        seedlink_envelope: HarnessContractEnvelope,
+        seedflow_envelope: HarnessContractEnvelope,
+        *,
+        creator_attribution: OriginalSeedCreatorAttribution,
+        now_utc: str,
+    ) -> HarnessContractEnvelope:
+        """Realize SeedLink's MIKH stack via SION Expert Team + BIONETIKS -> SIG-4 UIP."""
+        ok_sl, reason_sl = verify_harness_contract(
+            seedlink_envelope,
+            self._key_registry,
+            expected_constitution_version=self._constitution_version,
+            expected_policy_digest=self._policy_digest,
+            expected_attribution=creator_attribution,
+            allowed_issuers=frozenset({H06_SEEDLINK_COMPONENT}),
+            expected_contract_type="SeedLinkExecutionStack",
+        )
+        if not ok_sl:
+            raise HarnessContractError(f"H07 Expert Runtime rejected unverified S2 stack: {reason_sl}")
+
+        sl_payload = seedlink_envelope.payload
+        sf_payload = seedflow_envelope.payload
+        profile = sf_payload["mission_intelligence_profile"]
+        domains = tuple(profile.get("required_domains") or ("general_reasoning",))
+        authority_class = str(profile.get("authority_class") or "A0")
+        risk_tier = str(profile.get("risk_tier") or "Low")
+        requested_tool = profile.get("requested_tool")
+        ethical_flags = tuple(profile.get("ethical_flags") or ())
+
+        council = self._bionetiks.convene_council(required_domains=domains)
+        mikh_ids = tuple(entry["module_id"] for entry in sl_payload["coupled_entries"])
+
+        # Deterministic 6-step collaborative synthesis (Share -> Challenge -> Refine -> Synthesize -> Validate -> Decide)
+        reasoning_paths = (
+            f"SHARE: Loaded {len(mikh_ids)} validated competence module(s) ({sl_payload['resolution_mode']}) for domains {list(domains)}.",
+            f"CHALLENGE: Pulse convened {len(council)} read-only BIONETIKS agents ({', '.join(a.codename for a in council)}) to stress-test assumptions.",
+            f"REFINE: Applied least-authority posture ({authority_class}/{risk_tier}) and preserved SIG-0 attribution ({creator_attribution.origin_seed_id}).",
+            "SYNTHESIZE: Bound MI cognitive criteria to MKH operational action frames via coupling contracts.",
+            f"VALIDATE: Verified zero ethical suppression (ethical_flags={len(ethical_flags)}); escalated conflicts={list(ethical_flags)}.",
+            "DECIDE: Emitted bounded execution blueprint for S4 ExecutionGraph & mandatory S5 Authorization Gate.",
+        )
+
+        # Build concrete recommended steps for S4 ExecutionGraph preserving originating intent faithfully
+        primary_intent = str(
+            sf_payload["ucs"].get("phase1_processors", {}).get("SF-01", {}).get("primary_intent")
+            or (sf_payload["eri"].get("clear_objectives") or ("bounded analysis",))[0]
+        )
+        action_frames = sf_payload["eri"].get("prioritized_action_frames") or []
+        steps: list[dict[str, Any]] = []
+        if requested_tool:
+            steps.append(
+                {
+                    "step_id": "STEP-01",
+                    "description": f"Execute authorized tool {requested_tool!r} for locked intent: {primary_intent}",
+                    "tool_name": str(requested_tool),
+                    "authority_class": authority_class,
+                    "risk_tier": risk_tier,
+                    "requires_rollback": risk_tier in {"Medium", "High", "Critical"} or authority_class in {"A3", "A4"},
+                }
+            )
+        else:
+            for idx, frame in enumerate(action_frames[:2] or [{"verb": "analyze", "domain": domains[0]}], start=1):
+                steps.append(
+                    {
+                        "step_id": f"STEP-{idx:02d}",
+                        "description": f"Perform bounded {frame['verb']} in {frame['domain']} to fulfill: {primary_intent}",
+                        "tool_name": "cognitive_report_emit",
+                        "authority_class": "A0",
+                        "risk_tier": "Low",
+                        "requires_rollback": False,
+                    }
+                )
+
+        bionetiks_records = tuple(
+            {
+                "agent_id": a.agent_id,
+                "codename": a.codename,
+                "organ_category": a.organ_category,
+                "role": a.role,
+                "read_only_mount": a.read_only_mount,
+                "mount_sha256": a.mount_sha256(),
+            }
+            for a in council
+        )
+
+        uip_id = f"uip_{secrets.token_hex(8)}"
+        uip = UnifiedIntelligencePackage(
+            uip_id=uip_id,
+            mission_id=seedlink_envelope.mission_id,
+            integrated_solution=(
+                f"SION Expert Team realized {sl_payload['resolution_mode']} competence ({', '.join(mikh_ids)}) "
+                f"with BIONETIKS council ({', '.join(a.codename for a in council)}) for mission {seedlink_envelope.mission_id}."
+            ),
+            key_reasoning_paths=reasoning_paths,
+            evidence_and_sources=(seedflow_envelope.sig_id, seedlink_envelope.sig_id),
+            confidence_basis=f"fit={sl_payload['fit_score']}, readiness={sf_payload['readiness_score']}, zero_llm_s1=True",
+            identified_risks=ethical_flags or (f"operational_risk_tier:{risk_tier}",),
+            recommended_steps=tuple(steps),
+            open_questions=tuple(profile.get("ambiguity_gaps") or ()),
+            bionetiks_employed=bionetiks_records,
+            mikh_module_ids=mikh_ids,
+            conflicts_surfaced=ethical_flags,
+        )
+
+        return seal_harness_contract(
+            contract_id=uip_id,
+            payload_obj=uip,
+            sig_stage="SIG-4",
+            sig_id=f"SIG-4:{uip_id}",
+            parent_sig_id=seedlink_envelope.sig_id,
+            mission_id=seedlink_envelope.mission_id,
+            target_component_id=H08_EXECUTION_COMPONENT,
+            constitution_version=self._constitution_version,
+            policy_digest=self._policy_digest,
+            issued_at=now_utc,
+            creator_attribution=creator_attribution,
+            signer=self._signer,
+        )

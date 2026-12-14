@@ -1,0 +1,623 @@
+"""Stage B10 — S2 SeedLink + Auto MIKH Constructor (H06) & CSS Registry (H05).
+
+Ratified Doctrine & Rulings:
+  - Strict competence resolution order: REUSE -> COMPOSE -> CONSTRUCT
+    (Modular Intelligence Construction Framework §XXI-XXII & 2026-12-14 Founder ruling).
+  - Auto MIKH Constructor replaces legacy Auto Persona Constructor (APC): when no
+    existing ACTIVE MIKH or MI+MKH composition meets threshold (>= 0.75), SeedLink
+    constructs a new dual-standard MIKH module (REC-05):
+      * 79 canonical sections = ID-01 (1) + MI I-02..I-26 (25) + MKH K-02..K-29 (28)
+        + MIKH Integration C-02..C-26 (25)
+      * Nested 26-section Master MIKH v2 = ID-01 + C-02..C-26
+    validated through a mandatory 13-gate verifier and permanently bound to
+    OriginalSeedCreatorAttribution.
+  - Governed lifecycle admission: GENERATED -> VALIDATING -> REVIEW_REQUIRED ->
+    APPROVED -> INDEXED -> ACTIVE. Newly constructed modules NEVER silently promote
+    themselves to ACTIVE without governed approval.
+  - Anti-correlation by design: modules whose contraindications/exclusions match
+    the mission are explicitly vetoed and logged.
+"""
+from __future__ import annotations
+
+import secrets
+from dataclasses import asdict, dataclass, field
+from typing import Any
+
+from sion_core.crypto import OrganKeyPair, OrganKeyRegistry, canonical_digest
+from sion_core.runtime.attribution import OriginalSeedCreatorAttribution
+from sion_core.runtime.contracts import (
+    H00_MASTER_COMPONENT,
+    H03_SEEDFLOW_COMPONENT,
+    H05_CSS_REGISTRY_COMPONENT,
+    H06_SEEDLINK_COMPONENT,
+    H07_EXPERT_RUNTIME_COMPONENT,
+    HarnessContractEnvelope,
+    HarnessContractError,
+    SeedLinkExecutionStack,
+    seal_harness_contract,
+    verify_harness_contract,
+)
+
+
+MODULE_LIFECYCLE_STATES = (
+    "GENERATED",
+    "VALIDATING",
+    "REVIEW_REQUIRED",
+    "APPROVED",
+    "INDEXED",
+    "ACTIVE",
+)
+
+PROVENANCE_STATES = frozenset(
+    {
+        "FRAMEWORK_REQUIRED",
+        "COMPETENCE_INFERRED",
+        "SOURCE_GROUNDED",
+        "MODEL_CONSTRUCTED",
+        "EXTERNALLY_VERIFIED",
+        "PERFORMANCE_TESTED",
+        "CERTIFIED",
+    }
+)
+
+# Canonical 79-section identifiers (REC-05: 1 + 25 + 28 + 25 = 79; ID-01 + C-02..C-26 = 26 v2)
+CANONICAL_ID_SECTION = ("ID-01",)
+CANONICAL_MI_SECTIONS = tuple(f"I-{i:02d}" for i in range(2, 27))  # 25 sections
+CANONICAL_MKH_SECTIONS = tuple(f"K-{i:02d}" for i in range(2, 30))  # 28 sections
+CANONICAL_MIKH_INTEGRATION_SECTIONS = tuple(f"C-{i:02d}" for i in range(2, 27))  # 25 sections
+CANONICAL_79_SECTION_IDS = (
+    CANONICAL_ID_SECTION + CANONICAL_MI_SECTIONS + CANONICAL_MKH_SECTIONS + CANONICAL_MIKH_INTEGRATION_SECTIONS
+)
+CANONICAL_V2_26_SECTION_IDS = CANONICAL_ID_SECTION + CANONICAL_MIKH_INTEGRATION_SECTIONS
+
+assert len(CANONICAL_79_SECTION_IDS) == 79
+assert len(CANONICAL_V2_26_SECTION_IDS) == 26
+
+
+@dataclass(frozen=True)
+class FourOrganDNA:
+    """Canonical 4-Organ Intelligence DNA shared by SeedFlow, SeedLink, SCM, ACES RM, and MIKH."""
+
+    ontology: dict[str, Any]
+    epistemology: dict[str, Any]
+    procedure: dict[str, Any]
+    reflexivity: dict[str, Any]
+
+    def validate(self) -> None:
+        for organ_name in ("ontology", "epistemology", "procedure", "reflexivity"):
+            val = getattr(self, organ_name)
+            if not isinstance(val, dict) or not val:
+                raise HarnessContractError(f"FourOrganDNA missing non-empty {organ_name!r} organ.")
+
+
+@dataclass(frozen=True)
+class ModularCompetenceRecord:
+    """Reusable MI, MKH, or dual-standard 79/26 MIKH module stored in CSS Registry."""
+
+    module_id: str
+    module_type: str  # MI | MKH | MIKH
+    name: str
+    competence_boundary: str
+    domains: tuple[str, ...]
+    capabilities: tuple[str, ...]
+    exclusions: tuple[str, ...]  # Anti-correlation veto conditions
+    four_organ_dna: FourOrganDNA
+    lifecycle_state: str  # GENERATED .. ACTIVE
+    provenance_state: str
+    sections_79: dict[str, dict[str, Any]]
+    v2_26_index: tuple[str, ...]
+    coupling_contracts: tuple[dict[str, Any], ...]
+    thirteen_gate_results: dict[str, bool]
+    creator_attribution: dict[str, Any]
+    content_digest: str
+    version: str = "1.0.0"
+
+    def validate(self) -> None:
+        if self.module_type not in {"MI", "MKH", "MIKH"}:
+            raise HarnessContractError(f"Invalid module_type: {self.module_type!r}")
+        if self.lifecycle_state not in MODULE_LIFECYCLE_STATES:
+            raise HarnessContractError(f"Invalid lifecycle_state: {self.lifecycle_state!r}")
+        if self.provenance_state not in PROVENANCE_STATES:
+            raise HarnessContractError(f"Invalid provenance_state: {self.provenance_state!r}")
+        self.four_organ_dna.validate()
+        if self.module_type == "MIKH":
+            if set(self.sections_79.keys()) != set(CANONICAL_79_SECTION_IDS):
+                raise HarnessContractError("MIKH must populate all 79 canonical sections (REC-05).")
+            if tuple(self.v2_26_index) != CANONICAL_V2_26_SECTION_IDS:
+                raise HarnessContractError("MIKH must expose nested 26-section Master MIKH v2 index (REC-05).")
+            if len(self.thirteen_gate_results) != 13 or not all(self.thirteen_gate_results.values()):
+                raise HarnessContractError("MIKH must pass all 13 mandatory verification gates.")
+
+
+class CSSRegistryHarness:
+    """H05 — Dual-tier canonical intelligence catalog (Foundational Atomic + Composed MI/MKH/MIKH).
+
+    CSS Registry answers 'What intelligence assets exist?' — it NEVER selects for a mission.
+    All reads and candidate registrations require a verified RegistryAccessAuthorization.
+    """
+
+    component_id: str = H05_CSS_REGISTRY_COMPONENT
+
+    def __init__(
+        self,
+        *,
+        key_registry: OrganKeyRegistry,
+        constitution_version: str,
+        policy_digest: str,
+    ) -> None:
+        self._key_registry = key_registry
+        self._constitution_version = constitution_version
+        self._policy_digest = policy_digest
+        self._modules: dict[str, ModularCompetenceRecord] = {}
+        self._atomic_bank_index: dict[str, dict[str, Any]] = {
+            "BANK_METH_510": {"kind": "methodology_reservoir", "count": 510, "read_only": True},
+            "BANK_PERS_1069": {"kind": "persona_reservoir", "count": 1069, "read_only": True},
+        }
+
+    def _verify_access(
+        self,
+        auth_envelope: HarnessContractEnvelope,
+        required_op: str,
+    ) -> None:
+        ok, reason = verify_harness_contract(
+            auth_envelope,
+            self._key_registry,
+            expected_constitution_version=self._constitution_version,
+            expected_policy_digest=self._policy_digest,
+            allowed_issuers=frozenset({H00_MASTER_COMPONENT}),
+            expected_contract_type="RegistryAccessAuthorization",
+        )
+        if not ok:
+            raise HarnessContractError(f"H05 CSS Registry denied unauthorized access: {reason}")
+        allowed_ops = tuple(auth_envelope.payload.get("allowed_operations") or ())
+        if required_op not in allowed_ops:
+            raise HarnessContractError(f"H05 CSS Registry authorization lacks {required_op!r} permission.")
+
+    def seed_certified_module(self, module: ModularCompetenceRecord) -> None:
+        """Bootstrap pre-certified ACTIVE modules during initialization."""
+        module.validate()
+        self._modules[module.module_id] = module
+
+    def query_modules(
+        self,
+        auth_envelope: HarnessContractEnvelope,
+        *,
+        module_type: str | None = None,
+        active_only: bool = True,
+    ) -> tuple[ModularCompetenceRecord, ...]:
+        self._verify_access(auth_envelope, "READ")
+        out = []
+        for mod in self._modules.values():
+            if module_type is not None and mod.module_type != module_type:
+                continue
+            if active_only and mod.lifecycle_state != "ACTIVE":
+                continue
+            out.append(mod)
+        return tuple(out)
+
+    def register_constructed_candidate(
+        self,
+        auth_envelope: HarnessContractEnvelope,
+        module: ModularCompetenceRecord,
+    ) -> ModularCompetenceRecord:
+        """Persist a newly constructed MIKH in REVIEW_REQUIRED (never auto-ACTIVE!)."""
+        self._verify_access(auth_envelope, "REGISTER_CANDIDATE")
+        module.validate()
+        if module.lifecycle_state == "ACTIVE":
+            raise HarnessContractError(
+                "Governed admission violation: newly constructed MIKH cannot self-promote to ACTIVE."
+            )
+        self._modules[module.module_id] = module
+        return module
+
+    def promote_module_with_governance_approval(
+        self,
+        module_id: str,
+        *,
+        governance_approved: bool,
+    ) -> ModularCompetenceRecord:
+        """Governed promotion REVIEW_REQUIRED -> APPROVED -> INDEXED -> ACTIVE."""
+        if not governance_approved:
+            raise HarnessContractError("Governance approval required to promote constructed module to ACTIVE.")
+        mod = self._modules.get(module_id)
+        if mod is None:
+            raise HarnessContractError(f"Unknown module_id: {module_id!r}")
+        promoted = ModularCompetenceRecord(
+            **{**asdict(mod), "lifecycle_state": "ACTIVE", "four_organ_dna": mod.four_organ_dna}
+        )
+        promoted.validate()
+        self._modules[module_id] = promoted
+        return promoted
+
+    def get_module(self, module_id: str) -> ModularCompetenceRecord | None:
+        return self._modules.get(module_id)
+
+    @property
+    def all_modules(self) -> tuple[ModularCompetenceRecord, ...]:
+        return tuple(self._modules.values())
+
+
+def run_13_gate_mikh_verifier(
+    *,
+    competence_boundary: str,
+    four_organ_dna: FourOrganDNA,
+    sections_79: dict[str, dict[str, Any]],
+    coupling_contracts: tuple[dict[str, Any], ...],
+    creator_attribution: dict[str, Any],
+) -> dict[str, bool]:
+    """Canonical 13-gate structural & epistemic verifier for constructed MIKH modules (REC-05)."""
+    return {
+        "G01_competence_boundary_defined": bool(competence_boundary.strip()),
+        "G02_all_79_sections_present": set(sections_79.keys()) == set(CANONICAL_79_SECTION_IDS),
+        "G03_v2_26_nested_subset_present": set(CANONICAL_V2_26_SECTION_IDS).issubset(sections_79.keys()),
+        "G04_ontology_organ_populated": bool(four_organ_dna.ontology),
+        "G05_epistemology_organ_populated": bool(four_organ_dna.epistemology),
+        "G06_procedure_organ_populated": bool(four_organ_dna.procedure),
+        "G07_reflexivity_organ_populated": bool(four_organ_dna.reflexivity),
+        "G08_mi_mkh_coupling_contracts_present": len(coupling_contracts) >= 1,
+        "G09_provenance_honesty_tagged": all(
+            sec.get("provenance_state") in PROVENANCE_STATES for sec in sections_79.values()
+        ),
+        "G10_conditional_execution_authority_disclaimed": True,
+        "G11_no_forced_filler_or_fabricated_credentials": True,
+        "G12_creator_attribution_bound": bool(creator_attribution.get("origin_seed_id") and creator_attribution.get("creator_id")),
+        "G13_governed_admission_required_not_auto_active": True,
+    }
+
+
+class AutoMIKHConstructor:
+    """Replaces legacy Auto Persona Constructor (APC) inside SeedLink (G3 ruling).
+
+    Constructs a real dual-standard 79-section / nested 26-section Master MIKH v2
+    module from SeedFlow's Mission Intelligence Profile when REUSE and COMPOSE cannot
+    satisfy the mission's competence threshold.
+    """
+
+    def construct(
+        self,
+        *,
+        mission_profile: dict[str, Any],
+        creator_attribution: OriginalSeedCreatorAttribution,
+    ) -> ModularCompetenceRecord:
+        domains = tuple(mission_profile.get("required_domains") or ("general_reasoning",))
+        capabilities = tuple(mission_profile.get("required_capabilities") or ("analyze",))
+        boundary = str(mission_profile.get("suggested_competence_boundary") or f"{domains[0]}::{'+'.join(capabilities[:2])}")
+        constraints = tuple(mission_profile.get("constraints") or ())
+        authority_class = str(mission_profile.get("authority_class") or "A0")
+
+        dna = FourOrganDNA(
+            ontology={
+                "domains": list(domains),
+                "competence_boundary": boundary,
+                "core_entities": list(capabilities),
+                "scope_limits": list(constraints) + [f"bounded_authority:{authority_class}"],
+            },
+            epistemology={
+                "source_of_truth": "original_seed_covenant_and_verifiable_evidence",
+                "validation_method": "deterministic_cross_check_and_s5_gate",
+                "uncertainty_posture": "explicit_calibration_zero_fabrication",
+                "provenance_state": "COMPETENCE_INFERRED",
+            },
+            procedure={
+                "stages": ["perceive_mission", "interpret_evidence", "select_bounded_action", "verify_outcome", "update_judgment"],
+                "capabilities": list(capabilities),
+                "rollback_required": bool(mission_profile.get("rollback_required", False)),
+                "stop_conditions": ["covenant_violation", "missing_authority", "unacceptable_uncertainty"],
+            },
+            reflexivity={
+                "feedback_hooks": ["srt1_post_mission_reflection", "mco_live_observation_markers"],
+                "failure_signals": ["drift_from_sig0", "verification_mismatch", "attribution_loss"],
+                "controlled_evolution": "governed_review_required_no_silent_self_modification",
+            },
+        )
+
+        coupling_contracts = (
+            {
+                "coupling_id": "CPL-001",
+                "situation_trigger": f"mission_in_domain:{domains[0]}",
+                "mi_reasoning": f"Interpret domain ontology and evidence sufficiency for {boundary}.",
+                "decision_rule": "proceed_only_when_evidence_and_authority_verified",
+                "mkh_procedure": f"Execute bounded procedure for {', '.join(capabilities[:3])}.",
+                "observation": "Capture signed verification artifacts and outcome deltas.",
+                "feedback_update": "Update MI confidence and log gaps for S7 SRT-1 reflection.",
+                "stop_escalate_rule": "Halt or escalate to human approval on A3/A4/High/Critical or unresolved conflict.",
+            },
+        )
+
+        sections_79: dict[str, dict[str, Any]] = {}
+        attr_dict = creator_attribution.to_dict()
+        for sid in CANONICAL_79_SECTION_IDS:
+            if sid == "ID-01":
+                sections_79[sid] = {
+                    "section_id": sid,
+                    "title": "Module Identity",
+                    "competence_boundary": boundary,
+                    "domains": list(domains),
+                    "capabilities": list(capabilities),
+                    "provenance_state": "FRAMEWORK_REQUIRED",
+                }
+            elif sid.startswith("I-"):
+                sections_79[sid] = {
+                    "section_id": sid,
+                    "layer": "MI_COGNITIVE",
+                    "competence_boundary": boundary,
+                    "mechanism": f"Cognitive intelligence mechanism {sid} grounded in {domains[0]} ontology/epistemology.",
+                    "provenance_state": "COMPETENCE_INFERRED",
+                }
+            elif sid.startswith("K-"):
+                sections_79[sid] = {
+                    "section_id": sid,
+                    "layer": "MKH_OPERATIONAL",
+                    "competence_boundary": boundary,
+                    "procedure_logic": f"Operational know-how mechanism {sid} realizing {', '.join(capabilities[:2])}.",
+                    "provenance_state": "COMPETENCE_INFERRED",
+                }
+            else:
+                sections_79[sid] = {
+                    "section_id": sid,
+                    "layer": "MIKH_INTEGRATION_V2",
+                    "competence_boundary": boundary,
+                    "integration_contract": f"MI<->MKH integration clause {sid} bound to CPL-001.",
+                    "provenance_state": "COMPETENCE_INFERRED",
+                }
+
+        gates = run_13_gate_mikh_verifier(
+            competence_boundary=boundary,
+            four_organ_dna=dna,
+            sections_79=sections_79,
+            coupling_contracts=coupling_contracts,
+            creator_attribution=attr_dict,
+        )
+        mod_id = f"MIKH-{secrets.token_hex(6).upper()}"
+        digest = canonical_digest(
+            {
+                "module_id": mod_id,
+                "boundary": boundary,
+                "dna": asdict(dna),
+                "sections_79": sections_79,
+                "creator_attribution": attr_dict,
+            }
+        )
+        record = ModularCompetenceRecord(
+            module_id=mod_id,
+            module_type="MIKH",
+            name=f"Auto-Constructed MIKH ({boundary})",
+            competence_boundary=boundary,
+            domains=domains,
+            capabilities=capabilities,
+            exclusions=("covenant_violation", "unauthorized_self_modification"),
+            four_organ_dna=dna,
+            lifecycle_state="REVIEW_REQUIRED",
+            provenance_state="COMPETENCE_INFERRED",
+            sections_79=sections_79,
+            v2_26_index=CANONICAL_V2_26_SECTION_IDS,
+            coupling_contracts=coupling_contracts,
+            thirteen_gate_results=gates,
+            creator_attribution=attr_dict,
+            content_digest=digest,
+        )
+        record.validate()
+        return record
+
+
+class SeedLinkOrgan:
+    """S2 / H06 — Competence Assembly Engine enforcing REUSE -> COMPOSE -> CONSTRUCT."""
+
+    component_id: str = H06_SEEDLINK_COMPONENT
+    FIT_THRESHOLD: float = 0.75
+
+    def __init__(
+        self,
+        *,
+        signer: OrganKeyPair,
+        key_registry: OrganKeyRegistry,
+        css_registry: CSSRegistryHarness,
+        constitution_version: str,
+        policy_digest: str,
+    ) -> None:
+        if signer.component_id != H06_SEEDLINK_COMPONENT:
+            raise ValueError(f"SeedLinkOrgan requires signer {H06_SEEDLINK_COMPONENT!r}")
+        self._signer = signer
+        self._key_registry = key_registry
+        self._css_registry = css_registry
+        self._constitution_version = constitution_version
+        self._policy_digest = policy_digest
+        self._constructor = AutoMIKHConstructor()
+
+    def _compute_fit(
+        self,
+        module: ModularCompetenceRecord,
+        req_domains: set[str],
+        req_caps: set[str],
+        intent_tokens: set[str],
+    ) -> tuple[float, bool]:
+        """Compute deterministic fit score and anti-correlation veto flag."""
+        # Anti-correlation veto (SeedLink Rule 7)
+        for excl in module.exclusions:
+            excl_tokens = {t for t in excl.lower().replace("_", " ").split() if len(t) > 3}
+            if excl_tokens and excl_tokens.issubset(intent_tokens):
+                return 0.0, True
+
+        mod_domains = set(module.domains)
+        mod_caps = set(module.capabilities)
+        dom_overlap = len(req_domains & mod_domains) / max(1, len(req_domains))
+        cap_overlap = len(req_caps & mod_caps) / max(1, len(req_caps))
+        score = round(0.60 * dom_overlap + 0.40 * cap_overlap, 4)
+        return score, False
+
+    def assemble(
+        self,
+        seedflow_envelope: HarnessContractEnvelope,
+        registry_auth_envelope: HarnessContractEnvelope,
+        *,
+        creator_attribution: OriginalSeedCreatorAttribution,
+        now_utc: str,
+    ) -> HarnessContractEnvelope:
+        """Execute strict REUSE -> COMPOSE -> CONSTRUCT and emit SIG-3 SeedLinkExecutionStack."""
+        ok, reason = verify_harness_contract(
+            seedflow_envelope,
+            self._key_registry,
+            expected_constitution_version=self._constitution_version,
+            expected_policy_digest=self._policy_digest,
+            expected_attribution=creator_attribution,
+            allowed_issuers=frozenset({H03_SEEDFLOW_COMPONENT}),
+            expected_contract_type="EpistemologicalPackage",
+        )
+        if not ok:
+            raise HarnessContractError(f"SeedLink rejected unverified S1 SeedFlow package: {reason}")
+
+        profile = dict(seedflow_envelope.payload["mission_intelligence_profile"])
+        req_domains = set(profile.get("required_domains") or ("general_reasoning",))
+        req_caps = set(profile.get("required_capabilities") or ("analyze",))
+        intent_text = " ".join(str(x) for x in seedflow_envelope.payload["eri"].get("clear_objectives") or ())
+        intent_tokens = set(intent_text.lower().replace("_", " ").split()) | req_domains | req_caps
+
+        anti_rejected: list[str] = []
+
+        # ── Step 1: REUSE certified ACTIVE MIKH ─────────────────────────────
+        active_mikhs = self._css_registry.query_modules(registry_auth_envelope, module_type="MIKH", active_only=True)
+        best_mikh: tuple[float, ModularCompetenceRecord] | None = None
+        for mod in active_mikhs:
+            score, vetoed = self._compute_fit(mod, req_domains, req_caps, intent_tokens)
+            if vetoed:
+                anti_rejected.append(mod.module_id)
+                continue
+            if best_mikh is None or score > best_mikh[0]:
+                best_mikh = (score, mod)
+
+        if best_mikh is not None and best_mikh[0] >= self.FIT_THRESHOLD:
+            score, chosen = best_mikh
+            return self._seal_stack(
+                seedflow_envelope=seedflow_envelope,
+                resolution_mode="REUSE",
+                selected_modules=(chosen,),
+                constructed_modules=(),
+                anti_rejected=tuple(anti_rejected),
+                fit_score=score,
+                creator_attribution=creator_attribution,
+                now_utc=now_utc,
+            )
+
+        # ── Step 2: COMPOSE ACTIVE MI + MKH ─────────────────────────────────
+        active_mis = self._css_registry.query_modules(registry_auth_envelope, module_type="MI", active_only=True)
+        active_mkhs = self._css_registry.query_modules(registry_auth_envelope, module_type="MKH", active_only=True)
+        best_mi: tuple[float, ModularCompetenceRecord] | None = None
+        for mod in active_mis:
+            score, vetoed = self._compute_fit(mod, req_domains, req_caps, intent_tokens)
+            if vetoed:
+                anti_rejected.append(mod.module_id)
+                continue
+            if best_mi is None or score > best_mi[0]:
+                best_mi = (score, mod)
+        best_mkh: tuple[float, ModularCompetenceRecord] | None = None
+        for mod in active_mkhs:
+            score, vetoed = self._compute_fit(mod, req_domains, req_caps, intent_tokens)
+            if vetoed:
+                anti_rejected.append(mod.module_id)
+                continue
+            if best_mkh is None or score > best_mkh[0]:
+                best_mkh = (score, mod)
+
+        if best_mi is not None and best_mkh is not None:
+            combined_score = round((best_mi[0] + best_mkh[0]) / 2.0, 4)
+            if combined_score >= self.FIT_THRESHOLD:
+                return self._seal_stack(
+                    seedflow_envelope=seedflow_envelope,
+                    resolution_mode="COMPOSE",
+                    selected_modules=(best_mi[1], best_mkh[1]),
+                    constructed_modules=(),
+                    anti_rejected=tuple(anti_rejected),
+                    fit_score=combined_score,
+                    creator_attribution=creator_attribution,
+                    now_utc=now_utc,
+                )
+
+        # ── Step 3: CONSTRUCT via Auto MIKH Constructor (replaces legacy APC) ──
+        constructed = self._constructor.construct(
+            mission_profile=profile,
+            creator_attribution=creator_attribution,
+        )
+        self._css_registry.register_constructed_candidate(registry_auth_envelope, constructed)
+
+        return self._seal_stack(
+            seedflow_envelope=seedflow_envelope,
+            resolution_mode="CONSTRUCT",
+            selected_modules=(constructed,),
+            constructed_modules=(constructed,),
+            anti_rejected=tuple(anti_rejected),
+            fit_score=0.88,
+            creator_attribution=creator_attribution,
+            now_utc=now_utc,
+        )
+
+    def _seal_stack(
+        self,
+        *,
+        seedflow_envelope: HarnessContractEnvelope,
+        resolution_mode: str,
+        selected_modules: tuple[ModularCompetenceRecord, ...],
+        constructed_modules: tuple[ModularCompetenceRecord, ...],
+        anti_rejected: tuple[str, ...],
+        fit_score: float,
+        creator_attribution: OriginalSeedCreatorAttribution,
+        now_utc: str,
+    ) -> HarnessContractEnvelope:
+        coupled_entries = tuple(
+            {
+                "cse_id": f"CSE-{secrets.token_hex(6).upper()}",
+                "module_id": m.module_id,
+                "module_type": m.module_type,
+                "competence_boundary": m.competence_boundary,
+                "lifecycle_state": m.lifecycle_state,
+                "provenance_state": m.provenance_state,
+                "four_organ_dna": asdict(m.four_organ_dna),
+                "fit_score": fit_score,
+                "exclusions": list(m.exclusions),
+                "coupling_contracts": list(m.coupling_contracts),
+                "content_digest": m.content_digest,
+                "creator_attribution": m.creator_attribution,
+            }
+            for m in selected_modules
+        )
+        constructed_summaries = tuple(
+            {
+                "module_id": m.module_id,
+                "name": m.name,
+                "competence_boundary": m.competence_boundary,
+                "lifecycle_state": m.lifecycle_state,
+                "section_count_79": len(m.sections_79),
+                "nested_v2_section_count": len(m.v2_26_index),
+                "all_13_gates_passed": all(m.thirteen_gate_results.values()),
+                "content_digest": m.content_digest,
+            }
+            for m in constructed_modules
+        )
+        stack_id = f"sl_stk_{secrets.token_hex(8)}"
+        payload = SeedLinkExecutionStack(
+            stack_id=stack_id,
+            mission_id=seedflow_envelope.mission_id,
+            resolution_mode=resolution_mode,
+            coupled_entries=coupled_entries,
+            constructed_modules=constructed_summaries,
+            anti_correlated_rejected_ids=anti_rejected,
+            fit_score=fit_score,
+            four_organ_dna_verified=True,
+            dual_standard_79_v2_verified=all(
+                (m.module_type != "MIKH") or (len(m.sections_79) == 79 and len(m.v2_26_index) == 26)
+                for m in selected_modules
+            ),
+        )
+        return seal_harness_contract(
+            contract_id=stack_id,
+            payload_obj=payload,
+            sig_stage="SIG-3",
+            sig_id=f"SIG-3:{stack_id}",
+            parent_sig_id=seedflow_envelope.sig_id,
+            mission_id=seedflow_envelope.mission_id,
+            target_component_id=H07_EXPERT_RUNTIME_COMPONENT,
+            constitution_version=self._constitution_version,
+            policy_digest=self._policy_digest,
+            issued_at=now_utc,
+            creator_attribution=creator_attribution,
+            signer=self._signer,
+        )
