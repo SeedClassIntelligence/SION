@@ -33,8 +33,7 @@ from sion_core.runtime.contracts import (
     seal_harness_contract,
     verify_harness_contract,
 )
-from sion_core.runtime.seedflow_kernel import CognitiveKernelContext
-from sion_core.runtime.seedflow_p1_intent import DeepIntentGoalMotivationEngine
+from sion_core.runtime.seedflow_phase3 import FullSeedFlowResult, run_full_3phase_filter
 from sion_core.signal_analysis import analyze_operation_signal, detect_implicit_moral_tensions
 
 
@@ -240,11 +239,35 @@ class SeedFlowOrgan:
         human_approval_required = authority_class in {"A3", "A4"} or risk_tier in {"High", "Critical"} or bool(ethical_flags)
         rollback_required = risk_tier in {"Medium", "High", "Critical"} or authority_class in {"A3", "A4"}
 
-        # Run Shared Deterministic Cognitive Kernel + Condensed Deep Engine P1-E1 (SF-01 + SF-09 + SF-13)
-        kernel_ctx = CognitiveKernelContext.create(locked_intent)
-        p1_e1_output = DeepIntentGoalMotivationEngine().run(kernel_ctx)
+        # Run Full 3-Phase Deterministic Filter (Shared Cognitive Kernel + All 15 Condensed Deep Engines -> 1:1 SF-01..SF-43)
+        full_3p: FullSeedFlowResult = run_full_3phase_filter(
+            locked_intent,
+            creator_id=creator_attribution.creator_id,
+            origin_seed_id=creator_attribution.origin_seed_id,
+            authority_class=authority_class,
+            risk_tier=risk_tier,
+            explicit_constraints=explicit_constraints,
+            action_verbs=tuple(action_verbs),
+            requested_tool=requested_tool,
+            requested_arguments=requested_arguments,
+        )
+        p1_e1_output = full_3p.phase1.intent_goals_motivation
+        p3_e2 = full_3p.phase3.feasibility_readiness
+        p3_e1 = full_3p.phase3.ethical_bias_consent
+        p3_e3 = full_3p.phase3.resilience_fmea
 
-        # Shared structured evidence pool passed deterministically across all 43 processors
+        # Use calibrated Phase-3 readiness/ambiguity/coherence/risk metrics from P3-E2
+        ambiguity_score = p3_e2.ambiguity_score
+        truth_coherence = p3_e2.truth_coherence_score
+        risk_score = p3_e2.risk_score
+        readiness_score = p3_e2.readiness_score
+        phase1_redecomp_triggered = p3_e2.phase1_redecomp_triggered
+        phase2_reeval_triggered = p3_e2.phase2_reeval_triggered
+        phase3_risk_refine_triggered = p3_e2.phase3_risk_refinement_triggered
+        human_approval_required = p3_e1.human_approval_required
+        rollback_required = p3_e3.rollback_required
+
+        # Shared structured evidence pool passed deterministically across all 43 1:1 receipts
         ctx: dict[str, Any] = {
             "domains": domains,
             "action_verbs": action_verbs,
@@ -267,7 +290,7 @@ class SeedFlowOrgan:
             "origin_seed_id": creator_attribution.origin_seed_id,
             "creator_id": creator_attribution.creator_id,
             "p1_e1": p1_e1_output,
-            "kernel_ctx": kernel_ctx,
+            "full_3p": full_3p,
         }
 
         receipts: list[dict[str, Any]] = []
@@ -278,11 +301,17 @@ class SeedFlowOrgan:
 
         for spec in SEEDFLOW_43_PROCESSORS:
             output = self._execute_processor(spec, locked_intent, ctx)
+            deep_rec = full_3p.all_43_sf_receipts[spec.processor_id]
+            output["deep_engine_id"] = deep_rec.parent_engine_id
+            output["deep_receipt_digest"] = deep_rec.receipt_digest
+            output["deep_reflexive_passed"] = deep_rec.reflexive_passed
             receipt_body = {
                 "processor_id": spec.processor_id,
                 "phase": spec.phase,
                 "phase_name": spec.phase_name,
                 "name": spec.name,
+                "parent_deep_engine_id": deep_rec.parent_engine_id,
+                "deep_receipt_digest": deep_rec.receipt_digest,
                 "prev_receipt_digest": prev_digest,
                 "output": output,
                 "llm_invoked": False,
@@ -293,6 +322,9 @@ class SeedFlowOrgan:
                 "phase": spec.phase,
                 "phase_name": spec.phase_name,
                 "name": spec.name,
+                "parent_deep_engine_id": deep_rec.parent_engine_id,
+                "deep_receipt_digest": deep_rec.receipt_digest,
+                "deep_reflexive_passed": deep_rec.reflexive_passed,
                 "prev_receipt_digest": prev_digest,
                 "receipt_digest": rec_digest,
                 "four_organ_dna": {
@@ -324,9 +356,13 @@ class SeedFlowOrgan:
             "ambiguity_score": ambiguity_score,
             "re_decomposition_loop_triggered": phase1_redecomp_triggered,
             "ethical_preliminary_flags": list(ethical_flags),
-            "cognitive_kernel": kernel_ctx.to_summary_dict(),
+            "cognitive_kernel": full_3p.kernel_summary,
             "deep_engines": {
-                "P1-E1": p1_e1_output.to_dict(),
+                "P1-E1": full_3p.phase1.intent_goals_motivation.to_dict(),
+                "P1-E2": full_3p.phase1.context_stakeholders.to_dict(),
+                "P1-E3": full_3p.phase1.needs_data.to_dict(),
+                "P1-E4": full_3p.phase1.boundaries_priorities.to_dict(),
+                "P1-E5": full_3p.phase1.assumptions_ethics_norm.to_dict(),
             },
             "phase1_processors": phase1_outputs,
         }
@@ -340,21 +376,22 @@ class SeedFlowOrgan:
             "decision_criteria": phase2_outputs["SF-22"]["criteria"],
             "sequencing_steps": phase2_outputs["SF-28"]["sequence"],
             "premortem_failure_hypotheses": phase2_outputs["SF-30"]["failure_hypotheses"],
+            "deep_engines": {
+                "P2-E1": full_3p.phase2.causal_dynamics.to_dict(),
+                "P2-E2": full_3p.phase2.scenarios_risk_premortem.to_dict(),
+                "P2-E3": full_3p.phase2.strategy_options.to_dict(),
+                "P2-E4": full_3p.phase2.decision_eval.to_dict(),
+                "P2-E5": full_3p.phase2.resources_optimization.to_dict(),
+                "P2-E6": full_3p.phase2.synthesis_playbook.to_dict(),
+            },
             "phase2_processors": phase2_outputs,
         }
-        mission_intelligence_profile = {
-            "required_domains": domains,
-            "required_capabilities": action_verbs,
-            "authority_class": authority_class,
-            "risk_tier": risk_tier,
-            "constraints": list(explicit_constraints),
-            "ethical_flags": list(ethical_flags),
-            "human_approval_required": human_approval_required,
-            "rollback_required": rollback_required,
-            "requested_tool": requested_tool,
-            "ambiguity_gaps": ambiguity_hits,
-            "suggested_competence_boundary": f"{domains[0]}::{'+'.join(action_verbs[:3])}",
-        }
+        mission_intelligence_profile = dict(full_3p.phase3.protocol_profile.mission_intelligence_profile)
+        mission_intelligence_profile["required_domains"] = domains
+        mission_intelligence_profile["required_capabilities"] = action_verbs
+        mission_intelligence_profile["ambiguity_gaps"] = ambiguity_hits
+        mission_intelligence_profile["suggested_competence_boundary"] = f"{domains[0]}::{'+'.join(action_verbs[:3])}"
+
         eri = {
             "clear_objectives": phase1_outputs["SF-09"]["goals"],
             "prioritized_action_frames": phase2_outputs["SF-29"]["action_frames"],
@@ -364,6 +401,12 @@ class SeedFlowOrgan:
             "human_approval_required": human_approval_required,
             "rollback_required": rollback_required,
             "success_criteria": phase3_outputs["SF-40"]["audit_criteria"],
+            "deep_engines": {
+                "P3-E1": full_3p.phase3.ethical_bias_consent.to_dict(),
+                "P3-E2": full_3p.phase3.feasibility_readiness.to_dict(),
+                "P3-E3": full_3p.phase3.resilience_fmea.to_dict(),
+                "P3-E4": full_3p.phase3.protocol_profile.to_dict(),
+            },
             "phase3_processors": phase3_outputs,
         }
 
@@ -469,8 +512,10 @@ class SeedFlowOrgan:
             return {"canonical_entities": entities, "canonical_domains": domains, "normalized_verbs": verbs}
         if pid == "SF-13":
             p1_e1 = ctx["p1_e1"]
+            full_3p = ctx["full_3p"]
+            has_contra = full_3p.kernel_summary.get("contradiction_count", 0) > 0
             return {
-                "purpose_alignment": "COVENANT_REVIEW_REQUIRED" if (ethical_flags or ctx["kernel_ctx"].uncertainties.contradictions) else "LEGITIMATE_HUMAN_EMPOWERMENT",
+                "purpose_alignment": "COVENANT_REVIEW_REQUIRED" if (ethical_flags or has_contra) else "LEGITIMATE_HUMAN_EMPOWERMENT",
                 "deep_engine_id": "P1-E1",
                 "motivation_profile": p1_e1.motivation_profile.to_dict(),
                 "sf_receipt_digest": p1_e1.sf_receipts["SF-13"].receipt_digest,
