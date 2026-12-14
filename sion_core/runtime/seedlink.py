@@ -470,7 +470,15 @@ class SeedLinkOrgan:
         req_domains = set(profile.get("required_domains") or ("general_reasoning",))
         req_caps = set(profile.get("required_capabilities") or ("analyze",))
         intent_text = " ".join(str(x) for x in seedflow_envelope.payload["eri"].get("clear_objectives") or ())
-        intent_tokens = set(intent_text.lower().replace("_", " ").split()) | req_domains | req_caps
+        domain_split_tokens = {t for d in req_domains for t in str(d).lower().replace("_", " ").split()}
+        cap_split_tokens = {t for c in req_caps for t in str(c).lower().replace("_", " ").split()}
+        intent_tokens = (
+            set(intent_text.lower().replace("_", " ").split())
+            | req_domains
+            | req_caps
+            | domain_split_tokens
+            | cap_split_tokens
+        )
 
         anti_rejected: list[str] = []
 

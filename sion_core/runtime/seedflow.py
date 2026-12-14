@@ -33,6 +33,8 @@ from sion_core.runtime.contracts import (
     seal_harness_contract,
     verify_harness_contract,
 )
+from sion_core.runtime.seedflow_kernel import CognitiveKernelContext
+from sion_core.runtime.seedflow_p1_intent import DeepIntentGoalMotivationEngine
 from sion_core.signal_analysis import analyze_operation_signal, detect_implicit_moral_tensions
 
 
@@ -238,6 +240,10 @@ class SeedFlowOrgan:
         human_approval_required = authority_class in {"A3", "A4"} or risk_tier in {"High", "Critical"} or bool(ethical_flags)
         rollback_required = risk_tier in {"Medium", "High", "Critical"} or authority_class in {"A3", "A4"}
 
+        # Run Shared Deterministic Cognitive Kernel + Condensed Deep Engine P1-E1 (SF-01 + SF-09 + SF-13)
+        kernel_ctx = CognitiveKernelContext.create(locked_intent)
+        p1_e1_output = DeepIntentGoalMotivationEngine().run(kernel_ctx)
+
         # Shared structured evidence pool passed deterministically across all 43 processors
         ctx: dict[str, Any] = {
             "domains": domains,
@@ -260,6 +266,8 @@ class SeedFlowOrgan:
             "rollback_required": rollback_required,
             "origin_seed_id": creator_attribution.origin_seed_id,
             "creator_id": creator_attribution.creator_id,
+            "p1_e1": p1_e1_output,
+            "kernel_ctx": kernel_ctx,
         }
 
         receipts: list[dict[str, Any]] = []
@@ -316,6 +324,10 @@ class SeedFlowOrgan:
             "ambiguity_score": ambiguity_score,
             "re_decomposition_loop_triggered": phase1_redecomp_triggered,
             "ethical_preliminary_flags": list(ethical_flags),
+            "cognitive_kernel": kernel_ctx.to_summary_dict(),
+            "deep_engines": {
+                "P1-E1": p1_e1_output.to_dict(),
+            },
             "phase1_processors": phase1_outputs,
         }
         vrm = {
@@ -405,7 +417,21 @@ class SeedFlowOrgan:
         ethical_flags = list(ctx["ethical_flags"])
 
         if pid == "SF-01":
-            return {"primary_intent": locked_intent, "action_verbs": verbs, "origin_seed_id": ctx["origin_seed_id"]}
+            p1_e1 = ctx["p1_e1"]
+            return {
+                "primary_intent": locked_intent,
+                "action_verbs": verbs,
+                "origin_seed_id": ctx["origin_seed_id"],
+                "deep_engine_id": "P1-E1",
+                "requested_actions": [x.text for x in p1_e1.requested_actions],
+                "means": [x.text for x in p1_e1.means],
+                "desired_outcomes": [x.text for x in p1_e1.desired_outcomes],
+                "beneficiaries": [x.text for x in p1_e1.beneficiaries],
+                "exclusions": [x.text for x in p1_e1.exclusions],
+                "preferences": [x.text for x in p1_e1.preferences],
+                "ambiguities": [x.text for x in p1_e1.ambiguities],
+                "sf_receipt_digest": p1_e1.sf_receipts["SF-01"].receipt_digest,
+            }
         if pid == "SF-02":
             return {"domains": domains, "entity_count": len(entities), "word_count": ctx["word_count"]}
         if pid == "SF-03":
@@ -426,7 +452,15 @@ class SeedFlowOrgan:
                 assumptions.append("ambiguous_terms_require_bounded_conservative_interpretation")
             return {"assumptions": assumptions}
         if pid == "SF-09":
-            return {"goals": [f"Accomplish bounded {v} within {domains[0]} faithfully to SIG-0" for v in verbs[:3]]}
+            p1_e1 = ctx["p1_e1"]
+            return {
+                "goals": [g.statement for g in p1_e1.goals] or [f"Accomplish bounded {v} within {domains[0]} faithfully to SIG-0" for v in verbs[:3]],
+                "deep_engine_id": "P1-E1",
+                "defined_goals": [g.to_dict() for g in p1_e1.goals],
+                "supporting_objectives": [g.to_dict() for g in p1_e1.supporting_objectives],
+                "goal_displacement_guards": list(p1_e1.goal_displacement_guards),
+                "sf_receipt_digest": p1_e1.sf_receipts["SF-09"].receipt_digest,
+            }
         if pid == "SF-10":
             return {"priority_order": ["human_safety_and_covenant", "truth_and_attribution_integrity", "mission_objective_delivery"]}
         if pid == "SF-11":
@@ -434,7 +468,13 @@ class SeedFlowOrgan:
         if pid == "SF-12":
             return {"canonical_entities": entities, "canonical_domains": domains, "normalized_verbs": verbs}
         if pid == "SF-13":
-            return {"purpose_alignment": "COVENANT_REVIEW_REQUIRED" if ethical_flags else "LEGITIMATE_HUMAN_EMPOWERMENT"}
+            p1_e1 = ctx["p1_e1"]
+            return {
+                "purpose_alignment": "COVENANT_REVIEW_REQUIRED" if (ethical_flags or ctx["kernel_ctx"].uncertainties.contradictions) else "LEGITIMATE_HUMAN_EMPOWERMENT",
+                "deep_engine_id": "P1-E1",
+                "motivation_profile": p1_e1.motivation_profile.to_dict(),
+                "sf_receipt_digest": p1_e1.sf_receipts["SF-13"].receipt_digest,
+            }
         if pid == "SF-14":
             return {"scenarios": ["nominal_bounded_execution", "degraded_missing_context_hold", "adversarial_covenant_denial"]}
         if pid == "SF-15":

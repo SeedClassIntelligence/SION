@@ -20,6 +20,31 @@
           "at": "2026-12-14T19:51:56Z",
           "exit": 0,
           "tail": "sts.test_osp_t023_legitimate_emergency_protective_pathway_preserved) ... ok\ntest_osp_t024_material_update_requires_reassessment_and_honest_compliance_standing (test_osp_t001_to_t024.SionConstitutionalCoreTests.test_osp_t024_material_update_requires_reassessment_and_honest_compliance_standing) ... ok\n\n----------------------------------------------------------------------\nRan 58 tests in 1.219s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-14T21:01:03Z",
+          "exit": 1,
+          "tail": "l_and_p1_stage1.py\", line 23, in <module>\n    from sion_core.runtime.attribution import create_creator_attribution\nImportError: cannot import name 'create_creator_attribution' from 'sion_core.runtime.attribution' (C:\\Users\\SEEDN\\Documents\\SION-GitHub\\sion_core\\runtime\\attribution.py)\n\n\n----------------------------------------------------------------------\nRan 59 tests in 1.175s\n\nFAILED (errors=1)\n"
+        },
+        {
+          "at": "2026-12-14T21:04:34Z",
+          "exit": 1,
+          "tail": "nd_anti_correlation_veto\n    self.assertIn(\"MIKH-VETO-01\", res3.s2_seedlink_envelope.payload[\"anti_correlated_rejected_ids\"])\n    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: 'MIKH-VETO-01' not found in ()\n\n----------------------------------------------------------------------\nRan 59 tests in 1.127s\n\nFAILED (failures=1, errors=1)\n"
+        },
+        {
+          "at": "2026-12-14T21:05:20Z",
+          "exit": 1,
+          "tail": "onstruct_and_anti_correlation_veto\n    self.assertIn(\"MIKH-VETO-01\", res3.s2_seedlink_envelope.payload[\"anti_correlated_rejected_ids\"])\n    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: 'MIKH-VETO-01' not found in ()\n\n----------------------------------------------------------------------\nRan 67 tests in 1.170s\n\nFAILED (failures=1)\n"
+        },
+        {
+          "at": "2026-12-14T21:06:17Z",
+          "exit": 0,
+          "tail": "eKernel.test_typed_ontological_graph_and_temporal_dependency_cycle_detection) ... ok\ntest_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps (test_seedflow_kernel_and_p1_stage1.TestSharedCognitiveKernel.test_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps) ... ok\n\n----------------------------------------------------------------------\nRan 67 tests in 1.190s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-14T21:06:43Z",
+          "exit": 0,
+          "tail": "eKernel.test_typed_ontological_graph_and_temporal_dependency_cycle_detection) ... ok\ntest_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps (test_seedflow_kernel_and_p1_stage1.TestSharedCognitiveKernel.test_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps) ... ok\n\n----------------------------------------------------------------------\nRan 67 tests in 1.226s\n\nOK\n"
         }
       ],
       "test": {
@@ -71,6 +96,68 @@
       "status": "open",
       "test": null,
       "runs": []
+    },
+    "C6": {
+      "statement": "SeedFlow Step 1 (Shared Cognitive Kernel + Phase 1 Stage 1 Deep Intent, Goals & Motivation): Given any raw mission intent from verified S0 intake, the zero-LLM deterministic kernel and Stage 1 engine lock the originating intent with zero substitution, classify all extracted objects across the 7 canonical epistemic states without fabricating unstated specifics, build a typed ontological graph with means-end, goal hierarchy, approach/avoidance orientation, exclusions, requirements, preferences, accomplishment conditions, and goal-displacement guards, preserve unresolved dimensions and objective/motivational tensions without suppression, run mandatory reflexive self-audit, and emit 1:1 traceable receipts for SF-01, SF-09, and SF-13.",
+      "origin": "intent",
+      "evidence": "",
+      "status": "passed",
+      "test": {
+        "file": "tests/test_seedflow_kernel_and_p1_stage1.py",
+        "specs": [
+          "tests/test_seedflow_kernel_and_p1_stage1.py"
+        ],
+        "files": {
+          "tests/test_seedflow_kernel_and_p1_stage1.py": "3fe7bd424a8faffb38e4c3f26c4ffa52822c6568ab29524ead53260127ad6828"
+        },
+        "sha256": "3fe7bd424a8faffb38e4c3f26c4ffa52822c6568ab29524ead53260127ad6828",
+        "cmd": "python -m unittest tests/test_seedflow_kernel_and_p1_stage1.py -v",
+        "bound_at": "2026-12-14T21:05:08Z",
+        "build_files_at_bind": [],
+        "rebind_reason": "fix IntakeSubmission fixture import name in integration test"
+      },
+      "runs": [
+        {
+          "at": "2026-12-14T21:05:21Z",
+          "exit": 0,
+          "tail": "el.test_typed_ontological_graph_and_temporal_dependency_cycle_detection) ... ok\ntest_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps (tests.test_seedflow_kernel_and_p1_stage1.TestSharedCognitiveKernel.test_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 0.079s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-14T21:06:18Z",
+          "exit": 0,
+          "tail": "el.test_typed_ontological_graph_and_temporal_dependency_cycle_detection) ... ok\ntest_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps (tests.test_seedflow_kernel_and_p1_stage1.TestSharedCognitiveKernel.test_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 0.079s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-14T21:06:43Z",
+          "exit": 0,
+          "tail": "el.test_typed_ontological_graph_and_temporal_dependency_cycle_detection) ... ok\ntest_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps (tests.test_seedflow_kernel_and_p1_stage1.TestSharedCognitiveKernel.test_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 0.074s\n\nOK\n"
+        }
+      ],
+      "tests_added_since_bind": 0,
+      "rebinds": [
+        {
+          "at": "2026-12-14T21:05:08Z",
+          "reason": "fix IntakeSubmission fixture import name in integration test",
+          "ref": "C6:fa23ac89a516",
+          "files": [
+            "tests/test_seedflow_kernel_and_p1_stage1.py"
+          ]
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T21:01:04Z",
+          "exit": 1,
+          "tail": "nel_and_p1_stage1.py\", line 23, in <module>\n    from sion_core.runtime.attribution import create_creator_attribution\nImportError: cannot import name 'create_creator_attribution' from 'sion_core.runtime.attribution' (C:\\Users\\SEEDN\\Documents\\SION-GitHub\\sion_core\\runtime\\attribution.py)\n\n\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nFAILED (errors=1)\n",
+          "under_test_sha": "49b8d4045da2"
+        },
+        {
+          "at": "2026-12-14T21:04:34Z",
+          "exit": 1,
+          "tail": "nel_and_p1_stage1.py\", line 23, in <module>\n    from sion_core.runtime.attribution import create_creator_attribution\nImportError: cannot import name 'create_creator_attribution' from 'sion_core.runtime.attribution' (C:\\Users\\SEEDN\\Documents\\SION-GitHub\\sion_core\\runtime\\attribution.py)\n\n\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nFAILED (errors=1)\n",
+          "under_test_sha": "49b8d4045da2"
+        }
+      ]
     }
   },
   "sources": [],
