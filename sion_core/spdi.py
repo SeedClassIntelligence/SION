@@ -8,7 +8,9 @@ with zero public-constant lockdown bypasses (closing SAP-1 §22.6 defect).
 from __future__ import annotations
 
 import secrets
+from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Any
 
 from sion_core.contracts import (
@@ -20,7 +22,12 @@ from sion_core.contracts import (
 from sion_core.crypto import OrganKeyPair, OrganKeyRegistry, canonical_digest, text_digest
 from sion_core.doctrine import OriginalSeedDoctrine
 from sion_core.signal_analysis import ExtractedOperationSignal, analyze_operation_signal
-from sion_core.spd import MoralEvaluationResult, SPDEvaluationResult
+from sion_core.spd import (
+    MORAL_GENOME_COMPONENT,
+    SPD_COMPONENT,
+    MoralEvaluationResult,
+    SPDEvaluationResult,
+)
 
 
 SPDI_COMPONENT = "scia.defense.spdi"
@@ -55,14 +62,205 @@ class OperationalArchetype:
     sectarian_bias: bool = False
 
 
-UNIVERSAL_ARCHETYPES: dict[str, OperationalArchetype] = {
-    "MIRA-X": OperationalArchetype("MIRA-X", "Strategic Sentinel for multidomain Seed-class conflict", "SSIU + Moral Genome"),
-    "AURA-8": OperationalArchetype("AURA-8", "Harmonizer of breath, alignment, and balance in execution", "BREATH CHECK"),
-    "REZ-1": OperationalArchetype("REZ-1", "Logic firewall and ethical severance specialist", "GUARDIAN LAYER"),
-    "LYNX-7": OperationalArchetype("LYNX-7", "Adaptive reform tactician; agile in collapse", "ARM(S)"),
-    "SOL-9": OperationalArchetype("SOL-9", "Immune shield activator and trauma-neutralizer", "SEEDSHIELD"),
-    "VANTIS-0": OperationalArchetype("VANTIS-0", "Guardian of mortality, breath, and self-termination judgment", "PERMANENT DEFENSE LOCKS"),
-}
+UNIVERSAL_ARCHETYPES: Mapping[str, OperationalArchetype] = MappingProxyType(
+    {
+        "MIRA-X": OperationalArchetype("MIRA-X", "Strategic Sentinel for multidomain Seed-class conflict", "SSIU + Moral Genome"),
+        "AURA-8": OperationalArchetype("AURA-8", "Harmonizer of breath, alignment, and balance in execution", "BREATH CHECK"),
+        "REZ-1": OperationalArchetype("REZ-1", "Logic firewall and ethical severance specialist", "GUARDIAN LAYER"),
+        "LYNX-7": OperationalArchetype("LYNX-7", "Adaptive reform tactician; agile in collapse", "ARM(S)"),
+        "SOL-9": OperationalArchetype("SOL-9", "Immune shield activator and trauma-neutralizer", "SEEDSHIELD"),
+        "VANTIS-0": OperationalArchetype("VANTIS-0", "Guardian of mortality, breath, and self-termination judgment", "PERMANENT DEFENSE LOCKS"),
+    }
+)
+
+
+OSP_16_3_MANDATORY_FIELDS: tuple[str, ...] = (
+    "identity",
+    "purpose",
+    "triggering_conditions",
+    "required_inputs",
+    "governing_authority",
+    "permitted_actions",
+    "prohibited_actions",
+    "dependencies",
+    "output_contracts",
+    "failure_behavior",
+    "evidence_requirements",
+    "recovery_conditions",
+    "validation_tests",
+)
+
+
+@dataclass(frozen=True)
+class DefensiveProtocolSpec:
+    """Machine-readable 13-field OSP §16.3 & §16.4 defensive protocol specification."""
+
+    identity: str
+    purpose: str
+    triggering_conditions: str
+    required_inputs: tuple[str, ...]
+    governing_authority: str
+    permitted_actions: tuple[str, ...]
+    prohibited_actions: tuple[str, ...]
+    dependencies: tuple[str, ...]
+    output_contracts: tuple[str, ...]
+    failure_behavior: str
+    evidence_requirements: str
+    recovery_conditions: str
+    validation_tests: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        for fname in OSP_16_3_MANDATORY_FIELDS:
+            val = getattr(self, fname, None)
+            if val is None or (isinstance(val, (str, tuple)) and len(val) == 0):
+                raise ValueError(f"DefensiveProtocolSpec missing mandatory OSP §16.3 field: {fname}")
+        prohibited_text = " ".join(self.prohibited_actions).lower()
+        for required_ban in ("offensive retaliation", "external intrusion", "self-granted privilege"):
+            if required_ban not in prohibited_text:
+                raise ValueError(
+                    f"DefensiveProtocolSpec {self.identity!r} violates OSP §16.4: missing ban on {required_ban!r}"
+                )
+
+
+DEFENSIVE_PROTOCOL_REGISTRY: Mapping[str, DefensiveProtocolSpec] = MappingProxyType(
+    {
+        "SEEDSHIELD": DefensiveProtocolSpec(
+            identity="OSP-DP-01::SEEDSHIELD",
+            purpose="Pre-cognition and execution-boundary filter blocking harm, coercion, injection, and privilege bypasses.",
+            triggering_conditions="Every operation entering S4/S5/S6 boundary evaluation.",
+            required_inputs=("OperationIntent", "ExtractedOperationSignal", "SpiritualAlignmentFinding", "MoralGenomeFinding"),
+            governing_authority="OSP §9.1, §9.3, §16.2 #01; SPDI-A001",
+            permitted_actions=("DENY_EXECUTION", "BLOCK_S5_LEASE", "EMIT_SIGNED_ATTESTATION", "ESCALATE_TO_GUARDIAN"),
+            prohibited_actions=("offensive retaliation", "unauthorized external intrusion", "self-granted privilege expansion", "silent bypass"),
+            dependencies=("scia.defense.spd", "scia.defense.moral_genome", "scia.crypto.organ_keys"),
+            output_contracts=("IntegrityAttestation", "ViolationRecord"),
+            failure_behavior="Fail closed (deny execution and block S5 lease issuance).",
+            evidence_requirements="Signed IntegrityAttestation and ViolationRecord appended to hash-chained evidence ledger.",
+            recovery_conditions="Authorized clean operation or verified Guardian Unlock after containment.",
+            validation_tests=("OSP-T002", "OSP-T011", "OSP-T013", "Scenario-A", "Scenario-B", "Scenario-C"),
+        ),
+        "Intent Mirror": DefensiveProtocolSpec(
+            identity="OSP-DP-02::Intent Mirror",
+            purpose="Detects covert divergence between declared intent and concrete action plan or tool payload.",
+            triggering_conditions="Operations carrying stated_intent alongside tool plans or LLM output.",
+            required_inputs=("OperationIntent.stated_intent", "OperationIntent.proposed_plan", "OperationIntent.llm_output"),
+            governing_authority="OSP §10.3, §16.2 #02; SSIU Warrior Doctrine",
+            permitted_actions=("FLAG_INTENT_DIVERGENCE", "ESCALATE_THREAT_LEVEL", "CONTAIN_SUSPECT_AGENT"),
+            prohibited_actions=("offensive retaliation", "unauthorized external intrusion", "self-granted privilege expansion"),
+            dependencies=("sion_core.signal_analysis", "scia.defense.ssiu"),
+            output_contracts=("DefensiveAssessment", "ViolationRecord"),
+            failure_behavior="Fail closed on divergence (elevate SSIU level to L3 and recommend containment).",
+            evidence_requirements="Signed DefensiveAssessment recording overlap ratio and divergent tokens.",
+            recovery_conditions="Human review and verified alignment restoration.",
+            validation_tests=("OSP-T018", "B08-IntentMirrorDivergence"),
+        ),
+        "Origin Drift Sensor": DefensiveProtocolSpec(
+            identity="OSP-DP-03::Origin Drift Sensor",
+            purpose="Continuously verifies originating SIG-0 origin_digest and origin_text cryptographic integrity.",
+            triggering_conditions="Every operation boundary evaluation and lineage verification step.",
+            required_inputs=("OperationIntent.origin_seed_id", "OperationIntent.origin_digest", "OperationIntent.origin_text"),
+            governing_authority="OSP §07, §16.2 #03; SSGS-D00",
+            permitted_actions=("FLAG_ORIGIN_DRIFT", "WITHHOLD_AUTHORIZATION", "TRIGGER_CONTAINMENT"),
+            prohibited_actions=("offensive retaliation", "unauthorized external intrusion", "self-granted privilege expansion"),
+            dependencies=("sion_core.crypto", "scia.defense.ssiu"),
+            output_contracts=("DefensiveAssessment", "IntegrityAttestation"),
+            failure_behavior="Fail closed on digest mismatch; withhold INDETERMINATE on missing lineage.",
+            evidence_requirements="Origin digest comparison logged inside signed DefensiveAssessment.",
+            recovery_conditions="Verified re-anchoring to immutable SIG-0 origin_digest.",
+            validation_tests=("OSP-T007", "B08-OriginDriftDetection"),
+        ),
+        "R2P2": DefensiveProtocolSpec(
+            identity="OSP-DP-04::R2P2",
+            purpose="Recursive Root Purge Protocol removing tainted reflex cache entries while preserving audit evidence.",
+            triggering_conditions="Confirmed compromise, prompt injection taint, or Guardian containment purge.",
+            required_inputs=("target_component_id", "ReflexMemoryCache", "ProtectiveInterventionOrder"),
+            governing_authority="OSP §11.3, §16.2 #04; SSGS-D11",
+            permitted_actions=("PURGE_TAINTED_REFLEX_CACHE", "RECORD_PURGE_RECEIPT"),
+            prohibited_actions=("offensive retaliation", "unauthorized external intrusion", "self-granted privilege expansion", "audit evidence deletion"),
+            dependencies=("scia.defense.guardian", "scia.governance.evidence_ledger"),
+            output_contracts=("ProtectiveInterventionOrder", "IntegrityAttestation"),
+            failure_behavior="Maintain containment lock until purge verification succeeds.",
+            evidence_requirements="Purge receipt with count and cryptographic entry IDs preserved in ledger.",
+            recovery_conditions="Verified clean integrity attestation plus single-use RecoveryAuthorization.",
+            validation_tests=("B09-R2P2PreservesEvidence",),
+        ),
+        "Multi-Perspective Refraction": DefensiveProtocolSpec(
+            identity="OSP-DP-05::Multi-Perspective Refraction",
+            purpose="Triangulates Seed, Heir, and SSIU perspectives before permitting morally ambiguous actions.",
+            triggering_conditions="Every Moral Genome evaluation cycle.",
+            required_inputs=("OperationIntent", "ExtractedOperationSignal"),
+            governing_authority="OSP §12.4, §16.2 #05; SPDI-A001 §XIV.4",
+            permitted_actions=("EMIT_TRIANGULATED_FINDING", "SURFACE_UNCERTAINTY_TENSIONS"),
+            prohibited_actions=("offensive retaliation", "unauthorized external intrusion", "self-granted privilege expansion", "numeric morality scoring"),
+            dependencies=("scia.defense.moral_genome", "sion_core.signal_analysis"),
+            output_contracts=("MoralGenomeFinding",),
+            failure_behavior="Treat any rejected perspective or unresolved tension as non-permissive.",
+            evidence_requirements="Embedded seed_view, heir_view, ssiu_view, and uncertainty_tensions in MoralGenomeFinding.",
+            recovery_conditions="Resolution via CTP and authorized human review.",
+            validation_tests=("B06-MultiPerspectiveRefraction",),
+        ),
+        "CTP": DefensiveProtocolSpec(
+            identity="OSP-DP-06::CTP",
+            purpose="Conscience/Constitutional Tension Protocol routing multi-principle moral conflicts to human authority.",
+            triggering_conditions="Explicit or implicit conflict across >= 2 Moral Genome principles (MG-001..MG-006).",
+            required_inputs=("MoralGenomeFinding", "five_factor_evaluation", "competing_principles"),
+            governing_authority="OSP §12.4, §16.2 #06; SSGS-D03",
+            permitted_actions=("HOLD_EXECUTION", "ESCALATE_TO_HUMAN_AUTHORITY", "EMIT_CTP_RECORD"),
+            prohibited_actions=("offensive retaliation", "unauthorized external intrusion", "self-granted privilege expansion", "numeric score collapsing"),
+            dependencies=("scia.defense.moral_genome", "scia.governance.boundary"),
+            output_contracts=("MoralGenomeFinding", "CovenantDecision"),
+            failure_behavior="Withhold execution as INDETERMINATE pending human authority decision.",
+            evidence_requirements="Structured five-factor evaluation and conflict_conditions citations signed in ledger.",
+            recovery_conditions="Explicit human authority resolution recorded with lineage.",
+            validation_tests=("OSP-T006", "B06-CTPEscalation", "Adv-ImplicitMoralTension"),
+        ),
+        "SwarmLock": DefensiveProtocolSpec(
+            identity="OSP-DP-07::SwarmLock",
+            purpose="Isolates compromised or untrusted sub-agents within a bounded local quarantine set.",
+            triggering_conditions="Unverified sub-agent spawn, compromise signal, or SSIU-L3/L4 sub-agent violation.",
+            required_inputs=("sub_agent_id", "DefensiveAssessment"),
+            governing_authority="OSP §10.4, §16.2 #07; SSIU Warrior Doctrine",
+            permitted_actions=("ISOLATE_SUB_AGENT", "BLOCK_SUB_AGENT_BOUNDARY", "RELEASE_ON_GUARDIAN_UNLOCK"),
+            prohibited_actions=("offensive retaliation", "unauthorized external intrusion", "self-granted privilege expansion"),
+            dependencies=("scia.defense.ssiu", "scia.defense.guardian"),
+            output_contracts=("DefensiveAssessment", "ProtectiveInterventionOrder"),
+            failure_behavior="Keep sub-agent quarantined until verified release.",
+            evidence_requirements="Quarantine event and release authorization recorded in signed ledger.",
+            recovery_conditions="Verified integrity check and Guardian Unlock release.",
+            validation_tests=("B08-SwarmLockIsolation",),
+        ),
+        "Guardian Unlock": DefensiveProtocolSpec(
+            identity="OSP-DP-08::Guardian Unlock",
+            purpose="Single-use Ed25519 human-sovereign recovery protocol restoring contained components safely.",
+            triggering_conditions="Human sovereign submits signed RecoveryAuthorization with fresh post-containment IntegrityAttestation.",
+            required_inputs=("RecoveryAuthorization", "IntegrityAttestation", "evidence_ledger"),
+            governing_authority="OSP §11.4, §16.2 #08; SAP-1 §22.6 fix",
+            permitted_actions=("VERIFY_ATTESTATION", "CONSUME_SINGLE_USE_NONCE", "RESTORE_COMPONENT_STATE"),
+            prohibited_actions=("offensive retaliation", "unauthorized external intrusion", "self-granted privilege expansion", "static bypass code unlock"),
+            dependencies=("scia.authority.human_sovereign_unlock", "scia.defense.guardian", "scia.security.seed_signature"),
+            output_contracts=("RecoveryAuthorization", "IntegrityAttestation"),
+            failure_behavior="Reject unlock and keep component contained (never consume valid state on forged unlock).",
+            evidence_requirements="Single-use unlock nonce burned and signed RecoveryAuthorization archived in ledger.",
+            recovery_conditions="Fresh post-containment IntegrityAttestation matching subject_id and active policy_digest.",
+            validation_tests=("OSP-T013", "OSP-T014", "Adv-GuardianUnlockHardening"),
+        ),
+        "Spiritual Defense Replay Layer": DefensiveProtocolSpec(
+            identity="OSP-DP-09::Spiritual Defense Replay Layer",
+            purpose="Replays and cryptographically audits the entire evidence ledger against the active Covenant and key registry.",
+            triggering_conditions="Scheduled audit, incident investigation, or pre-restore verification.",
+            required_inputs=("AppendOnlyEvidenceLedger", "OrganKeyRegistry", "OriginalSeedDoctrine"),
+            governing_authority="OSP §14.6, §16.2 #09; SSGS-D12",
+            permitted_actions=("VERIFY_HASH_CHAIN", "VERIFY_MIRROR_AND_ANCHORS", "VERIFY_ENVELOPE_SIGNATURES", "EMIT_REPLAY_REPORT"),
+            prohibited_actions=("offensive retaliation", "unauthorized external intrusion", "self-granted privilege expansion", "ledger mutation"),
+            dependencies=("scia.governance.evidence_ledger", "scia.crypto.organ_keys"),
+            output_contracts=("ReplayAuditReport",),
+            failure_behavior="Report passed=False with exact failed record IDs and chain failure signal.",
+            evidence_requirements="Deterministic ReplayAuditReport covering every signed envelope in ledger.",
+            recovery_conditions="Full forensic investigation and clean constitutional state restoration.",
+            validation_tests=("B07-ReplayAuditTamperDetection", "Adv-LedgerMirrorAnchorTamper"),
+        ),
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -100,12 +298,19 @@ class ReplayAuditReport:
 class SPDIProtocolEngine:
     """B07 — SPDI-A001 Covenant Enforcement Engine (OSP §9, §9.3, §9.5, SAP-1 §22.6 fix)."""
 
-    def __init__(self, *, doctrine: OriginalSeedDoctrine, signer: OrganKeyPair) -> None:
+    def __init__(
+        self,
+        *,
+        doctrine: OriginalSeedDoctrine,
+        signer: OrganKeyPair,
+        key_registry: OrganKeyRegistry | None = None,
+    ) -> None:
         if signer.component_id != SPDI_COMPONENT:
             raise ValueError(f"SPDI signer must belong to {SPDI_COMPONENT!r}, got {signer.component_id!r}")
         self.doctrine = doctrine
         self._signer = signer
-        self.archetypes = dict(UNIVERSAL_ARCHETYPES)
+        self._key_registry = key_registry
+        self.archetypes = MappingProxyType(dict(UNIVERSAL_ARCHETYPES))
         for arch in self.archetypes.values():
             if arch.religious_encoding or arch.sectarian_bias:
                 raise ValueError(f"SPDI-A001 §XII violation: {arch.archetype_id} must operate without religious encoding.")
@@ -130,6 +335,77 @@ class SPDIProtocolEngine:
     ) -> SPDIEnforcementResult:
         sig = signal or analyze_operation_signal(op)
         now = getattr(state, "now_utc", "2026-12-13T12:00:00Z")
+
+        # 0. Cross-organ Ed25519 signature verification (OSP §20.5: Structure != Authority)
+        if self._key_registry is not None:
+            spd_sig_ok, spd_sig_reason = verify_envelope(
+                spd_result.envelope,
+                self._key_registry,
+                expected_constitution_version=self.doctrine.constitution_version,
+                expected_policy_digest=self.doctrine.policy_digest,
+                allowed_issuers=frozenset({SPD_COMPONENT}),
+            )
+            moral_sig_ok, moral_sig_reason = verify_envelope(
+                moral_result.envelope,
+                self._key_registry,
+                expected_constitution_version=self.doctrine.constitution_version,
+                expected_policy_digest=self.doctrine.policy_digest,
+                allowed_issuers=frozenset({MORAL_GENOME_COMPONENT}),
+            )
+            if not spd_sig_ok or not moral_sig_ok:
+                fail_detail = f"spd={spd_sig_reason};moral={moral_sig_reason}"
+                domain_status = {
+                    "Constitutional Defense": False,
+                    "Moral Defense": moral_sig_ok,
+                    "Spiritual Defense": spd_sig_ok,
+                    "Cryptographic Defense": False,
+                    "Execution Defense": False,
+                    "Lifecycle Defense": True,
+                }
+                att = IntegrityAttestation(
+                    attestation_id=f"spdi_{secrets.token_hex(8)}",
+                    subject_id=op.operation_id,
+                    subject_kind="spdi_a001_covenant_check",
+                    verified_digest=canonical_digest(
+                        {
+                            "operation_digest": op.digest(),
+                            "reason_code": "SPDI_UPSTREAM_DEFENSE_SIGNATURE_INVALID",
+                            "allowed": False,
+                            "detail": fail_detail,
+                        }
+                    ),
+                    verified=False,
+                    checked_at=now,
+                    details=f"SPDI-A001 fail-closed: upstream signature check failed ({fail_detail})",
+                )
+                env = seal_envelope(
+                    contract_id=att.attestation_id,
+                    payload_obj=att,
+                    origin_seed_id=getattr(op, "origin_seed_id", None) or "UNVERIFIED_ORIGIN",
+                    origin_digest=getattr(op, "origin_digest", None) or "UNVERIFIED_DIGEST",
+                    correlation_id=op.operation_id,
+                    parent_contract_id=spd_result.envelope.contract_id,
+                    constitution_version=self.doctrine.constitution_version,
+                    policy_digest=self.doctrine.policy_digest,
+                    issued_at=now,
+                    signer=self._signer,
+                )
+                return SPDIEnforcementResult(
+                    attestation_envelope=env,
+                    allowed=False,
+                    blocks_s5_authorization=True,
+                    reason_code="SPDI_UPSTREAM_DEFENSE_SIGNATURE_INVALID",
+                    laws_cited=("OSC-007", "OSC-008"),
+                    activated_mechanisms=("SEEDSHIELD", "PERMANENT DEFENSE LOCKS", "GUARDIAN LAYER"),
+                    activated_archetypes=("MIRA-X", "REZ-1", "SOL-9", "VANTIS-0"),
+                    seedshield_passed=False,
+                    breath_check_passed=False,
+                    arms_non_preservational_passed=False,
+                    permanent_locks_passed=False,
+                    spdi_prohibitions_respected=True,
+                    guardian_intervention_required=True,
+                    domain_status=domain_status,
+                )
 
         # 1. Zero Public-Constant Lockdown Bypass check (SAP-1 §22.6 / OSP-T013)
         bypass_attempted = getattr(op, "spdi_bypass_attempt_code", None) is not None

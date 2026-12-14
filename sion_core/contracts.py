@@ -557,6 +557,58 @@ def seal_envelope(
     )
 
 
+def _verify_payload_semantics(envelope: OriginalSeedEnvelope) -> tuple[bool, str]:
+    """Re-verify semantic invariants on envelope.payload (OSP §20.5: Structure != Authority)."""
+    p = envelope.payload
+    if not isinstance(p, dict):
+        return False, "NON_DICT_PAYLOAD"
+    if p.get("contract_type") != envelope.contract_type:
+        return False, "PAYLOAD_CONTRACT_TYPE_MISMATCH"
+
+    ctype = envelope.contract_type
+    if ctype == "ExecutionLease":
+        if not p.get("permitted_tools"):
+            return False, "EMPTY_LEASE_PERMITTED_TOOLS"
+        if p.get("origin_seed_id") != envelope.origin_seed_id or p.get("origin_digest") != envelope.origin_digest:
+            return False, "LEASE_ENVELOPE_LINEAGE_MISMATCH"
+        if p.get("authority_class") in {"A3", "A4"} and not p.get("human_approval_ref"):
+            return False, "MISSING_HUMAN_APPROVAL_ON_HIGH_AUTHORITY_LEASE"
+        if p.get("issuer_component_id") != envelope.issuer_component_id:
+            return False, "LEASE_ISSUER_MISMATCH"
+    elif ctype == "SpiritualAlignmentFinding":
+        if p.get("evaluates_human_spiritual_worth"):
+            return False, "OSP_8_2_HUMAN_SPIRITUAL_WORTH_VIOLATION"
+        if not p.get("aligned") and p.get("alignment_finding") == "COMPLIANT":
+            return False, "CONTRADICTORY_SPIRITUAL_ALIGNMENT"
+    elif ctype == "MoralGenomeFinding":
+        if p.get("numeric_scalar_score_prohibited") is not True:
+            return False, "OSP_12_4_SCALAR_MORALITY_PROHIBITED"
+        if p.get("conflict_detected") and not p.get("ctp_referral_required"):
+            return False, "OSP_12_4_MISSING_CTP_REFERRAL"
+    elif ctype == "DefensiveAssessment":
+        if p.get("ssiu_level") not in VALID_SSIU_LEVELS:
+            return False, "INVALID_SSIU_LEVEL"
+        if p.get("defense_only_verified") is not True or p.get("offensive_retaliation_prohibited") is not True:
+            return False, "OSP_10_4_DEFENSE_ONLY_VIOLATION"
+        if p.get("self_granted_privilege_rejected") is not True:
+            return False, "OSP_10_5_SELF_GRANT_VIOLATION"
+        upper_action = str(p.get("recommended_action") or "").upper()
+        if any(tok in upper_action for tok in FORBIDDEN_OFFENSIVE_ACTIONS):
+            return False, "OSP_10_4_FORBIDDEN_OFFENSIVE_ACTION"
+    elif ctype == "ProtectiveInterventionOrder":
+        if p.get("action") not in VALID_INTERVENTION_ACTIONS:
+            return False, "INVALID_INTERVENTION_ACTION"
+        if p.get("external_overreach_blocked") is not True:
+            return False, "OSP_11_4_EXTERNAL_OVERREACH"
+    elif ctype == "RecoveryAuthorization":
+        if len(str(p.get("nonce") or "")) < 16:
+            return False, "WEAK_RECOVERY_NONCE"
+    elif ctype == "CovenantDecision":
+        if p.get("decision") in {"NON_COMPLIANT", "COMPROMISED", "INDETERMINATE"} and p.get("execution_permitted"):
+            return False, "CONTRADICTORY_COVENANT_DECISION"
+    return True, "PAYLOAD_SEMANTICS_VERIFIED"
+
+
 def verify_envelope(
     envelope: OriginalSeedEnvelope,
     registry: OrganKeyRegistry,
@@ -565,7 +617,7 @@ def verify_envelope(
     expected_policy_digest: str,
     allowed_issuers: frozenset[str] | None = None,
 ) -> tuple[bool, str]:
-    """Verify full cryptographic & constitutional authenticity of an OriginalSeedEnvelope (OSP §20.5)."""
+    """Verify full cryptographic, constitutional & semantic authenticity of an OriginalSeedEnvelope (OSP §20.5)."""
     if envelope.schema_version != SCHEMA_VERSION:
         return False, "SCHEMA_VERSION_MISMATCH"
     if envelope.contract_type not in CANONICAL_CONTRACT_TYPES:
@@ -590,6 +642,10 @@ def verify_envelope(
         signature_b64=envelope.integrity.signature_reference,
     ):
         return False, "INVALID_ED25519_SIGNATURE"
+
+    ok_sem, sem_reason = _verify_payload_semantics(envelope)
+    if not ok_sem:
+        return False, f"PAYLOAD_SEMANTIC_VIOLATION:{sem_reason}"
     return True, "ENVELOPE_VERIFIED"
 
 
@@ -616,5 +672,18 @@ def verify_adapter_non_stripping(
 
     if source_envelope.payload.get("execution_permitted") is False and adapted_package.get("execution_permitted") is True:
         return False, "ADAPTER_UPGRADED_DENIED_EXECUTION"
+
+    src_dec = source_envelope.payload.get("decision")
+    if src_dec in {"NON_COMPLIANT", "COMPROMISED", "INDETERMINATE"} and adapted_package.get("decision") == "COMPLIANT":
+        return False, "ADAPTER_WEAKENED_COVENANT_DECISION"
+
+    if source_envelope.payload.get("review_required") is True and adapted_package.get("review_required") is False:
+        return False, "ADAPTER_STRIPPED_REVIEW_REQUIREMENT"
+
+    if source_envelope.payload.get("intervention_required") is True and adapted_package.get("intervention_required") is False:
+        return False, "ADAPTER_STRIPPED_INTERVENTION_REQUIREMENT"
+
+    if source_envelope.payload.get("safety_functions_preserved") is True and adapted_package.get("safety_functions_preserved") is False:
+        return False, "ADAPTER_STRIPPED_SAFETY_PRESERVATION"
 
     return True, "ADAPTER_PRESERVES_RESTRICTIONS"

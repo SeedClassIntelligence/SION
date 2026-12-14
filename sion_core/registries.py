@@ -10,9 +10,11 @@ Implements OSP §3, §12, §22.5 (B02):
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from types import MappingProxyType
 from typing import Any
 
+from sion_core.crypto import canonical_digest
 from sion_core.doctrine import OriginalSeedDoctrine
 
 
@@ -111,17 +113,17 @@ class ConstitutionalRegistry:
 
     def __init__(self, doctrine: OriginalSeedDoctrine) -> None:
         self.doctrine = doctrine
-        self.invariants = dict(FOUNDATIONAL_INVARIANTS)
-        self.laws = dict(CONSTITUTIONAL_LAWS)
-        self.authority_classes = dict(AUTHORITY_CLASSES)
+        inv_map = dict(FOUNDATIONAL_INVARIANTS)
+        law_map = dict(CONSTITUTIONAL_LAWS)
+        auth_map = dict(AUTHORITY_CLASSES)
         self.articles = tuple(doctrine.raw_manifest.get("universal_covenant_articles") or ())
 
         # Verify manifest lists match immutable canonical law & invariant registries
         manifest_invs = tuple(doctrine.raw_manifest.get("foundational_invariants") or ())
         manifest_laws = tuple(doctrine.raw_manifest.get("constitutional_laws") or ())
-        if set(manifest_invs) != set(self.invariants.keys()):
+        if set(manifest_invs) != set(inv_map.keys()):
             raise ValueError("Manifest foundational_invariants do not match canonical OSP-INV-001..008 registry.")
-        if set(manifest_laws) != set(self.laws.keys()):
+        if set(manifest_laws) != set(law_map.keys()):
             raise ValueError("Manifest constitutional_laws do not match canonical OSC-001..012 registry.")
 
         moral_entries: dict[str, MoralPrinciple] = {}
@@ -143,7 +145,38 @@ class ConstitutionalRegistry:
         expected_mg = {f"MG-00{i}" for i in range(1, 7)}
         if set(moral_entries.keys()) != expected_mg:
             raise ValueError("Moral Genome must contain all 6 complete 11-field principles (MG-001..MG-006).")
-        self.moral_genome = moral_entries
+
+        # Freeze registries read-only at runtime (OSP §12.5 & §19.2)
+        self.invariants = MappingProxyType(inv_map)
+        self.laws = MappingProxyType(law_map)
+        self.authority_classes = MappingProxyType(auth_map)
+        self.moral_genome = MappingProxyType(moral_entries)
+        self.boot_integrity_digest = self.compute_runtime_integrity_digest()
+
+    def compute_runtime_integrity_digest(self) -> str:
+        """Compute live canonical SHA-256 digest over active doctrine, invariants, laws, and genomes."""
+        return canonical_digest(
+            {
+                "constitution_version": self.doctrine.constitution_version,
+                "policy_digest": self.doctrine.policy_digest,
+                "covenant_declaration": self.doctrine.covenant_declaration,
+                "invariants": {k: asdict(v) for k, v in sorted(self.invariants.items())},
+                "laws": {k: asdict(v) for k, v in sorted(self.laws.items())},
+                "moral_genome": {k: asdict(v) for k, v in sorted(self.moral_genome.items())},
+                "spiritual_genome": [asdict(p) for p in self.doctrine.spiritual_genome],
+                "articles": list(self.articles),
+            }
+        )
+
+    def verify_runtime_integrity(self) -> bool:
+        """Fail-closed check that laws, invariants, Moral Genome, and Spiritual Genome remain untampered."""
+        return (
+            len(self.invariants) == 8
+            and len(self.laws) == 12
+            and len(self.moral_genome) == 6
+            and len(self.doctrine.spiritual_genome) == 8
+            and self.compute_runtime_integrity_digest() == self.boot_integrity_digest
+        )
 
     def is_downgrade(self, candidate_version: str) -> bool:
         """Return True if candidate_version is lower than active constitution_version (OSP-T022)."""

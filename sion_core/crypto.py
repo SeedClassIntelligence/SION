@@ -9,8 +9,8 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
-from dataclasses import dataclass
-from typing import Any
+from dataclasses import dataclass, field
+from typing import Any, Callable
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric import ed25519
@@ -37,12 +37,16 @@ def text_digest(text: str) -> str:
 
 @dataclass(frozen=True)
 class OrganKeyPair:
-    """Asymmetric Ed25519 identity for a single locked organ or authority."""
+    """Asymmetric Ed25519 identity for a single locked organ or authority.
+
+    The raw Ed25519PrivateKey is closure-encapsulated inside `_sign_fn` and never
+    exposed as a readable attribute or included in repr/traces.
+    """
 
     component_id: str
     key_id: str
-    private_key: ed25519.Ed25519PrivateKey
     public_key: ed25519.Ed25519PublicKey
+    _sign_fn: Callable[[bytes], bytes] = field(repr=False, compare=False)
 
     @property
     def public_key_b64(self) -> str:
@@ -50,7 +54,7 @@ class OrganKeyPair:
         return base64.b64encode(raw).decode("ascii")
 
     def sign_digest(self, hex_digest: str) -> str:
-        sig_bytes = self.private_key.sign(hex_digest.encode("ascii"))
+        sig_bytes = self._sign_fn(hex_digest.encode("ascii"))
         return base64.b64encode(sig_bytes).decode("ascii")
 
     def sign_object(self, data: Any) -> tuple[str, str]:
@@ -75,7 +79,11 @@ class OrganKeyRegistry:
         pub = priv.public_key()
         kid = key_id or f"ed25519:{component_id}:v1"
         self.register_public_key(component_id, kid, pub)
-        return OrganKeyPair(component_id=component_id, key_id=kid, private_key=priv, public_key=pub)
+
+        def _sign(msg: bytes, _k: ed25519.Ed25519PrivateKey = priv) -> bytes:
+            return _k.sign(msg)
+
+        return OrganKeyPair(component_id=component_id, key_id=kid, public_key=pub, _sign_fn=_sign)
 
     def register_public_key(
         self,
@@ -83,6 +91,11 @@ class OrganKeyRegistry:
         key_id: str,
         public_key: ed25519.Ed25519PublicKey,
     ) -> None:
+        existing = self._public_keys.get(key_id)
+        if existing is not None:
+            raise ValueError(
+                f"Key ID {key_id!r} is already bound to {existing[0]!r}; overwriting an active key binding is prohibited."
+            )
         self._public_keys[key_id] = (component_id, public_key)
 
     def revoke_key(self, key_id: str) -> None:

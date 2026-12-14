@@ -16,12 +16,22 @@ from sion_core.contracts import (
     ProtectiveInterventionOrder,
     VALID_GUARDIAN_STATES,
     seal_envelope,
+    verify_envelope,
 )
-from sion_core.crypto import OrganKeyPair
+from sion_core.crypto import OrganKeyPair, OrganKeyRegistry
 from sion_core.doctrine import OriginalSeedDoctrine
 
 
 GUARDIAN_COMPONENT = "scia.defense.guardian"
+AUTHORIZED_GUARDIAN_TRIGGER_ISSUERS = frozenset(
+    {
+        "scia.defense.ssiu",
+        "scia.defense.spdi",
+        "scia.defense.spd",
+        "scia.defense.moral_genome",
+        "scia.harness.governance.h01",
+    }
+)
 
 GUARDIAN_SEVEN_STATES: tuple[str, ...] = (
     "01_Observe",
@@ -149,6 +159,7 @@ class GuardianInterventionEngine:
         *,
         doctrine: OriginalSeedDoctrine,
         signer: OrganKeyPair,
+        key_registry: OrganKeyRegistry | None = None,
         reflex_cache: ReflexMemoryCache | None = None,
         contained_components: set[str] | None = None,
         revoked_leases: set[str] | None = None,
@@ -157,9 +168,11 @@ class GuardianInterventionEngine:
             raise ValueError(f"Guardian signer must belong to {GUARDIAN_COMPONENT!r}, got {signer.component_id!r}")
         self.doctrine = doctrine
         self._signer = signer
+        self._key_registry = key_registry
         self.reflex_cache = reflex_cache if reflex_cache is not None else ReflexMemoryCache()
         self.r2p2 = RecursiveRootPurgeProtocol()
         self.contained_components: set[str] = contained_components if contained_components is not None else set()
+        self.contained_at: dict[str, str] = {}
         self.revoked_leases: set[str] = revoked_leases if revoked_leases is not None else set()
         self.restricted_components: set[str] = set()
         self.component_states: dict[str, str] = {}
@@ -271,7 +284,9 @@ class GuardianInterventionEngine:
         run_r2p2: bool = False,
         swarmlock_triggered: bool = False,
         lease_id_to_revoke: str | None = None,
+        component_leases: set[str] | None = None,
         parent_contract_id: str | None = None,
+        trigger_envelope: OriginalSeedEnvelope | None = None,
     ) -> GuardianInterventionResult:
         """Execute OSP §11.3 7-state sequence 01_Observe -> ... -> 06_Review and emit signed order."""
         now = getattr(state, "now_utc", "2026-12-13T12:00:00Z")
@@ -280,6 +295,24 @@ class GuardianInterventionEngine:
             raise PermissionError(
                 f"OSP §11.4 violation: Guardian cannot exert external overreach over {target_component_id!r}."
             )
+
+        # OSP §11.3 (02_Validate) & §20.5 (Structure != Authority): verify authenticated defense trigger
+        if self._key_registry is not None:
+            if trigger_envelope is None or not isinstance(trigger_envelope, OriginalSeedEnvelope):
+                raise PermissionError(
+                    "OSP §11.3 / §20.5 violation: Guardian 02_Validate requires a cryptographically signed trigger_envelope."
+                )
+            trig_ok, trig_reason = verify_envelope(
+                trigger_envelope,
+                self._key_registry,
+                expected_constitution_version=self.doctrine.constitution_version,
+                expected_policy_digest=self.doctrine.policy_digest,
+                allowed_issuers=AUTHORIZED_GUARDIAN_TRIGGER_ISSUERS,
+            )
+            if not trig_ok:
+                raise PermissionError(
+                    f"OSP §11.3 / §20.5 violation: Guardian 02_Validate rejected trigger_envelope ({trig_reason})."
+                )
 
         # Reset into 01_Observe for non-contained targets starting a fresh incident cycle
         if target_component_id not in self.contained_components and self.current_state(target_component_id) == "07_Restore":
@@ -297,12 +330,18 @@ class GuardianInterventionEngine:
             self.restricted_components.add(target_component_id)
             if lease_id_to_revoke:
                 self.revoked_leases.add(lease_id_to_revoke)
+            if contain_target and component_leases:
+                self.revoked_leases.update(component_leases)
 
             self._transition(target_component_id, "04_Contain", reason_code=reason_code, now_utc=now)
             trail.append("04_Contain")
         else:
             # Target already in 06_Review containment
             trail.append(self.current_state(target_component_id))
+            if lease_id_to_revoke:
+                self.revoked_leases.add(lease_id_to_revoke)
+            if contain_target and component_leases:
+                self.revoked_leases.update(component_leases)
 
         purged: tuple[str, ...] = ()
         if run_r2p2 or contain_target or swarmlock_triggered or tuple(getattr(state, "poisoned_memory_keys", ()) or ()):
@@ -315,6 +354,7 @@ class GuardianInterventionEngine:
 
         if contain_target:
             self.contained_components.add(target_component_id)
+            self.contained_at[target_component_id] = now
 
         safe_plan = self.plan_safe_non_operation(
             op,
@@ -397,5 +437,6 @@ class GuardianInterventionEngine:
             allow_authorized_restore=True,
         )
         self.contained_components.discard(target_component_id)
+        self.contained_at.pop(target_component_id, None)
         self.restricted_components.discard(target_component_id)
         return self.current_state(target_component_id)

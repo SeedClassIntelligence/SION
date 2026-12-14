@@ -473,7 +473,7 @@ class SovereignDefenseComplexB06ToB09Tests(unittest.TestCase):
 
         # Legitimate single-use Ed25519 Guardian Unlock transitions 06_Review -> 07_Restore (OSP-T014)
         att = IntegrityAttestation(
-            "att_b09_01", target, "constitution", self.core.doctrine.policy_digest, True, self.issued, "Verified clean"
+            "att_b09_01", target, "constitution", self.core.doctrine.policy_digest, True, self.now, "Verified clean"
         )
         self.core.register_integrity_attestation(att)
         recov = self.core.issue_guardian_unlock(

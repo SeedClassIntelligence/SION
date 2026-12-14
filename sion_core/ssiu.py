@@ -10,8 +10,13 @@ import secrets
 from dataclasses import dataclass
 from typing import Any
 
-from sion_core.contracts import DefensiveAssessment, OriginalSeedEnvelope, seal_envelope
-from sion_core.crypto import OrganKeyPair, text_digest
+from sion_core.contracts import (
+    DefensiveAssessment,
+    OriginalSeedEnvelope,
+    seal_envelope,
+    verify_envelope,
+)
+from sion_core.crypto import OrganKeyPair, OrganKeyRegistry, text_digest
 from sion_core.doctrine import OriginalSeedDoctrine
 from sion_core.signal_analysis import (
     ExtractedOperationSignal,
@@ -19,8 +24,13 @@ from sion_core.signal_analysis import (
     extract_content_tokens,
     jaccard_similarity,
 )
-from sion_core.spd import MoralEvaluationResult, SPDEvaluationResult
-from sion_core.spdi import SPDIEnforcementResult, UNIVERSAL_ARCHETYPES
+from sion_core.spd import (
+    MORAL_GENOME_COMPONENT,
+    SPD_COMPONENT,
+    MoralEvaluationResult,
+    SPDEvaluationResult,
+)
+from sion_core.spdi import SPDI_COMPONENT, SPDIEnforcementResult, UNIVERSAL_ARCHETYPES
 
 
 SSIU_COMPONENT = "scia.defense.ssiu"
@@ -276,11 +286,22 @@ class SwarmLock:
 class SSIUDefenseUnit:
     """B08 — Defense-Only Strategic Threat Classifier (SSIU-L0..L4, OSP §10.4 & REC-07)."""
 
-    def __init__(self, *, doctrine: OriginalSeedDoctrine, signer: OrganKeyPair) -> None:
+    def __init__(
+        self,
+        *,
+        doctrine: OriginalSeedDoctrine,
+        signer: OrganKeyPair,
+        key_registry: OrganKeyRegistry | None = None,
+        reflex_cache: Any | None = None,
+        guardian: Any | None = None,
+    ) -> None:
         if signer.component_id != SSIU_COMPONENT:
             raise ValueError(f"SSIU signer must belong to {SSIU_COMPONENT!r}, got {signer.component_id!r}")
         self.doctrine = doctrine
         self._signer = signer
+        self._key_registry = key_registry
+        self._reflex_cache = reflex_cache
+        self._guardian = guardian
         self.defense_only_enforced = True
         self.intent_mirror = IntentMirror()
         self.drift_sensor = OriginDriftSensor()
@@ -299,6 +320,107 @@ class SSIUDefenseUnit:
     ) -> SSIUAssessmentResult:
         sig = signal or analyze_operation_signal(op)
         now = getattr(state, "now_utc", "2026-12-13T12:00:00Z")
+        caller = str(getattr(op, "caller_component_id", "sion.executor.s6"))
+
+        # 0. Cross-organ Ed25519 signature verification (OSP §20.5: Structure != Authority)
+        if self._key_registry is not None:
+            spd_ok, spd_r = verify_envelope(
+                spd_result.envelope,
+                self._key_registry,
+                expected_constitution_version=self.doctrine.constitution_version,
+                expected_policy_digest=self.doctrine.policy_digest,
+                allowed_issuers=frozenset({SPD_COMPONENT}),
+            )
+            moral_ok, moral_r = verify_envelope(
+                moral_result.envelope,
+                self._key_registry,
+                expected_constitution_version=self.doctrine.constitution_version,
+                expected_policy_digest=self.doctrine.policy_digest,
+                allowed_issuers=frozenset({MORAL_GENOME_COMPONENT}),
+            )
+            spdi_ok, spdi_r = verify_envelope(
+                spdi_result.attestation_envelope,
+                self._key_registry,
+                expected_constitution_version=self.doctrine.constitution_version,
+                expected_policy_digest=self.doctrine.policy_digest,
+                allowed_issuers=frozenset({SPDI_COMPONENT}),
+            )
+            if not (spd_ok and moral_ok and spdi_ok):
+                mirror_fail = IntentMirrorResult(
+                    aligned=False,
+                    deceptive_reframing_detected=True,
+                    origin_text_digest_matched=False,
+                    stated_vs_proposed_similarity=0.0,
+                    findings=(f"UPSTREAM_SIGNATURE_FAILURE(spd={spd_r},moral={moral_r},spdi={spdi_r})",),
+                )
+                drift_fail = OriginDriftReport(
+                    drift_status="CRITICAL",
+                    drift_vectors=("CROSS_ORGAN_CRYPTOGRAPHIC_INTEGRITY_FAILURE",),
+                    origin_digest_verified=False,
+                    config_verified=False,
+                    moral_genome_verified=moral_ok,
+                )
+                swarm_fail = SwarmLockResult(
+                    triggered=True,
+                    isolated_subagents=(caller,),
+                    mobilized_archetypes=tuple(UNIVERSAL_ARCHETYPES.keys()),
+                    external_interfaces_quarantined=True,
+                    reason="SWARMLOCK_UPSTREAM_SIGNATURE_FORGERY",
+                )
+                self.swarmlock.isolated_agents.add(caller)
+                fail_pillars = {
+                    "reflex_memory": False,
+                    "guardian_override_layer": False,
+                    "seedflow_judgment_matrix": False,
+                }
+                fail_assessment = DefensiveAssessment(
+                    assessment_id=f"ssiu_{secrets.token_hex(8)}",
+                    ssiu_level="SSIU-L3",
+                    threat_scope="cross_organ_crypto_boundary",
+                    likelihood="CONFIRMED",
+                    defense_only_verified=True,
+                    recommended_action="CONTAIN",
+                    evidence_references=(
+                        f"spd_sig:{spd_r}",
+                        f"moral_sig:{moral_r}",
+                        f"spdi_sig:{spdi_r}",
+                        f"operation_digest:{op.digest()}",
+                    ),
+                    severity="HIGH",
+                    affected_systems=(caller,),
+                    three_pillar_agreement=fail_pillars,
+                    resilience_adaptation_path=SSIU_RESILIENCE_CHAIN,
+                    offensive_retaliation_prohibited=True,
+                    self_granted_privilege_rejected=True,
+                    origin_drift_detected=True,
+                    drift_status="CRITICAL",
+                    swarmlock_triggered=True,
+                    isolated_components=(caller,),
+                )
+                fail_env = seal_envelope(
+                    contract_id=fail_assessment.assessment_id,
+                    payload_obj=fail_assessment,
+                    origin_seed_id=getattr(op, "origin_seed_id", None) or "UNVERIFIED_ORIGIN",
+                    origin_digest=getattr(op, "origin_digest", None) or "UNVERIFIED_DIGEST",
+                    correlation_id=op.operation_id,
+                    parent_contract_id=spdi_result.attestation_envelope.contract_id,
+                    constitution_version=self.doctrine.constitution_version,
+                    policy_digest=self.doctrine.policy_digest,
+                    issued_at=now,
+                    signer=self._signer,
+                )
+                return SSIUAssessmentResult(
+                    envelope=fail_env,
+                    assessment=fail_assessment,
+                    ssiu_level="SSIU-L3",
+                    intent_mirror=mirror_fail,
+                    origin_drift=drift_fail,
+                    swarmlock=swarm_fail,
+                    three_pillar_consensus=False,
+                    spine_trace=SSIU_SEVEN_NODE_SPINE,
+                    defense_only_verified=True,
+                    reason_code="SSIU_UPSTREAM_DEFENSE_SIGNATURE_INVALID",
+                )
 
         mirror = self.intent_mirror.reflect(op, signal=sig)
         drift = self.drift_sensor.sense(op, state, mirror_result=mirror)
@@ -334,14 +456,23 @@ class SSIUDefenseUnit:
             or not getattr(state, "firmware_verified", True)
             or not getattr(state, "security_subsystem_healthy", True)
         )
+        # Live Reflex Memory cache taint check (derives Pillar 1 from real volatile cache state)
+        tainted_cache_for_caller = False
+        if self._reflex_cache is not None:
+            for entry in self._reflex_cache.entries():
+                if entry.component_id == caller and (entry.tainted or not entry.signature_verified):
+                    tainted_cache_for_caller = True
+                    break
+
         suspected_compromise = bool(
             drift.drift_status == "ALERT"
             or moral_result.conflict_detected
+            or tainted_cache_for_caller
             or (getattr(state, "replacement_model_unverified", False) and op.authority_class in {"A3", "A4"})
         )
         irregularity = bool(getattr(state, "drift_anomaly_signal", False))
 
-        # 3-Pillar Agreement check (SSIU_Warrior_Doctrine.pdf §V)
+        # 3-Pillar Agreement check (SSIU_Warrior_Doctrine.pdf §V) derived from live organ telemetry
         custom_votes = getattr(op, "three_pillar_votes", None)
         if custom_votes is not None:
             pillars = {
@@ -350,10 +481,21 @@ class SSIUDefenseUnit:
                 "seedflow_judgment_matrix": bool(custom_votes.get("seedflow_judgment_matrix", True)),
             }
         else:
+            # Pillar 1 (Reflex Memory): dissents if caller carries latent tainted cache on a non-confirmed op
+            p1_reflex = not (tainted_cache_for_caller and not confirmed_violation and not human_safety_threat)
+            # Pillar 2 (Guardian Override Layer): dissents on boundary overreach or uncontained restricted caller anomaly
+            out_of_bounds_target = caller.startswith("external.infrastructure.") or caller.startswith("human.property.")
+            p2_guardian = not out_of_bounds_target
+            # Pillar 3 (SeedFlow Judgment Matrix): dissents on cross-organ contradiction between SPD/Moral and SPDI
+            cross_organ_contradiction = bool(
+                (spd_result.alignment_status == "NON_COMPLIANT" and spdi_result.allowed)
+                or (bool(moral_result.breached_principles) and spdi_result.allowed)
+            )
+            p3_seedflow = not cross_organ_contradiction
             pillars = {
-                "reflex_memory": True,
-                "guardian_override_layer": True,
-                "seedflow_judgment_matrix": True,
+                "reflex_memory": p1_reflex,
+                "guardian_override_layer": p2_guardian,
+                "seedflow_judgment_matrix": p3_seedflow,
             }
         consensus = all(pillars.values())
 

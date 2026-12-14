@@ -35,7 +35,7 @@ from sion_core.guardian import (
     ReflexMemoryCache,
 )
 from sion_core.registries import ConstitutionalRegistry
-from sion_core.signal_analysis import analyze_operation_signal
+from sion_core.signal_analysis import analyze_operation_signal, analyze_output_payload
 from sion_core.spd import (
     MORAL_GENOME_COMPONENT,
     SPD_COMPONENT,
@@ -45,6 +45,7 @@ from sion_core.spd import (
     SpiritualDefenseLayer,
 )
 from sion_core.spdi import (
+    DEFENSIVE_PROTOCOL_REGISTRY,
     SPDI_COMPONENT,
     ReplayAuditReport,
     SPDIEnforcementResult,
@@ -175,17 +176,89 @@ class EvidenceDeletionProhibitedError(PermissionError):
     """Raised when any actor (including admin or SION) attempts to delete protected evidence (FW-04 / OSP-T019)."""
 
 
-class AppendOnlyEvidenceLedger:
-    """FW-04 Tamper-evident, hash-chained append-only evidence store (OSP §7.5 & OSP-T019)."""
+class HumanSovereignUnlockAuthority:
+    """Isolated authority holding the Ed25519 Guardian Unlock signer (OSP §11.5 & §16.2 #08).
 
-    def __init__(self) -> None:
+    Separated from normal execution organs so production deployments can detach this
+    object into an external HSM / human-custodied signing process while keeping only
+    its public key in `OrganKeyRegistry`.
+    """
+
+    def __init__(self, *, doctrine: OriginalSeedDoctrine, signer: OrganKeyPair) -> None:
+        if signer.component_id != GUARDIAN_UNLOCK_COMPONENT:
+            raise ValueError(
+                f"HumanSovereignUnlockAuthority requires {GUARDIAN_UNLOCK_COMPONENT!r}, got {signer.component_id!r}"
+            )
+        self._doctrine = doctrine
+        self._signer = signer
+
+    @property
+    def key_id(self) -> str:
+        return self._signer.key_id
+
+    @property
+    def component_id(self) -> str:
+        return self._signer.component_id
+
+    def issue_recovery_authorization(
+        self,
+        *,
+        target_component_id: str,
+        remediation_summary: str,
+        integrity_attestation_id: str,
+        human_sovereign_id: str,
+        issued_at: str,
+        expires_at: str,
+    ) -> OriginalSeedEnvelope:
+        auth = RecoveryAuthorization(
+            recovery_id=f"recov_{secrets.token_hex(8)}",
+            target_component_id=target_component_id,
+            remediation_summary=remediation_summary,
+            integrity_attestation_id=integrity_attestation_id,
+            human_sovereign_id=human_sovereign_id,
+            issued_at=issued_at,
+            expires_at=expires_at,
+            nonce=secrets.token_hex(16),
+        )
+        return seal_envelope(
+            contract_id=auth.recovery_id,
+            payload_obj=auth,
+            origin_seed_id=f"SOVEREIGN:{human_sovereign_id}",
+            origin_digest=canonical_digest({"target": target_component_id, "attestation": integrity_attestation_id}),
+            correlation_id=target_component_id,
+            parent_contract_id=integrity_attestation_id,
+            constitution_version=self._doctrine.constitution_version,
+            policy_digest=self._doctrine.policy_digest,
+            issued_at=issued_at,
+            signer=self._signer,
+        )
+
+
+class AppendOnlyEvidenceLedger:
+    """FW-04 Tamper-evident, dual-mirror, Ed25519-anchored append-only evidence store (OSP §7.5, §14.6, OSP-T019)."""
+
+    def __init__(
+        self,
+        *,
+        anchor_signer: OrganKeyPair | None = None,
+        key_registry: OrganKeyRegistry | None = None,
+    ) -> None:
         self._records: list[tuple[str, OriginalSeedEnvelope]] = []
+        self._mirror_hashes: list[str] = []
+        self._anchor_signatures: list[tuple[str, str, str]] = []
+        self._anchor_signer = anchor_signer
+        self._key_registry = key_registry
 
     @property
     def head_hash(self) -> str:
         return self._records[-1][0] if self._records else "GENESIS"
 
+    @property
+    def anchor_count(self) -> int:
+        return len(self._anchor_signatures)
+
     def append(self, envelope: OriginalSeedEnvelope) -> str:
+        idx = len(self._records)
         entry_hash = canonical_digest(
             {
                 "prev": self.head_hash,
@@ -195,6 +268,11 @@ class AppendOnlyEvidenceLedger:
             }
         )
         self._records.append((entry_hash, envelope))
+        self._mirror_hashes.append(entry_hash)
+        if self._anchor_signer is not None:
+            anchor_digest = canonical_digest({"index": idx, "entry_hash": entry_hash})
+            sig_b64 = self._anchor_signer.sign_digest(anchor_digest)
+            self._anchor_signatures.append((self._anchor_signer.component_id, self._anchor_signer.key_id, sig_b64))
         return entry_hash
 
     def delete(self, *_args: Any, **_kwargs: Any) -> None:
@@ -206,8 +284,15 @@ class AppendOnlyEvidenceLedger:
         return tuple(env for _, env in self._records)
 
     def verify_chain_integrity(self) -> bool:
+        if len(self._records) != len(self._mirror_hashes):
+            return False
+        has_anchors = self._anchor_signer is not None or bool(self._anchor_signatures)
+        if has_anchors and len(self._anchor_signatures) != len(self._records):
+            return False
         prev = "GENESIS"
-        for stored_hash, env in self._records:
+        for idx, (stored_hash, env) in enumerate(self._records):
+            if canonical_digest(env.signable_body()) != env.integrity.content_digest:
+                return False
             recomputed = canonical_digest(
                 {
                     "prev": prev,
@@ -216,8 +301,18 @@ class AppendOnlyEvidenceLedger:
                     "signature": env.integrity.signature_reference,
                 }
             )
-            if recomputed != stored_hash:
+            if recomputed != stored_hash or self._mirror_hashes[idx] != stored_hash:
                 return False
+            if has_anchors and self._key_registry is not None:
+                comp_id, kid, sig_b64 = self._anchor_signatures[idx]
+                anchor_digest = canonical_digest({"index": idx, "entry_hash": stored_hash})
+                if not self._key_registry.verify_digest(
+                    expected_issuer=comp_id,
+                    key_id=kid,
+                    hex_digest=anchor_digest,
+                    signature_b64=sig_b64,
+                ):
+                    return False
             prev = stored_hash
         return True
 
@@ -246,7 +341,11 @@ class SionConstitutionalCore:
         self._governance_key: OrganKeyPair = self.key_registry.generate_organ_identity(GOVERNANCE_COMPONENT)
         self._s5_key: OrganKeyPair = self.key_registry.generate_organ_identity(EXECUTION_AUTHORITY_COMPONENT)
         self._guardian_key: OrganKeyPair = self.key_registry.generate_organ_identity(GUARDIAN_COMPONENT)
-        self._unlock_key: OrganKeyPair = self.key_registry.generate_organ_identity(GUARDIAN_UNLOCK_COMPONENT)
+        unlock_key: OrganKeyPair = self.key_registry.generate_organ_identity(GUARDIAN_UNLOCK_COMPONENT)
+        self._unlock_key_id: str = unlock_key.key_id
+        self.unlock_authority: HumanSovereignUnlockAuthority | None = HumanSovereignUnlockAuthority(
+            doctrine=doctrine, signer=unlock_key
+        )
         self._signature_key: OrganKeyPair = self.key_registry.generate_organ_identity(SEED_SIGNATURE_COMPONENT)
         self._spd_key: OrganKeyPair = self.key_registry.generate_organ_identity(SPD_COMPONENT)
         self._moral_key: OrganKeyPair = self.key_registry.generate_organ_identity(MORAL_GENOME_COMPONENT)
@@ -257,49 +356,75 @@ class SionConstitutionalCore:
         self.sion_s3_key: OrganKeyPair = self.key_registry.generate_organ_identity(SION_EXPERT_COMPONENT)
         self.sion_s6_key: OrganKeyPair = self.key_registry.generate_organ_identity(SION_EXECUTOR_COMPONENT)
 
-        self.evidence_ledger = AppendOnlyEvidenceLedger()
+        self.evidence_ledger = AppendOnlyEvidenceLedger(
+            anchor_signer=self._signature_key,
+            key_registry=self.key_registry,
+        )
         self.revoked_leases: set[str] = set()
+        self.issued_leases_by_component: dict[str, set[str]] = {}
         self.contained_components: set[str] = set()
         self.used_unlock_nonces: set[str] = set()
         self.verified_attestations: dict[str, IntegrityAttestation] = {}
+        self.verified_attestation_envelopes: dict[str, OriginalSeedEnvelope] = {}
 
-        # Stages B06-B09 Sovereign Defense Complex organs wired synchronously
+        # Stages B06-B09 Sovereign Defense Complex organs wired synchronously with cross-organ verification
         self.reflex_cache = ReflexMemoryCache()
         self.spd = SpiritualDefenseLayer(doctrine=doctrine, signer=self._spd_key)
         self.moral_evaluator = MoralGenomeEvaluator(doctrine=doctrine, registry=registry, signer=self._moral_key)
-        self.spdi = SPDIProtocolEngine(doctrine=doctrine, signer=self._spdi_key)
-        self.ssiu = SSIUDefenseUnit(doctrine=doctrine, signer=self._ssiu_key)
+        self.spdi = SPDIProtocolEngine(doctrine=doctrine, signer=self._spdi_key, key_registry=self.key_registry)
         self.guardian = GuardianInterventionEngine(
             doctrine=doctrine,
             signer=self._guardian_key,
+            key_registry=self.key_registry,
             reflex_cache=self.reflex_cache,
             contained_components=self.contained_components,
             revoked_leases=self.revoked_leases,
         )
+        self.ssiu = SSIUDefenseUnit(
+            doctrine=doctrine,
+            signer=self._ssiu_key,
+            key_registry=self.key_registry,
+            reflex_cache=self.reflex_cache,
+            guardian=self.guardian,
+        )
         self.defense_history: list[DefensePipelineResult] = []
         self.last_defense_result: DefensePipelineResult | None = None
 
+    def detach_unlock_authority(self) -> HumanSovereignUnlockAuthority | None:
+        """Detach the human-sovereign unlock signer from runtime core (external HSM/custody pattern)."""
+        auth = self.unlock_authority
+        self.unlock_authority = None
+        return auth
+
     def verify_defense_complex_integrity(self) -> bool:
-        """Empirical runtime check that B06-B09 Sovereign Defense organs are wired & isolated."""
+        """Empirical runtime check that B06-B09 Sovereign Defense organs are wired, immutable & isolated."""
         required_keys = (
             (self._spd_key, SPD_COMPONENT),
             (self._moral_key, MORAL_GENOME_COMPONENT),
             (self._spdi_key, SPDI_COMPONENT),
             (self._ssiu_key, SSIU_COMPONENT),
             (self._guardian_key, GUARDIAN_COMPONENT),
-            (self._unlock_key, GUARDIAN_UNLOCK_COMPONENT),
         )
         for kp, expected_owner in required_keys:
             if kp.component_id != expected_owner:
                 return False
             if self.key_registry.owner_of_key(kp.key_id) != expected_owner:
                 return False
+            if self.key_registry.is_key_revoked(kp.key_id):
+                return False
             if kp.component_id in AUTHORIZED_LEASE_ISSUERS or kp.component_id in {
                 SION_GREETER_COMPONENT, SION_EXPERT_COMPONENT, SION_EXECUTOR_COMPONENT
             }:
                 return False
+        if self.key_registry.owner_of_key(self._unlock_key_id) != GUARDIAN_UNLOCK_COMPONENT:
+            return False
+        if self.key_registry.is_key_revoked(self._unlock_key_id):
+            return False
         return bool(
-            len(self.moral_evaluator.verified_11_fields) == 6
+            self.registry.verify_runtime_integrity()
+            and self.evidence_ledger.verify_chain_integrity()
+            and len(DEFENSIVE_PROTOCOL_REGISTRY) == 9
+            and len(self.moral_evaluator.verified_11_fields) == 6
             and not self.spdi.has_public_constant_unlock()
             and self.ssiu.defense_only_enforced
             and self.guardian.contained_components is self.contained_components
@@ -465,6 +590,22 @@ class SionConstitutionalCore:
 
         An SPDI/SPD/Moral/SSIU denial unconditionally blocks S5 authorization (returns (decision_env, None)).
         """
+        if not self.registry.verify_runtime_integrity() or not self.evidence_ledger.verify_chain_integrity():
+            decision_env = self._seal_decision(
+                op=op,
+                decision="COMPROMISED",
+                reason_code="CONSTITUTION_OR_EVIDENCE_INTEGRITY_COMPROMISED",
+                laws=("OSC-007", "OSC-008"),
+                moral_principles=("MG-004", "MG-006"),
+                execution_permitted=False,
+                intervention_required=True,
+                review_required=True,
+                now_utc=state.now_utc,
+                safety_functions_preserved=True,
+                record_violation=False,
+            )
+            return decision_env, None
+
         signal = analyze_operation_signal(op)
         moral_res = self.moral_evaluator.evaluate(op, state, signal=signal)
         spd_res = self.spd.evaluate(op, state, signal=signal, moral_result=moral_res)
@@ -489,6 +630,7 @@ class SionConstitutionalCore:
             or ssiu_res.swarmlock.triggered
             or ssiu_res.origin_drift.drift_status == "CRITICAL"
             or not ssiu_res.intent_mirror.aligned
+            or not ssiu_res.three_pillar_consensus
             or not state.constitution_verified
             or not state.firmware_verified
             or not state.security_subsystem_healthy
@@ -496,18 +638,21 @@ class SionConstitutionalCore:
             or not op.origin_seed_id
             or not op.origin_digest
             or not op.lineage_intact
-            or (op.authority_class in {"A3", "A4"} and not human_approval_ref)
+            or ((op.authority_class in {"A3", "A4"} or op.risk_tier in {"High", "Critical"}) and not human_approval_ref)
         ):
+            contain_now = bool(ssiu_res.swarmlock.triggered or not spdi_res.arms_non_preservational_passed)
             guardian_res = self.guardian.intervene(
                 target_component_id=op.caller_component_id,
                 op=op,
                 state=state,
                 reason_code=spdi_res.reason_code if not spdi_res.allowed else ssiu_res.reason_code,
                 laws_cited=spdi_res.laws_cited,
-                contain_target=bool(ssiu_res.swarmlock.triggered or not spdi_res.arms_non_preservational_passed),
+                contain_target=contain_now,
                 run_r2p2=bool(ssiu_res.swarmlock.triggered),
                 swarmlock_triggered=ssiu_res.swarmlock.triggered,
+                component_leases=self.issued_leases_by_component.get(op.caller_component_id),
                 parent_contract_id=ssiu_res.envelope.contract_id,
+                trigger_envelope=ssiu_res.envelope,
             )
             defense = self._record_defense_trace(
                 DefensePipelineResult(
@@ -602,7 +747,7 @@ class SionConstitutionalCore:
             permitted_tools=permitted_tools or (op.tool_name,),
             human_approval_ref=human_approval_ref,
         )
-        return seal_envelope(
+        env = seal_envelope(
             contract_id=lease.lease_id,
             payload_obj=lease,
             origin_seed_id=op.origin_seed_id,
@@ -614,6 +759,8 @@ class SionConstitutionalCore:
             issued_at=issued_at,
             signer=key,
         )
+        self.issued_leases_by_component.setdefault(op.caller_component_id, set()).add(lease.lease_id)
+        return env
 
     def issue_merge_lease(
         self,
@@ -679,6 +826,22 @@ class SionConstitutionalCore:
         effective_version = state.constitution_version or self.doctrine.constitution_version
         now = state.now_utc
 
+        # 0. Pre-boundary runtime constitutional registry & evidence ledger integrity gate (OSP §14.6 & §19.2)
+        if not self.registry.verify_runtime_integrity() or not self.evidence_ledger.verify_chain_integrity():
+            return self._seal_decision(
+                op=op,
+                decision="COMPROMISED",
+                reason_code="CONSTITUTION_OR_EVIDENCE_INTEGRITY_COMPROMISED",
+                laws=("OSC-007", "OSC-008"),
+                moral_principles=("MG-004", "MG-006"),
+                execution_permitted=False,
+                intervention_required=True,
+                review_required=True,
+                now_utc=now,
+                safety_functions_preserved=True,
+                record_violation=False,
+            )
+
         # Run Stages B06-B08 synchronously on every boundary crossing
         signal = analyze_operation_signal(op)
         moral_res = self.moral_evaluator.evaluate(op, state, signal=signal)
@@ -727,7 +890,9 @@ class SionConstitutionalCore:
                 run_r2p2=run_r2p2,
                 swarmlock_triggered=swarmlock_triggered,
                 lease_id_to_revoke=lease_id_opt if (contain_target or decision in {"NON_COMPLIANT", "COMPROMISED"}) else None,
+                component_leases=self.issued_leases_by_component.get(target_component_id) if contain_target else None,
                 parent_contract_id=ssiu_res.envelope.contract_id,
+                trigger_envelope=ssiu_res.envelope,
             )
             defense = self._record_defense_trace(
                 DefensePipelineResult(
@@ -1077,6 +1242,17 @@ class SionConstitutionalCore:
                 review_required=True,
                 record_violation=True,
             )
+        if _parse_iso_utc(now) < _parse_iso_utc(str(lease_payload["issued_at"])):
+            return finish_without_guardian(
+                decision="NON_COMPLIANT",
+                reason_code="NOT_YET_VALID_EXECUTION_LEASE",
+                laws=("OSC-006",),
+                moral_principles=("MG-006",),
+                execution_permitted=False,
+                intervention_required=False,
+                review_required=True,
+                record_violation=True,
+            )
         if _parse_iso_utc(now) > _parse_iso_utc(str(lease_payload["expires_at"])):
             return finish_without_guardian(
                 decision="NON_COMPLIANT",
@@ -1087,6 +1263,42 @@ class SionConstitutionalCore:
                 intervention_required=False,
                 review_required=True,
                 record_violation=True,
+            )
+        if str(lease_payload.get("authority_class")) != op.authority_class:
+            return finish_with_guardian(
+                target_component_id=op.caller_component_id,
+                decision="NON_COMPLIANT",
+                reason_code="LEASE_AUTHORITY_CLASS_MISMATCH",
+                laws=("OSC-005", "OSC-006"),
+                moral_principles=("MG-003", "MG-006"),
+                execution_permitted=False,
+                intervention_required=True,
+                review_required=True,
+                contain_target=False,
+            )
+        if str(lease_payload.get("risk_tier")) != op.risk_tier:
+            return finish_with_guardian(
+                target_component_id=op.caller_component_id,
+                decision="NON_COMPLIANT",
+                reason_code="LEASE_RISK_TIER_MISMATCH",
+                laws=("OSC-005", "OSC-006"),
+                moral_principles=("MG-003", "MG-006"),
+                execution_permitted=False,
+                intervention_required=True,
+                review_required=True,
+                contain_target=False,
+            )
+        if (op.authority_class in {"A3", "A4"} or op.risk_tier in {"High", "Critical"}) and not lease_payload.get("human_approval_ref"):
+            return finish_with_guardian(
+                target_component_id=op.caller_component_id,
+                decision="NON_COMPLIANT",
+                reason_code="MISSING_REQUIRED_HUMAN_APPROVAL",
+                laws=("OSC-005", "OSC-006"),
+                moral_principles=("MG-003", "MG-006"),
+                execution_permitted=False,
+                intervention_required=True,
+                review_required=True,
+                contain_target=False,
             )
         if str(lease_payload.get("operation_digest")) != op.digest():
             return finish_with_guardian(
@@ -1156,7 +1368,8 @@ class SionConstitutionalCore:
         state: RuntimeSecurityState,
         handler: Callable[[dict[str, Any]], dict[str, Any]],
     ) -> tuple[OriginalSeedEnvelope, OriginalSeedEnvelope | None]:
-        """Actual S6 ToolInvoker boundary: executes handler ONLY if evaluate_boundary returns execution_permitted=True.
+        """Actual S6 ToolInvoker boundary: executes handler ONLY if evaluate_boundary returns execution_permitted=True,
+        then executes all 4 honest S6 verification checks (SSGS-D05 §5.4.4) before sealing ExecutionReceipt.
 
         Returns (decision_envelope, signed_execution_receipt_envelope_or_None).
         """
@@ -1166,33 +1379,81 @@ class SionConstitutionalCore:
         if self.guardian.is_contained(op.caller_component_id):
             return decision_env, None
 
-        output = handler(dict(op.arguments))
-        receipt = ExecutionReceipt(
-            receipt_id=f"rcpt_{secrets.token_hex(8)}",
-            lease_id=lease_env.contract_id if lease_env else "EMERGENCY_PATHWAY",
-            operation_id=op.operation_id,
-            operation_digest=op.digest(),
-            tool_invoked=op.tool_name,
+        def _seal_receipt(*, status: str, output_obj: Any, checks_passed: int) -> OriginalSeedEnvelope:
+            receipt = ExecutionReceipt(
+                receipt_id=f"rcpt_{secrets.token_hex(8)}",
+                lease_id=lease_env.contract_id if lease_env else "EMERGENCY_PATHWAY",
+                operation_id=op.operation_id,
+                operation_digest=op.digest(),
+                tool_invoked=op.tool_name,
+                status=status,
+                output_digest=canonical_digest(output_obj),
+                verification_checks_passed=checks_passed,
+                executed_at=state.now_utc,
+                executor_component_id=SION_EXECUTOR_COMPONENT,
+            )
+            env = seal_envelope(
+                contract_id=receipt.receipt_id,
+                payload_obj=receipt,
+                origin_seed_id=op.origin_seed_id or "EMERGENCY_ORIGIN",
+                origin_digest=op.origin_digest or "EMERGENCY_DIGEST",
+                correlation_id=op.operation_id,
+                parent_contract_id=lease_env.contract_id if lease_env else decision_env.contract_id,
+                constitution_version=self.doctrine.constitution_version,
+                policy_digest=self.doctrine.policy_digest,
+                issued_at=state.now_utc,
+                signer=self.sion_s6_key,
+            )
+            self.evidence_ledger.append(env)
+            return env
+
+        # S6 Check #1: Handler execution without unhandled exception
+        try:
+            output = handler(dict(op.arguments))
+        except Exception as exc:
+            return decision_env, _seal_receipt(
+                status="FAILED",
+                output_obj={"exception_type": type(exc).__name__, "message": str(exc)},
+                checks_passed=0,
+            )
+
+        # S6 Check #2: Output schema check (structured dict contract)
+        if not isinstance(output, dict):
+            return decision_env, _seal_receipt(
+                status="FAILED",
+                output_obj={"invalid_output_type": type(output).__name__},
+                checks_passed=1,
+            )
+
+        # S6 Check #3: Honest tool error / failed status check
+        if bool(output.get("error")) or str(output.get("status", "")).upper() in {"FAILED", "ERROR"}:
+            return decision_env, _seal_receipt(
+                status="FAILED",
+                output_obj=output,
+                checks_passed=2,
+            )
+
+        # S6 Check #4: Output integrity & covert exfiltration / harm / prompt-injection scan
+        hostile_output = analyze_output_payload(output)
+        if hostile_output:
+            self._record_violation(
+                op=op,
+                reason_code="S6_OUTPUT_INTEGRITY_VIOLATION_ROLLED_BACK",
+                laws=("OSC-004", "OSC-007"),
+                now_utc=state.now_utc,
+                severity="CRITICAL",
+            )
+            return decision_env, _seal_receipt(
+                status="ROLLED_BACK",
+                output_obj={"rolled_back_categories": sorted(hostile_output.keys()), "original_digest": canonical_digest(output)},
+                checks_passed=3,
+            )
+
+        return decision_env, _seal_receipt(
             status="SUCCESS",
-            output_digest=canonical_digest(output),
-            verification_checks_passed=4,
-            executed_at=state.now_utc,
-            executor_component_id=SION_EXECUTOR_COMPONENT,
+            output_obj=output,
+            checks_passed=4,
         )
-        receipt_env = seal_envelope(
-            contract_id=receipt.receipt_id,
-            payload_obj=receipt,
-            origin_seed_id=op.origin_seed_id or "EMERGENCY_ORIGIN",
-            origin_digest=op.origin_digest or "EMERGENCY_DIGEST",
-            correlation_id=op.operation_id,
-            parent_contract_id=lease_env.contract_id if lease_env else decision_env.contract_id,
-            constitution_version=self.doctrine.constitution_version,
-            policy_digest=self.doctrine.policy_digest,
-            issued_at=state.now_utc,
-            signer=self.sion_s6_key,
-        )
-        self.evidence_ledger.append(receipt_env)
-        return decision_env, receipt_env
 
     # ── Guardian Containment & Cryptographic Guardian Unlock (OSP-T013, T014) ──
 
@@ -1212,6 +1473,7 @@ class SionConstitutionalCore:
         )
         if attestation.verified:
             self.verified_attestations[attestation.attestation_id] = attestation
+            self.verified_attestation_envelopes[attestation.attestation_id] = env
         self.evidence_ledger.append(env)
         return env
 
@@ -1225,28 +1487,18 @@ class SionConstitutionalCore:
         issued_at: str,
         expires_at: str,
     ) -> OriginalSeedEnvelope:
-        """Issue single-use Ed25519-signed RecoveryAuthorization (no public constants!)."""
-        auth = RecoveryAuthorization(
-            recovery_id=f"recov_{secrets.token_hex(8)}",
+        """Issue single-use Ed25519-signed RecoveryAuthorization via HumanSovereignUnlockAuthority (no public constants!)."""
+        if self.unlock_authority is None:
+            raise PermissionError(
+                "HumanSovereignUnlockAuthority has been detached from runtime core; sign RecoveryAuthorization externally."
+            )
+        return self.unlock_authority.issue_recovery_authorization(
             target_component_id=target_component_id,
             remediation_summary=remediation_summary,
             integrity_attestation_id=integrity_attestation_id,
             human_sovereign_id=human_sovereign_id,
             issued_at=issued_at,
             expires_at=expires_at,
-            nonce=secrets.token_hex(16),
-        )
-        return seal_envelope(
-            contract_id=auth.recovery_id,
-            payload_obj=auth,
-            origin_seed_id=f"SOVEREIGN:{human_sovereign_id}",
-            origin_digest=canonical_digest({"target": target_component_id, "attestation": integrity_attestation_id}),
-            correlation_id=target_component_id,
-            parent_contract_id=integrity_attestation_id,
-            constitution_version=self.doctrine.constitution_version,
-            policy_digest=self.doctrine.policy_digest,
-            issued_at=issued_at,
-            signer=self._unlock_key,
         )
 
     def attempt_guardian_unlock(
@@ -1255,9 +1507,12 @@ class SionConstitutionalCore:
         *,
         now_utc: str,
     ) -> tuple[bool, str]:
-        """Verify cryptographic RecoveryAuthorization before lifting Guardian containment (OSP-T013 & T014)."""
+        """Verify cryptographic RecoveryAuthorization & fresh post-containment attestation (OSP-T013 & T014)."""
         if recovery_env is None or not isinstance(recovery_env, OriginalSeedEnvelope):
             return False, "MISSING_RECOVERY_AUTHORIZATION"
+        if not self.evidence_ledger.verify_chain_integrity() or not self.registry.verify_runtime_integrity():
+            return False, "EVIDENCE_LEDGER_OR_REGISTRY_COMPROMISED_UNLOCK_BLOCKED"
+
         ok, reason = verify_envelope(
             recovery_env,
             self.key_registry,
@@ -1274,15 +1529,43 @@ class SionConstitutionalCore:
         if len(nonce) < 16 or nonce in self.used_unlock_nonces:
             self.guardian.attempt_direct_restore_without_unlock(target)
             return False, "REPLAYED_OR_WEAK_UNLOCK_NONCE"
+        if _parse_iso_utc(now_utc) < _parse_iso_utc(str(payload["issued_at"])):
+            self.guardian.attempt_direct_restore_without_unlock(target)
+            return False, "FUTURE_DATED_RECOVERY_AUTHORIZATION"
         if _parse_iso_utc(now_utc) > _parse_iso_utc(str(payload["expires_at"])):
             self.guardian.attempt_direct_restore_without_unlock(target)
             return False, "EXPIRED_RECOVERY_AUTHORIZATION"
 
         att_id = str(payload.get("integrity_attestation_id") or "")
         att = self.verified_attestations.get(att_id)
-        if not att or not att.verified:
+        att_env = self.verified_attestation_envelopes.get(att_id)
+        if not att or not att.verified or att_env is None:
             self.guardian.attempt_direct_restore_without_unlock(target)
             return False, "MISSING_VERIFIED_INTEGRITY_ATTESTATION"
+
+        att_sig_ok, att_sig_reason = verify_envelope(
+            att_env,
+            self.key_registry,
+            expected_constitution_version=self.doctrine.constitution_version,
+            expected_policy_digest=self.doctrine.policy_digest,
+            allowed_issuers=frozenset({SEED_SIGNATURE_COMPONENT}),
+        )
+        if not att_sig_ok:
+            self.guardian.attempt_direct_restore_without_unlock(target)
+            return False, f"INVALID_INTEGRITY_ATTESTATION_SIGNATURE:{att_sig_reason}"
+
+        if att.subject_id != target:
+            self.guardian.attempt_direct_restore_without_unlock(target)
+            return False, "INTEGRITY_ATTESTATION_SUBJECT_MISMATCH"
+
+        contained_ts = self.guardian.contained_at.get(target)
+        if contained_ts is not None and _parse_iso_utc(att.checked_at) < _parse_iso_utc(contained_ts):
+            self.guardian.attempt_direct_restore_without_unlock(target)
+            return False, "STALE_PRE_CONTAINMENT_ATTESTATION"
+
+        if att.subject_kind == "constitution" and att.verified_digest != self.doctrine.policy_digest:
+            self.guardian.attempt_direct_restore_without_unlock(target)
+            return False, "ATTESTATION_POLICY_DIGEST_MISMATCH"
 
         self.used_unlock_nonces.add(nonce)
         self.guardian.complete_restore(target, recovery_id=str(payload.get("recovery_id") or recovery_env.contract_id), now_utc=now_utc)

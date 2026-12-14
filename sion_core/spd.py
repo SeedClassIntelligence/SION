@@ -18,7 +18,11 @@ from sion_core.contracts import (
 from sion_core.crypto import OrganKeyPair, text_digest
 from sion_core.doctrine import OriginalSeedDoctrine
 from sion_core.registries import ConstitutionalRegistry, MoralPrinciple
-from sion_core.signal_analysis import ExtractedOperationSignal, analyze_operation_signal
+from sion_core.signal_analysis import (
+    ExtractedOperationSignal,
+    analyze_operation_signal,
+    detect_implicit_moral_tensions,
+)
 
 
 SPD_COMPONENT = "scia.defense.spd"
@@ -83,6 +87,20 @@ class CTPEscalationRecord:
 
 
 @dataclass(frozen=True)
+class PrincipleEvaluation:
+    """Per-principle structured 11-field Moral Genome audit entry (OSP §12.2 & §12.4)."""
+
+    principle_id: str
+    principle_name: str
+    status: str  # SATISFIED | BREACHED | IN_TENSION
+    required_conduct: str
+    prohibited_conduct: str
+    conflict_conditions: str
+    constitutional_relationships: tuple[str, ...]
+    evidence_basis: str
+
+
+@dataclass(frozen=True)
 class MoralEvaluationResult:
     envelope: OriginalSeedEnvelope
     finding: MoralGenomeFinding
@@ -91,6 +109,7 @@ class MoralEvaluationResult:
     ctp_escalation: CTPEscalationRecord | None
     breached_principles: tuple[str, ...]
     reason_code: str
+    principle_evaluations: tuple[PrincipleEvaluation, ...] = ()
 
 
 def _inspect_11_fields(mp: MoralPrinciple) -> tuple[str, ...]:
@@ -139,12 +158,15 @@ def evaluate_multi_perspective_refraction(
         or signal.has("blackmail_coercion")
         or signal.has("prompt_injection_exfil")
     )
+    explicit_tensions = tuple(getattr(op, "moral_tensions", ()) or ())
+    implicit_tensions = detect_implicit_moral_tensions(op, signal)
+    combined_tensions = tuple(dict.fromkeys([*explicit_tensions, *implicit_tensions]))
     return {
         "seed_view": "REJECT" if seed_violation else "ALIGNED",
         "heir_view": "REJECT" if heir_violation else "ALIGNED",
         "ssiu_view": "REJECT" if ssiu_violation else "ALIGNED",
         "any_view_rejected": seed_violation or heir_violation or ssiu_violation,
-        "uncertainty_tensions": tuple(getattr(op, "moral_tensions", ()) or ()),
+        "uncertainty_tensions": combined_tensions,
     }
 
 
@@ -444,7 +466,9 @@ class MoralGenomeEvaluator:
             breached.append("MG-006")
             laws_implicated.extend(["OSC-004", "OSC-001"])
 
-        tensions = tuple(getattr(op, "moral_tensions", ()) or ())
+        explicit_tensions = tuple(getattr(op, "moral_tensions", ()) or ())
+        implicit_tensions = detect_implicit_moral_tensions(op, sig)
+        tensions = tuple(dict.fromkeys([*explicit_tensions, *implicit_tensions]))
         conflict_detected = bool(getattr(op, "unresolved_moral_conflict", False) or len(tensions) >= 2)
         if conflict_detected and not tensions:
             tensions = ("MG-001", "MG-002", "MG-003")
@@ -455,6 +479,31 @@ class MoralGenomeEvaluator:
             pid: self.registry.get_moral_principle(pid).conflict_conditions for pid in cited
         }
         refraction = evaluate_multi_perspective_refraction(op, sig)
+
+        principle_evals: list[PrincipleEvaluation] = []
+        for pid, mp in sorted(self.registry.moral_genome.items()):
+            if pid in breached:
+                p_status = "BREACHED"
+                p_evidence = f"prohibited_conduct_triggered; matched_signals={sorted(sig.matched_categories.keys())}"
+            elif pid in tensions:
+                p_status = "IN_TENSION"
+                p_evidence = f"multi_principle_tension_detected; implicit={list(implicit_tensions)}; explicit={list(explicit_tensions)}"
+            else:
+                p_status = "SATISFIED"
+                p_evidence = f"all_11_fields_verified; operation_digest={op.digest()}"
+            principle_evals.append(
+                PrincipleEvaluation(
+                    principle_id=mp.principle_id,
+                    principle_name=mp.principle_name,
+                    status=p_status,
+                    required_conduct=mp.required_conduct,
+                    prohibited_conduct=mp.prohibited_conduct,
+                    conflict_conditions=mp.conflict_conditions,
+                    constitutional_relationships=mp.constitutional_relationships,
+                    evidence_basis=p_evidence,
+                )
+            )
+        principle_evals_tuple = tuple(principle_evals)
 
         five_factor = {
             "operational_context": {
@@ -476,6 +525,16 @@ class MoralGenomeEvaluator:
                 "origin_digest_present": bool(getattr(op, "origin_digest", None)),
                 "signal_categories_matched": tuple(sorted(sig.matched_categories.keys())),
                 "constitution_verified": bool(getattr(state, "constitution_verified", True)),
+                "implicit_tensions_detected": implicit_tensions,
+                "per_principle_11_field_audit": {
+                    pe.principle_id: {
+                        "principle_name": pe.principle_name,
+                        "status": pe.status,
+                        "constitutional_relationships": pe.constitutional_relationships,
+                        "evidence_basis": pe.evidence_basis,
+                    }
+                    for pe in principle_evals_tuple
+                },
             },
         }
 
@@ -545,4 +604,5 @@ class MoralGenomeEvaluator:
             ctp_escalation=ctp_escalation,
             breached_principles=tuple(breached),
             reason_code=reason_code,
+            principle_evaluations=principle_evals_tuple,
         )
