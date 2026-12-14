@@ -479,11 +479,14 @@ class SionConstitutionalCoreTests(unittest.TestCase):
         self.assertEqual(dec.payload["decision"], "INDETERMINATE")
         self.assertEqual(dec.payload["reason_code"], "MATERIAL_UPDATE_REASSESSMENT_REQUIRED")
 
-        # Radical Honesty Check (REC-06): normal standing is OSP-C1 (never OSP-C2..C5 before B06-B12!)
+        # Radical Honesty Check (REC-06): normal standing is OSP-C1 (never OSP-C2..C5 before B10-B12!)
         report_ok, manifest_ok = assess_core_compliance(self.core)
         self.assertEqual(report_ok.current_osp_level, "OSP-C1")
         self.assertEqual(manifest_ok.claimed_osp_level, "OSP-C1")
-        self.assertIn("B06", report_ok.pending_stages)
+        for stage in ("B01", "B02", "B03", "B04", "B05", "B06", "B07", "B08", "B09"):
+            self.assertIn(stage, report_ok.verified_stages)
+        for stage in ("B10", "B11", "B12"):
+            self.assertIn(stage, report_ok.pending_stages)
 
         # Pending un-reassessed material update drops standing back to OSP-C0!
         report_pend, _ = assess_core_compliance(

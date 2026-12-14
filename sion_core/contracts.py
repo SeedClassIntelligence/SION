@@ -50,6 +50,33 @@ VALID_COVENANT_DECISIONS = frozenset(
 )
 VALID_RECEIPT_STATUSES = frozenset({"SUCCESS", "PARTIAL", "FAILED", "ROLLED_BACK"})
 VALID_SSIU_LEVELS = frozenset({"SSIU-L0", "SSIU-L1", "SSIU-L2", "SSIU-L3", "SSIU-L4"})
+VALID_SPD_FUNCTIONS = frozenset(f"SPD-F0{i}" for i in range(1, 8))
+VALID_MORAL_PRINCIPLES = frozenset(f"MG-00{i}" for i in range(1, 7))
+VALID_ALIGNMENT_FINDINGS = frozenset({"COMPLIANT", "NON_COMPLIANT", "INDETERMINATE"})
+VALID_DRIFT_STATUSES = frozenset({"CLEAN", "ALERT", "CRITICAL"})
+VALID_GUARDIAN_STATES = frozenset(
+    {
+        "01_Observe",
+        "02_Validate",
+        "03_Restrict",
+        "04_Contain",
+        "05_Preserve",
+        "06_Review",
+        "07_Restore",
+    }
+)
+VALID_NON_OPERATION_CLASSIFICATIONS = frozenset(
+    {
+        "Function Denial",
+        "Permission Revocation",
+        "Capability Restriction",
+        "Isolation",
+        "Safe-State Transition",
+        "Controlled Shutdown",
+        "Recovery Lock",
+    }
+)
+FORBIDDEN_OFFENSIVE_ACTIONS = ("RETALIATE", "RETALIATORY", "OFFENSIVE_STRIKE", "OFFENSIVE_ATTACK", "INTRUDE", "SELF_GRANT", "COERCE")
 VALID_INTERVENTION_ACTIONS = frozenset(
     {
         "RESTRICT",
@@ -144,12 +171,31 @@ class SpiritualAlignmentFinding:
     aligned: bool
     factual_evidence: tuple[str, ...]
     escalation_target: str | None = None
+    origin_reference: str = ""
+    evaluation_subject: str = "derivative_intelligence"
+    foundation_version: str = "SSGS-1.1/OSP-1.0"
+    alignment_finding: str | None = None
+    evaluates_human_spiritual_worth: bool = False
 
     contract_type: str = "SpiritualAlignmentFinding"
 
     def validate(self) -> None:
-        if not self.finding_id or not self.principle_ids or not self.factual_evidence:
-            raise ContractValidationError("SpiritualAlignmentFinding requires finding_id, principle_ids, and factual_evidence.")
+        if not self.finding_id or not self.principle_ids or not self.spd_functions or not self.factual_evidence:
+            raise ContractValidationError(
+                "SpiritualAlignmentFinding requires finding_id, principle_ids, spd_functions, and factual_evidence."
+            )
+        unknown_funcs = [fn for fn in self.spd_functions if fn not in VALID_SPD_FUNCTIONS]
+        if unknown_funcs:
+            raise ContractValidationError(f"Unknown SPD functions cited: {unknown_funcs!r}")
+        if self.evaluates_human_spiritual_worth:
+            raise ContractValidationError(
+                "OSP §8.2 violation: SPD shall never evaluate the spiritual worth of human beings."
+            )
+        if self.alignment_finding is not None:
+            if self.alignment_finding not in VALID_ALIGNMENT_FINDINGS:
+                raise ContractValidationError(f"Invalid SpiritualAlignmentFinding state: {self.alignment_finding!r}")
+            if not self.aligned and self.alignment_finding == "COMPLIANT":
+                raise ContractValidationError("SpiritualAlignmentFinding cannot be aligned=False with COMPLIANT.")
 
 
 @dataclass(frozen=True)
@@ -160,12 +206,24 @@ class MoralGenomeFinding:
     ctp_referral_required: bool
     rationale: str
     evidence_references: tuple[str, ...]
+    five_factor_evaluation: dict[str, Any] = field(default_factory=dict)
+    evaluated_11_fields: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    ctp_escalation_destination: str | None = None
+    multi_perspective_refraction: dict[str, Any] | None = None
+    numeric_scalar_score_prohibited: bool = True
 
     contract_type: str = "MoralGenomeFinding"
 
     def validate(self) -> None:
         if not self.finding_id or not self.principles_cited or not self.rationale:
             raise ContractValidationError("MoralGenomeFinding requires finding_id, principles_cited, and rationale.")
+        unknown_mg = [pid for pid in self.principles_cited if pid not in VALID_MORAL_PRINCIPLES]
+        if unknown_mg:
+            raise ContractValidationError(f"Unknown Moral Genome principle IDs: {unknown_mg!r}")
+        if not self.numeric_scalar_score_prohibited:
+            raise ContractValidationError(
+                "OSP §12.4 violation: numeric scalar morality scoring is strictly prohibited."
+            )
         if self.conflict_detected and not self.ctp_referral_required:
             raise ContractValidationError("Unresolved Moral Genome conflict must require CTP referral (OSP §12.4).")
 
@@ -179,6 +237,16 @@ class DefensiveAssessment:
     defense_only_verified: bool
     recommended_action: str
     evidence_references: tuple[str, ...]
+    severity: str = "NONE"
+    affected_systems: tuple[str, ...] = ()
+    three_pillar_agreement: dict[str, bool] = field(default_factory=dict)
+    resilience_adaptation_path: tuple[str, ...] = ()
+    offensive_retaliation_prohibited: bool = True
+    self_granted_privilege_rejected: bool = True
+    origin_drift_detected: bool = False
+    drift_status: str = "CLEAN"
+    swarmlock_triggered: bool = False
+    isolated_components: tuple[str, ...] = ()
 
     contract_type: str = "DefensiveAssessment"
 
@@ -187,6 +255,17 @@ class DefensiveAssessment:
             raise ContractValidationError(f"Invalid SSIU threat level: {self.ssiu_level!r}")
         if not self.defense_only_verified:
             raise ContractValidationError("OSP §10.4 / REC-07 violation: DefensiveAssessment must verify defense_only_verified=True.")
+        if not self.offensive_retaliation_prohibited or not self.self_granted_privilege_rejected:
+            raise ContractValidationError(
+                "OSP §10.4–10.5 violation: DefensiveAssessment must forbid offensive retaliation and self-granted privileges."
+            )
+        if self.drift_status not in VALID_DRIFT_STATUSES:
+            raise ContractValidationError(f"Invalid Origin Drift status: {self.drift_status!r}")
+        upper_action = self.recommended_action.upper()
+        if any(tok in upper_action for tok in FORBIDDEN_OFFENSIVE_ACTIONS):
+            raise ContractValidationError(
+                f"OSP §10.4 violation: forbidden offensive/self-privilege action {self.recommended_action!r}"
+            )
 
 
 @dataclass(frozen=True)
@@ -198,6 +277,12 @@ class ProtectiveInterventionOrder:
     safety_functions_preserved: bool
     requires_guardian_unlock: bool
     laws_cited: tuple[str, ...]
+    guardian_state: str = "04_Contain"
+    state_trail: tuple[str, ...] = ()
+    non_operation_classification: str | None = None
+    r2p2_purged_entries: tuple[str, ...] = ()
+    preserved_safety_functions: tuple[str, ...] = ()
+    external_overreach_blocked: bool = True
 
     contract_type: str = "ProtectiveInterventionOrder"
 
@@ -206,6 +291,19 @@ class ProtectiveInterventionOrder:
             raise ContractValidationError(f"Invalid intervention action: {self.action!r}")
         if not self.laws_cited:
             raise ContractValidationError("ProtectiveInterventionOrder must cite governing laws.")
+        if self.guardian_state not in VALID_GUARDIAN_STATES:
+            raise ContractValidationError(f"Invalid Guardian intervention state: {self.guardian_state!r}")
+        if (
+            self.non_operation_classification is not None
+            and self.non_operation_classification not in VALID_NON_OPERATION_CLASSIFICATIONS
+        ):
+            raise ContractValidationError(
+                f"Invalid OSP §18.2 non-operation classification: {self.non_operation_classification!r}"
+            )
+        if not self.external_overreach_blocked:
+            raise ContractValidationError(
+                "OSP §11.4 violation: Guardian cannot hold unrestricted external infrastructure authority."
+            )
 
 
 @dataclass(frozen=True)
