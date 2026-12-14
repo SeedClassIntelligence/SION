@@ -21,8 +21,8 @@
 1. What the retrofit is, and what it is not
 2. The layers of SION
 3. The Placement Register: every component, its place, its code, its retrofit action
-4. The Harness Register
-5. The Contract Register
+4. The Harness Register → `02_harnesses/README.md`
+5. The Contract Register → `03_contracts/README.md`
 6. The Path Register (S0–S10), with harness, contract, signature and failure loop per stage
 7. Proposed target file layout
 8. Retrofit sequence (phases P0–P8)
@@ -226,138 +226,13 @@ Paths are relative to the repository root `THE-SEED/` unless a repository is nam
 
 ## 4. The Harness Register
 
-| Harness | Bounds | Authority files | Status of spec | Code today | Retrofit |
-|---|---|---|---|---|---|
-| **Master** | The whole body's order and hand-offs | `harness_authority_specifications/SCIA Master Harness Authority Specification.md` (+ identical-words variant `00_master_harness_authority_specification.md`); `architecture_stabilization/harness_specifications/HARNESS_01_MASTER.md`; `SYSTEM_RECONCILIATION.md` | Authority spec | 4 spines (R-14) | **CONSOLIDATE** + **NEW** |
-| **Governance** | Permission at every checkpoint | `GOVERNANCE_HARNESS_AUTHORITY_SPECIFICATION.md` (H01, primary); `GOVERNANCE_HARNESS_00-30_SERIALIZATION.md`; `HARNESS_02_GOVERNANCE.md` | Authority spec | Fragments (R-16) | **NEW** |
-| **Intake** | S0 | `INTAKE_HARNESS_00-30_SERIALIZATION.md`; `HARNESS_03_INTAKE.md` | Candidate | `sion_engine.py`, `intake_gate/` (R-17) | **REBUILD** |
-| **SeedFlow Cognitive** | S1 | `SEEDFLOW_HARNESS_00-30_SERIALIZATION.md`; `HARNESS_04_SEEDFLOW.md`; CB-004 | Candidate; organ ratified | `seedflow_organ.py` (R-18) | **REBUILD** |
-| **Handoff / Package** | Every seam | `HANDOFF_PACKAGE_HARNESS_00-30_SERIALIZATION.md`; `HARNESS_05_HANDOFF_PACKAGE.md` | Candidate | types + `contract_validator.py` (R-19) | **UNIFY** + **NEW** |
-| **CSS Registry** | Registry access | `CSS_REGISTRY_HARNESS_00-30_SERIALIZATION.md`; `HARNESS_06_CSS_REGISTRY.md` | Candidate | `css_registry.py` (R-21) | **KEEP** + fixes |
-| **SeedLink Assembly** | S2 | `SEEDLINK_HARNESS_00-30_SERIALIZATION.md`; `HARNESS_07_SEEDLINK.md` | Candidate | `dna_engine.py` + `modular_intelligence/` (R-20) | **REBUILD** + **INTEGRATE** |
-| **Expert Runtime** | S3 | `EXPERT_RUNTIME_HARNESS_00-30_SERIALIZATION.md`; `HARNESS_08_EXPERT_RUNTIME.md` | Candidate | `swarm_engine.py` (R-22) | **REBUILD** + **NEW** adapter |
-| **Execution / Continuity** | S4–S6 + continuity hand-off | `EXECUTION_CONTINUITY_HARNESS_00-30_SERIALIZATION.md`; `HARNESS_09_EXECUTIONGRAPH.md`; `HARNESS_10_EXECUTION.md` | Candidate | R-23 to R-26 | **REBUILD** + **CONSOLIDATE** |
-
-All harness authority files are under `scia_isolated/constitution/harness_authority_specifications/` or `scia_isolated/constitution/architecture_stabilization/harness_specifications/`. Cross-harness open items are listed in `scia_isolated/constitution/architecture_stabilization/CROSS_HARNESS_OPEN_ITEMS_LEDGER.md`. The spec-by-spec conformance findings are in `SAP1_AUDIT/slices/ALL_HARNESS_CONFORMANCE.md`.
+Moved to its own folder: **`../02_harnesses/README.md`**, next to every harness specification.
 
 ---
 
 ## 5. The Contract Register
 
-"Code" is the class definition. "NONE" means no definition exists anywhere in the live tree.
-
-### 5.1 Master Harness contracts (Spec 00 §00.12–00.18 and caller table)
-
-| Contract | Purpose | Code | Retrofit |
-|---|---|---|---|
-| RuntimeRequestContract | Entry | NONE | **NEW** |
-| HarnessActivationContract | Master → each harness | NONE | **NEW** |
-| HarnessCompletionContract | Each harness → Master | NONE | **NEW** |
-| RuntimeTransitionContract | Every stage change | NONE | **NEW** |
-| RuntimeFailureContract | Failure routing | NONE | **NEW** |
-| LoopReentryContract | Approved backward moves | NONE | **NEW** |
-| RuntimeFinalizationContract | Close of runtime | NONE | **NEW** |
-| RegistryAccessAuthorization | Master → CSS Registry | NONE | **NEW** |
-| ArtifactPersistenceRequest | Persist governed artifacts | NONE | **NEW** |
-| RuntimeLawEvaluationRequest | Consult Runtime Law | NONE | **NEW** |
-| SecurityEvaluationContract | Verify operational boundary | NONE | **NEW** |
-| RuntimeObservationEvent | Events to MCO | NONE | **NEW** |
-| IntegrityViolationNotice | Integrity breach | NONE | **NEW** |
-
-### 5.2 Governance contracts (H01 §E, §F, §B.5)
-
-| Contract | Direction | Code | Retrofit |
-|---|---|---|---|
-| GovernanceEvaluationRequestContract | In | NONE | **NEW** |
-| ProposedTransitionGovernanceContract | In | NONE | **NEW** |
-| ExecutionGovernanceRequestContract | In | NONE | **NEW** |
-| RegistryAdmissionGovernanceRequestContract | In | NONE | **NEW** |
-| MemoryAdmissionGovernanceRequestContract | In | NONE | **NEW** |
-| ConstitutionDecisionContract | Out | NONE | **NEW** |
-| SovereigntyDecisionContract | Out | NONE (`sovereignty_controls/decision.py` holds a partial SovereigntyDecision) | **NEW** / **REBUILD** |
-| HumanApprovalContract | Out | NONE | **NEW** |
-| BoundaryDecisionContract | Out | NONE | **NEW** |
-| GovernanceEscalationContract | Out | NONE | **NEW** |
-| GovernanceViolationContract | Out | NONE | **NEW** |
-| ApprovalStatusContract | Out | NONE | **NEW** |
-
-### 5.3 Path and hand-off contracts (harness serializations)
-
-| Contract | Producer → consumer | Code | Condition | Retrofit |
-|---|---|---|---|---|
-| CognitiveHandoffPackage (= Intent Seed Packet) | S0 → S1 | `scia_isolated/core_architecture/sion/intent_lock.py:199`; a second, incompatible version in `scia/core_architecture/sion/intent_lock.py:149` | Two schemas; chain 1 needs a field only the old one has | **UNIFY** |
-| IntakeGateResult / IntakeClassificationResult | S0 | `scia_isolated/harness/intake_gate/` | Unreachable | **REBUILD** |
-| ExecutionReadyIntent (with UCS, VRM) | S1 → S2 | `scia_isolated/core_architecture/seedflow/cognitive_structures.py:216`; a second, incompatible version in `scia_isolated/tool_ecosystem/execution_structures.py:241` | No converter; the execution-side one has no producer | **UNIFY** |
-| EpistemologicalPackage | S1 | `scia_isolated/core_architecture/seedflow/frames.py:336` | Chain 1 | **UNIFY** |
-| CoupledStackEntry (CSE) | S2 | `scia_isolated/core_architecture/seedlink/dna.py:459` | SIG-3 is a bare hash | **REBUILD** |
-| SeedLinkExecutionStack (Active Intelligence Stack) | S2 → S3 | `scia_isolated/core_architecture/seedlink/execution_stack.py:80` | — | **REBUILD** |
-| SeedLinkHandoffPackage | S2 | `scia_isolated/core_architecture/seedlink/stack.py:302` | Built only in `_archive/` | **UNIFY** |
-| SkillRecord | CSS Registry | `…/registry/css_registry.py:48` | Works | **KEEP** |
-| PaceHandoffPackage | S3 | `scia_isolated/core_architecture/pace/types.py:336` | Chain 1 | **UNIFY** |
-| PersonaSwarmHandoffPackage | S3 | `scia_isolated/core_architecture/persona_swarm/types.py:311` (+ a `scia/` copy) | Two class objects | **UNIFY** |
-| UnifiedIntelligencePackage (UIP) | S3 → S4 | `scia_isolated/core_architecture/persona_swarm/swarm.py:536` | No signature (SIG-4 missing) | **REBUILD** |
-| ExecutionPlanPackage | S4 → S5 | `scia_isolated/core_architecture/execution_graph/graph.py:435` | Not bound to execution | **REBUILD** |
-| GateDecision | S5 | `scia_isolated/security/s5_authorization_gate.py:148` | — | **REBUILD** |
-| ApprovedExecutionContract | S5 → S6 | `scia_isolated/core_architecture/sion/sion_execution_data.py:80` | `is_valid` checks only that a key exists | **REBUILD** → replaced by ExecutionLease (§5.6) |
-| ScionExecutionPlan | S6 | `sion_execution_data.py:140` | — | **REBUILD** |
-| ChainStep / ChainExecutionResult | S6 | `scia_isolated/tool_ecosystem/execution_structures.py:328, 358` (+ a WorldActions duplicate) | — | **CONSOLIDATE** |
-| ExecutionOutcomePackage | S6 → S7/S8 | `sion_execution_data.py:195` | SIG-6 on a separate chain | **REBUILD** |
-| ScionResponse | S6 → user | `sion_execution_data.py:222` | — | **REBUILD** |
-| OutputHandoffPackage | S6 delivery | `scia_isolated/core_architecture/output/types.py:297` | Fails to import | **UNIFY** |
-| ReflectionHandoffPackage | S6 → S7 | `scia_isolated/core_architecture/reflection/types.py:273` | Fails to import | **UNIFY** |
-
-### 5.4 SRT-1 contracts (CB-001 §12; SRT1 repository)
-
-| Contract | Code | Retrofit |
-|---|---|---|
-| SRTRequest · SeedFinding · DriftFinding · SRTReport | NONE in THE-SEED | **INTEGRATE**: map onto the SRT1 repository's interface (`observe`, `get_state`, `get_context`, `reclaim`, `checkpoint`, `verify`, `close_session`) |
-| SourceEvent · StateDelta · ContinuityEvent · ContinuityItem · Snapshot | SRT1 repository `srt1/models.py`, `state.py`, `store.py` | **INTEGRATE** |
-| ChangeProposal · FileCell · Repo Sandbox (declared) | `scia_isolated/intelligence_banks/cognitive_skills/contracts/srt_1/*.contract.md` | No code reads them; **RECONCILE** against the SRT1 repository |
-
-### 5.5 ACES RM + DataCraft contracts (CB-002 §8)
-
-| Contract | Code | Retrofit |
-|---|---|---|
-| ValidatedIntelligencePackage | `aces_datacraft/contracts/models.py:50` (produced only by tests) | **INTEGRATE**: S8/S7 must become its producer |
-| CanonicalIntelligenceObject | `aces_datacraft/contracts/models.py:70` | **INTEGRATE** |
-| ACESRMJob · DataCraftSpecification · GeneratedIntelligenceAsset · RegenerationBatch | `aces_datacraft/contracts/` | **INTEGRATE** |
-
-### 5.6 Original Seed Protocol contracts (OSP §20.2; common envelope §20.3)
-
-All of these are **NONE** in code and **NEW** (OSP B03). Each carries the common envelope: `contract_id`, `contract_type`, `schema_version`, `origin_seed_id`, `correlation_id`, `parent_contract_id`, `issuer_component_id`, `constitution_version`, `policy_digest`, `issued_at`, `payload`, and `integrity{content_digest, signature_reference, signing_key_id}`.
-
-| Contract | Responsibility |
-|---|---|
-| OriginalSeedEnvelope | Preserve originating input, identity and lineage |
-| ConstitutionReference | Governing constitutional version |
-| CovenantEvaluationRequest | Submit an operation for evaluation |
-| CovenantDecision | Authenticated compliance finding (schema in OSP §20.4) |
-| SpiritualAlignmentFinding | SPD results |
-| MoralGenomeFinding | Applicable moral principles and findings |
-| DefensiveAssessment | SSIU threat assessment |
-| ProtectiveInterventionOrder | Guardian intervention |
-| IntegrityAttestation | Integrity verification results |
-| ExecutionLease | Execution authorization ("existing"; reconcile the original) |
-| MergeLease | Integration authorization ("existing"; reconcile the original) |
-| ExecutionReceipt | Actual execution and evidence |
-| ViolationRecord | Evidence of a covenant violation |
-| RecoveryAuthorization | Verified restoration |
-| ProductComplianceManifest | Product-level controls and evidence |
-
-**Contract rule (OSP §20.5):** a contract is not authoritative just because it has a valid-looking structure. The receiver verifies:
-- schema;
-- issuer;
-- signature;
-- authorization;
-- version;
-- lineage;
-- its relationship to the actual operation.
-
-### 5.7 Seed Signature record (SSP data model)
-
-| Fields | Code | Retrofit |
-|---|---|---|
-| sig_id · entity_type · content_digest · parent_sig · author_id · timestamp_utc · srt1_ref · context · signature_value (asymmetric) · public_key_id · integrity_status · location; OSP §14.4 lineage fields | Partial in `scia_isolated/security/signature_chain.py` | **REBUILD** to the full model with protected keys |
+Moved to its own folder: **`../03_contracts/README.md`**, which also says where each contract family is defined.
 
 ---
 
@@ -474,12 +349,12 @@ The phases follow OSP §22.5 (B01–B12) and close the SAP-1 findings in order o
 
 | File | What |
 |---|---|
-| `SION/README.md` | Start here: index and reading order |
-| `SION/00_SION_RETROFIT_MASTER_PLAN.md` | This document: placement, harnesses, contracts, path, layout, sequence |
-| `SION/01_SION_ARCHITECTURE_CURRENT_STATE.md` | The complete architecture as decided, written for authoring the Genome |
-| `SION/02_SION_PROCESS_MAP.md` | All maps (sections 0–14): one view, harness and contract placement, Memory and SRT-1, Security and Governance, Seed Signature, Execution, ACES RM / DataCraft, Evolution, Co-Creation, external sources |
-| `SION/03_SION_SECURITY_SYSTEM.md` | The complete security system in five layers |
-| `SION/04_SION_DIRECTION.md` | The direction of SION — The Righteous One |
+| `01_architecture/README.md` | Start here: index and reading order |
+| `01_architecture/00_SION_RETROFIT_MASTER_PLAN.md` | This document: placement, harnesses, contracts, path, layout, sequence |
+| `01_architecture/01_SION_ARCHITECTURE_CURRENT_STATE.md` | The complete architecture as decided, written for authoring the Genome |
+| `01_architecture/02_SION_PROCESS_MAP.md` | All maps (sections 0–14): one view, harness and contract placement, Memory and SRT-1, Security and Governance, Seed Signature, Execution, ACES RM / DataCraft, Evolution, Co-Creation, external sources |
+| `01_architecture/03_SION_SECURITY_SYSTEM.md` | The complete security system in five layers |
+| `01_architecture/04_SION_DIRECTION.md` | The direction of SION — The Righteous One |
 
 ### Authority documents (`scia_isolated/constitution/`)
 

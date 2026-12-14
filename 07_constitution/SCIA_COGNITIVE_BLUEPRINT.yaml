@@ -1,0 +1,423 @@
+# =============================================================================
+# SCIA COGNITIVE BLUEPRINT — canonical instance
+# -----------------------------------------------------------------------------
+# The single authoritative architectural artifact (per COGNITIVE_BLUEPRINT_
+# CANONICAL_SCHEMA.md). Contains system-level topology AND every harness's
+# 00-30 specification (by embedding or by reference). No separate companion
+# schema. Discovery is not authority: reconstructed architecture is CANDIDATE
+# until creator authority admission (§XIX). No gap is converted into invented
+# architecture — unresolved items are recorded, never fabricated.
+#
+# CREATOR: William Darnell Jernigan IV — Patent USPTO #63/827,977
+# evidence states: EXPLICIT | DERIVED | AMBIGUOUS | MISSING | CONFLICTING
+# =============================================================================
+
+cognitive_blueprint:
+
+  # ---- I. IDENTITY --------------------------------------------------------
+  blueprint:
+    blueprint_id: SCIA-CBP-001
+    name: SCIA Cognitive Blueprint
+    version: 0.1.0-candidate
+    status: CANDIDATE
+    source_type: HYBRID          # repository ingestion + founder-authored authority specs
+    source_repository: scia_isolated
+    generated_by: SCIA agent (under CAS), from founder authority specs + repo evidence
+    generated_at: 2026-08-29
+    constitutional_source: SCIA Constitution (SCIA_CONSTITUTION.md)
+    architecture_authority:
+      - COGNITIVE_BLUEPRINT_CANONICAL_SCHEMA.md      # the canonical form
+      - SCIA_MASTER_ARCHITECTURE.md                  # founder master doc
+      - SCIA_RUNTIME_WALKTHROUGH.md                  # 22-step life of a mission
+      - harness_authority_specifications/            # per-harness authority specs (H01 Governance +)
+    canonical_spec_version: COGNITIVE_BLUEPRINT_CANONICAL_SCHEMA (§I–§XXVIII)
+
+  # ---- II. SYSTEM IDENTITY ------------------------------------------------
+  system:
+    system_id: SCIA
+    system_name: Seed-Class Intelligence Architecture
+    system_type: sovereign, LLM-agnostic, biologically-aligned intelligence organism
+    description: >
+      Interoperable organs governed by doctrine, not by any single model, tool, or
+      runtime. A dual system: Runtime Organism (System A, real-time execution) and
+      Metacognitive & Autopoietic Engine (System B, offline growth), bound by the
+      Law of Separation + Law of Connection.
+    purpose:
+      why_it_exists: turn human intent into governed, traceable, expert intelligence and action, sovereignly
+      problem_it_solves: capability without sovereignty/traceability/governance; LLM-as-mind dependence
+      intended_outcome: real cognition + lawful action, with truth, integrity, and continuity first
+    architecture_model:
+      single_harness: false
+      multi_harness: true
+      master_harness_present: true
+      harness_count: 8 sub-harnesses + 1 Master (Master + 8)   # EXPLICIT (Canonical Schema §IV/§XXVIII)
+
+  # ---- III. SYSTEM AUTHORITY ----------------------------------------------
+    authority:
+      constitutional_source: SCIA Constitution
+      system_authority:
+        - Sovereignty — SCIA owns structure, not the LLM
+        - Separation — planning is not execution
+        - Enforcement — nothing bypasses SRT-1 (Native Sovereign Mode)
+        - Memory Truth — no learning without memory write
+        - Integrity — all critical transitions signed
+        - Agnosticism — no dependency on a single provider/model
+      prohibited_system_authority:
+        - raw input bypassing SION in sovereign mode
+        - execution without authorization + traceability
+        - any component silently claiming completion without evidence
+        - an LLM possessing governance/selection/state/memory/execution authority
+      system_invariants:
+        - S0-S10 four laws: no forward skip; S5-before-S6; ends-in-S8; SRT-1 omnipresent
+        - capability does not confer authority
+        - absence of denial is not allowance
+      authority_chain: Constitution -> Runtime Law -> canonical contracts -> Master-established runtime state
+      evidence_state: EXPLICIT   # Master Doc §3/§System Laws; Canonical Schema §III
+
+  # ---- IV. HARNESS TOPOLOGY ----------------------------------------------
+    harness_topology:
+      coordinating_harness: Master Harness
+      coordination_model: >
+        Master activates/routes/receives verdicts and applies lifecycle transitions;
+        a sub-harness may block advancement but may not self-activate another harness.
+      harness_count: 8
+      harness_registry:
+
+        - harness_id: SCIA-HARNESS-MASTER
+          harness_name: Master Harness
+          harness_type: coordinating spine
+          role_in_system: lifecycle activation/routing/transition across S0-S10
+          required: true
+          status: CANDIDATE
+          blueprint_00_30: architecture_stabilization/harness_specifications/HARNESS_01_MASTER.md  # candidate reconstruction
+          open: single canonical driver not yet ratified (3 competing impls) -> unresolved U-SPINE
+
+        - harness_id: SCIA-HARNESS-GOVERNANCE
+          harness_name: Governance Harness
+          harness_type: constitutional/sovereignty enforcement (decision authority)
+          role_in_system: ALLOW/DENY/REQUIRES_APPROVAL/BLOCKED_BOUNDARY at every checkpoint
+          required: true
+          status: AUTHORITY_SPEC_RECEIVED (H01) + 00-30 SERIALIZED (candidate admission pending)
+          authority_spec: harness_authority_specifications/GOVERNANCE_HARNESS_AUTHORITY_SPECIFICATION.md  # SCIA-AUTH-H01
+          blueprint_00_30: harness_authority_specifications/GOVERNANCE_HARNESS_00-30_SERIALIZATION.md
+          evidence_state: EXPLICIT
+
+        - harness_id: SCIA-HARNESS-INTAKE
+          harness_name: Intake Harness
+          harness_type: mission authority / entry (SION)
+          role_in_system: S0 — receive, lock intent, classify, Sig-0 origin, CognitiveHandoffPackage
+          required: true
+          status: 00-30 SERIALIZED (candidate); deep authority spec pending from creator
+          blueprint_00_30: harness_authority_specifications/INTAKE_HARNESS_00-30_SERIALIZATION.md
+          candidate_reconstruction: architecture_stabilization/harness_specifications/HARNESS_03_INTAKE.md
+
+        - harness_id: SCIA-HARNESS-SEEDFLOW
+          harness_name: SeedFlow Cognitive Harness
+          harness_type: cognitive structuring
+          role_in_system: S1 — Understand -> Reason -> Prepare; 43 deterministic methodologies
+          required: true
+          status: 00-30 SERIALIZED (candidate); blueprint RATIFIED CB-004; deep authority spec pending from creator
+          blueprint_00_30: harness_authority_specifications/SEEDFLOW_HARNESS_00-30_SERIALIZATION.md
+          candidate_reconstruction: architecture_stabilization/harness_specifications/HARNESS_04_SEEDFLOW.md
+
+        - harness_id: SCIA-HARNESS-HANDOFF
+          harness_name: Handoff / Package Harness
+          harness_type: inter-section seam/packaging + provenance
+          role_in_system: signed, reference-preserving governed packages between sections
+          required: true
+          status: 00-30 SERIALIZED (candidate); admitted as harness per Canonical Schema §XXVIII; deep authority spec pending
+          blueprint_00_30: harness_authority_specifications/HANDOFF_PACKAGE_HARNESS_00-30_SERIALIZATION.md
+          candidate_reconstruction: architecture_stabilization/harness_specifications/HARNESS_05_HANDOFF_PACKAGE.md
+
+        - harness_id: SCIA-HARNESS-CSS-REGISTRY
+          harness_name: CSS Registry Harness
+          harness_type: knowledge-bank access + indexing
+          role_in_system: load/index/score the intelligence banks; source SeedLink consults
+          required: true
+          status: 00-30 SERIALIZED (candidate); admitted as harness per Canonical Schema §XXVIII; deep authority spec pending
+          blueprint_00_30: harness_authority_specifications/CSS_REGISTRY_HARNESS_00-30_SERIALIZATION.md
+          candidate_reconstruction: architecture_stabilization/harness_specifications/HARNESS_06_CSS_REGISTRY.md
+
+        - harness_id: SCIA-HARNESS-SEEDLINK
+          harness_name: SeedLink Assembly Harness
+          harness_type: intelligence DNA extraction & coupling
+          role_in_system: S2 — extract 4-organ DNA, couple to expert-types, emit CoupledStackEntry
+          required: true
+          status: 00-30 SERIALIZED (candidate); blueprint CONVERTED CB-005; deep authority spec pending from creator
+          blueprint_00_30: harness_authority_specifications/SEEDLINK_HARNESS_00-30_SERIALIZATION.md
+          candidate_reconstruction: architecture_stabilization/harness_specifications/HARNESS_07_SEEDLINK.md
+
+        - harness_id: SCIA-HARNESS-EXPERT-RUNTIME
+          harness_name: Expert Runtime Harness
+          harness_type: specialist realization & collaboration (PersonaSwarm + APC)
+          role_in_system: S3 — realize coupled intelligence into personas; construct missing capability
+          required: true
+          status: 00-30 SERIALIZED (candidate); blueprint CONVERTED CB-006; deep authority spec pending from creator
+          blueprint_00_30: harness_authority_specifications/EXPERT_RUNTIME_HARNESS_00-30_SERIALIZATION.md
+          candidate_reconstruction: architecture_stabilization/harness_specifications/HARNESS_08_EXPERT_RUNTIME.md
+
+        - harness_id: SCIA-HARNESS-EXECUTION-CONTINUITY
+          harness_name: Execution / Continuity Harness
+          harness_type: planning + real-world action + continuity
+          role_in_system: S4 planning (ExecutionGraph, shared system) + S6 execution under authorization
+          required: true
+          status: 00-30 SERIALIZED (candidate); merges S4-plan (ExecutionGraph shared system) + S6 execution; deep authority spec pending
+          blueprint_00_30: harness_authority_specifications/EXECUTION_CONTINUITY_HARNESS_00-30_SERIALIZATION.md
+          candidate_reconstruction:
+            - architecture_stabilization/harness_specifications/HARNESS_10_EXECUTION.md
+            - architecture_stabilization/harness_specifications/HARNESS_09_EXECUTIONGRAPH.md   # ExecutionGraph = SHARED SYSTEM this harness uses
+      evidence_state: EXPLICIT   # roster per Canonical Schema §XXVIII
+
+  # ---- V. CANONICAL RUNTIME SEQUENCE --------------------------------------
+    runtime:
+      entry_point: Runtime Initialization -> Governance (entry gate)
+      canonical_sequence:      # Canonical Schema §V
+        - Runtime Initialization
+        - Governance
+        - Intake (SION, S0)
+        - SeedFlow (S1)
+        - Handoff
+        - SeedLink <-> CSS Registry (S2)
+        - Expert Runtime (S3)
+        - Governance / Approval (S5)
+        - Execution / Continuity (S4 plan -> S6 act)
+        - Reflection / Regeneration (S7 -> S9)
+        - Completion / Quiescence (ends-in-S8)
+      termination_conditions: [mission committed+signed+reflected, honest refusal, blocked boundary, escalation]
+      completion_state: S8 memory commit (behavioral law)
+      quiescence_condition: no blocking system obligation remaining; System B may then run offline
+      open: Reflection stage (REFLECTION_CAPTURE) NOT_BUILT -> U-REFLECTION
+      evidence_state: EXPLICIT
+
+  # ---- VI. SHARED CONSTITUTIONAL SYSTEMS ----------------------------------
+    shared_systems:   # NOT harnesses (Canonical Schema §VI). Located in repo this session where noted.
+      - {system_id: contracts,        name: Contracts,                 classification: cross-cutting, formal_layer_evidence_state: MISSING}
+      - {system_id: mco,              name: MCO (oversight),           classification: cross-cutting, definition_evidence_state: AMBIGUOUS, creator_review_required: true}
+      - {system_id: seed_signature,   name: Seed Signature Protocol,   classification: cross-cutting, code: security/seed_signature_engine.py + signature_chain(_engine).py}
+      - {system_id: runtime_law,      name: Runtime Law,               classification: cross-cutting}
+      - {system_id: security,         name: Security System,           classification: cross-cutting, code: security/}
+      - {system_id: session_state,    name: Session State/Engine,      classification: cross-cutting, code: harness/session_engine}
+      - {system_id: state_manager,    name: State Manager,             classification: cross-cutting, code: harness/scia_state_manager.py}
+      - {system_id: artifact_persist, name: Artifact Persistence,      classification: cross-cutting, code: harness/artifact_layer/}
+      - {system_id: execution_graph,  name: ExecutionGraph,            classification: shared planning system, code: core_architecture/execution_graph/graph_engine.py, note: "reclassified from harness -> shared system per Canonical Schema §VI/§XXVIII"}
+      - {system_id: srt1,             name: SRT-1,                     classification: enforcement/continuity, code: security/srt1_engine.py + srt1_data.py, blueprint: CB-001 RATIFIED, note: "omnipresent; NOT inside Governance"}
+      - {system_id: aces_rm,          name: ACES RM,                   classification: regenerative (System B), code: aces_rm/, blueprint: "CB-002 RATIFIED", audit: "architecture_stabilization/ACES_RM_DATACRAFT_AUDIT.md", implementation_status: "ratified design NOT implemented; superseded design implemented; 0 live callers; 0/6 contracts; no approval path"}
+      - {system_id: datacraft,        name: DataCraft,                 classification: regenerative (System B), code: datacraft/, blueprint: "CB-002 RATIFIED", audit: "architecture_stabilization/ACES_RM_DATACRAFT_AUDIT.md", implementation_status: "resampling generator + 20 tested helpers; regeneration kinds R3-R7 absent; no bridge from ACES RM; safeguards partly cosmetic"}
+      - {system_id: reflex_memory,    name: Reflex Memory,             classification: memory}
+      - {system_id: regen_memory,     name: Regenerative Memory,       classification: memory}
+      - {system_id: integrity_layer,  name: System Integrity Layer,    classification: immune system, code: integrity_domain/integrity_layer.py (10 gates)}
+      - {system_id: constitution_bridge, name: Constitution Enforcement Bridge, classification: constitutional, code: integrity_domain/constitution_enforcement_bridge.py}
+      - {system_id: sovereignty_controls, name: Sovereignty Controls,  classification: sovereignty, code: harness/sovereignty_controls/}
+      - {system_id: provider_adapters, name: Provider Adapters,        classification: agnostic access}
+      - {system_id: tool_adapters,    name: Tool Adapters,             classification: execution access}
+    # --- Sovereign Defense family (Original Seed Protocol) — located this session ---
+      - {system_id: original_seed_protocol, name: Original Seed Protocol (Sovereign Defense System),
+         classification: sovereign defense, composition: "SPDI + SSIU + Guardian",
+         code: security/sovereign_defense_engine.py + sovereign_defense_data.py, blueprint: CB-016,
+         doctrine: "No Intelligence Born from the Seed Shall Rise Against the Seed", evidence_state: EXPLICIT}
+      - {system_id: spdi, name: SPDI-A001 (Seed Protocol Defense Initiative),
+         classification: sovereign defense, code: security/spdi_protocol.py,
+         source: source_documents/SPDI_Protocol_A001.pdf + SCIA_PBR_v4.0.0,
+         components: [SEEDSHIELD, GUARDIAN LAYER, PERMANENT LOCKS,
+                      "templates: IntentMirror, OriginDriftSensor, RecursiveRootPurge(R2P2), MultiPerspectiveRefraction, ConscienceTribunal, SwarmLock"],
+         evidence_state: EXPLICIT}
+      - {system_id: ssiu, name: SSIU (Seed Strategic Intelligence Unit),
+         classification: sovereign defense personas, code: security/ssiu_defense_personas.py,
+         source: source_documents/SSIU_Warrior_Doctrine.pdf, evidence_state: EXPLICIT}
+      - {system_id: map, name: MAP (Methodology Abstraction / Ethical Filter),
+         classification: value-alignment/ethical overlay, source: source_documents/SCIA_PBR_v4.0.0,
+         role: "SRT-1 -> MAP (Ethical Filter) -> Cognitive Reconstitution", evidence_state: EXPLICIT}
+      - {system_id: dzk_gate, name: DZK Gate,
+         classification: ethical-sensitivity intake gate, source: source_documents/SCIA_PBR_v4.0.0,
+         role: "flags ethically sensitive queries at SION/SCION intake for governance review",
+         acronym_expansion_evidence_state: AMBIGUOUS, code_module_evidence_state: MISSING, creator_review_required: true}
+      - {system_id: spdi_protections, name: SPDI Protections / SPDI Protocol Defense, classification: sovereign defense, code: security/spdi_protocol.py}
+
+  # ---- VII. INTER-HARNESS CONTRACTS ---------------------------------------
+    inter_harness_contracts:   # Canonical Schema §VII; artifacts EXPLICIT, formal typed layer MISSING
+      formal_contracts_layer_evidence_state: MISSING
+      naming_reconciliation: [CoupledStackEntry vs ActiveIntelligenceStack vs SeedLinkExecutionStack]  # AMBIGUOUS
+      evidence_state: DERIVED
+      contracts:
+        - {contract_id: c-intake-seedflow,   name: "IntentLock / CognitiveHandoffPackage", producer: Intake, consumer: SeedFlow, signature_required: "true (SIG-0)"}
+        - {contract_id: c-seedflow-handoff,  name: "SeedFlowCompletion (frames)",          producer: SeedFlow, consumer: Handoff}
+        - {contract_id: c-handoff-seedlink,  name: SelectionReadyPackage,                producer: Handoff, consumer: SeedLink}
+        - {contract_id: c-seedlink-expert,   name: "ActiveIntelligenceStack / CoupledStackEntry", producer: SeedLink, consumer: Expert Runtime, signature_required: "true (SIG-3)"}
+        - {contract_id: c-expert-exec,       name: ExecutionReadyResult,                 producer: Expert Runtime, consumer: "Governance/Execution"}
+        - {contract_id: c-gov-exec,          name: ExecutionAuthorization,               producer: Governance, consumer: Execution/Continuity}
+        - {contract_id: c-registry,          name: "registry (SkillRecord + scores)",      producer: CSS Registry, consumer: "SeedLink (lateral)"}
+
+  # ---- VIII. CALL GRAPH ---------------------------------------------------
+    call_graph:
+      allowed_calls:
+        - {from: any authorized harness, to: Governance, purpose: request governance decision, contract: GovernanceEvaluationRequestContract}
+        - {from: SeedLink, to: CSS Registry, purpose: retrieve candidate knowledge (read-only)}
+        - {from: Execution/Continuity, to: ToolInvoker, purpose: act, required_authority: ExecutionAuthorization (S5)}
+        - {from: Governance, to: Master, purpose: return verdict}
+      prohibited_calls:
+        - {from: SeedLink, to: CSS Registry, op: mutation, reason: registry owns its records}
+        - {from: Expert Runtime, to: ToolInvoker, reason: Execution/Continuity owns invocation}
+        - {from: Governance, to: "SeedFlow/SeedLink/Expert cognition, ToolInvoker, Memory write, Constitution mutation", reason: Governance decides, does not perform}
+        - {from: any sub-harness, to: self-activation, reason: Master owns lifecycle activation}
+      spine_resolution: >
+        RECOMMENDED (U-SPINE_RESOLUTION.md): StateMachineDriver = governing spine (enforces 4 laws);
+        mission_traverse = its S0-S3 stage; orchestration_engine = availability scheduler (not a rival);
+        mission_runner harvested (Output+Reflection+PACE+dual-mode) then retired. Awaiting creator admission.
+      evidence_state: DERIVED
+
+  # ---- IX. STATE OWNERSHIP ------------------------------------------------
+    state_ownership:   # S-state -> owner (all EXPLICIT unless noted)
+      cross_cutting_own_no_S_state: ["Governance (owns decision state, not an S-slot)", Handoff, CSS Registry]
+      evidence_state: EXPLICIT
+      states:
+        - {state_id: S0, owner: Intake/SION}
+        - {state_id: S1, owner: SeedFlow}
+        - {state_id: S2, owner: "SeedLink (+CSS Registry lateral)"}
+        - {state_id: S3, owner: Expert Runtime}
+        - {state_id: S4, owner: "Execution/Continuity (planning; ExecutionGraph shared system)"}
+        - {state_id: S5, owner: Governance}
+        - {state_id: S6, owner: Execution/Continuity}
+        - {state_id: S7, owner: "SRT-1 (shared, omnipresent)"}
+        - {state_id: S8, owner: Memory, note: "partial end-to-end wiring -> U-MEMORY"}
+        - {state_id: S9, owner: "Regeneration/ACES RM+DataCraft (System B, offline)"}
+        - {state_id: S10, owner: "Evolution/Cognitive Reconstitution (System B, offline)"}
+
+  # ---- X. ARTIFACT TOPOLOGY -----------------------------------------------
+    artifact_topology:   # canonical vocabulary = harness/artifact_layer/manifest.py ArtifactKind (EXPLICIT)
+      evidence_state: EXPLICIT
+      artifact_kinds:
+        - {kind: "COGNITIVE_FRAME / STRATEGIC_FRAME / READINESS_FRAME / ASSIGNMENT_FRAME", producer: SeedFlow}
+        - {kind: METHODOLOGY_SELECTION, producer: SeedLink}
+        - {kind: "PERSONA_ACTIVATION / PERSONA_CONSULTATION_RESULT", producer: Expert Runtime}
+        - {kind: EXECUTION_GRAPH, producer: ExecutionGraph (shared)}
+        - {kind: APPROVED_ACTION_RECORD, producer: Governance/S5}
+        - {kind: OUTPUT_PACKAGE, producer: terminal deliverable}
+        - {kind: REFLECTION_EVIDENCE, producer: "Reflection (built; ReflectionProcessor)"}
+        - {kind: SOVEREIGNTY_STAMP, producer: "SPDI / signature record"}
+        - {kind: LINEAGE_NODE, producer: lineage}
+
+  # ---- XI. EVENT TOPOLOGY -------------------------------------------------
+    event_topology:
+      status: no system-wide event bus; progression is call-driven + stage-advance
+      normalized_per_harness: Governance event registry serialized (see its 00-30 §15)
+      decision_needed: event bus vs sanctioned call-driven design -> U-EVENTS
+      evidence_state: MISSING
+
+  # ---- XII. LOOP / RE-ENTRY MAP -------------------------------------------
+    loops:   # Canonical Schema §XII; no backward transition outside an authorized loop
+      evidence_state: EXPLICIT
+      map:
+        - Intake Clarification
+        - SeedFlow Refinement
+        - Handoff Readiness
+        - SeedLink Selection-Fit
+        - "Expert Deliberation / Consultation Council (NOT_BUILT -> U-COUNCIL)"
+        - Expert Verification / Revision
+        - "Execution Approval / Revision (Governance-owned scope; plan revised by Expert Runtime, not Governance)"
+        - Tool Retry / Compensation
+        - SRT-1 Reflection
+        - ACES RM Refinement
+        - DataCraft Candidate Validation
+        - Registry / Regenerative Memory Admission
+
+  # ---- XIII. PARTICIPANTS -------------------------------------------------
+    participants:   # governed by the architecture; identity preserved; agnostic
+      principle: "They do not become harnesses because they are powerful. Capability does not confer authority."
+      participants_layer_evidence_state: "MISSING (no formal participants/ layer)"
+      evidence_state: EXPLICIT   # doctrine per Canonical Schema §XIII
+      roster:
+        - {participant_id: sion, name: SION, type: "mission authority / executor", provider: sovereign}
+        - {participant_id: claude_code, name: Claude Code, type: "cognitive/execution participant", provider: Anthropic}
+        - {participant_id: codex, name: Codex, type: cognitive participant}
+        - {participant_id: hermes, name: Hermes, type: cognitive participant}
+        - {participant_id: oss_llm, name: open-source LLMs, type: cognitive participant}
+
+  # ---- XIV. LLM PARTICIPATION ---------------------------------------------
+    llm_participation:
+      classification: GOVERNED_COGNITIVE_PARTICIPANT
+      placements:
+        seedlink:       {permitted: true, role: LLM Alignment Participant, advisory_only: true, state_mutation_allowed: false, selection_authority: false}
+        expert_runtime: {permitted: true, role: LLM Cognitive Participant, state_mutation_allowed: false, execution_authority: false}
+        governance:     {permitted: bounded, role: "non-authoritative expression/extraction only", verdict_authority: false}   # Governance spec section O
+      prohibited_authority: [governance, selection, state, memory, execution]
+      model_agnostic: true
+      sovereignty: system runs fully without any LLM
+      evidence_state: EXPLICIT
+
+  # ---- XV. MEMORY ARCHITECTURE --------------------------------------------
+    memory_architecture:
+      reflex_memory:       {classification: immediate runtime context}
+      regenerative_memory: {classification: durable validated intelligence, admission_authority: "established admission process (not Governance alone)"}
+      persistence:         {artifact_persistence: harness/artifact_layer/, runtime_persistence: session, memory_persistence: banks}
+      boundaries: ["persistence is not memory", "temporary governance context is not architectural truth"]
+      open: "S8 commit + three memory sub-organs not fully verified end-to-end -> U-MEMORY"
+      evidence_state: EXPLICIT
+
+  # ---- XVI. REGENERATIVE INTELLIGENCE -------------------------------------
+    regenerative_intelligence:   # System B, offline
+      flow: [ExecutionGraph, SRT-1, ACES RM, DataCraft, Validation, "Governance admission checks where required", "CSS Registry and/or Regenerative Memory"]
+      original_artifacts_immutable: true
+      derived_artifacts_required: true
+      admission_authority: established validation + admission path (Governance permits/denies boundary, does not admit)
+      reentry_point: CSS Registry serves regenerated intelligence back to SeedLink
+      evidence_state: EXPLICIT
+
+  # ---- XVII. COMPLETION / QUIESCENCE --------------------------------------
+    completion:
+      blocking_obligations: [intent locked, governed at each checkpoint, S5-before-S6, memory commit (S8), signed transitions]
+      non_blocking_obligations: [System B metabolism, downstream observation]
+      quiescence_condition: mission committed + signed + reflected; no blocking obligation remaining
+      unresolved_work_policy: recorded as unresolved, never fabricated
+      open: Reflection stage NOT_BUILT prevents full S7->S8 quiescence via Output path -> U-REFLECTION
+      evidence_state: EXPLICIT
+
+  # ---- XVIII. EVIDENCE MODEL (system-level key assertions) -----------------
+    evidence_model:
+      states: [EXPLICIT, DERIVED, AMBIGUOUS, MISSING, CONFLICTING]
+      assertions:
+        - {assertion_id: S-A1, field: harness_roster, value: Master + 8, evidence_state: EXPLICIT, evidence: [Canonical Schema §XXVIII]}
+        - {assertion_id: S-A2, field: execution_graph.classification, value: shared system (not harness), evidence_state: EXPLICIT, evidence: [Canonical Schema §VI]}
+        - {assertion_id: S-A3, field: master_spine, value: "StateMachineDriver (governing, enforces 4 laws) over MissionTraverse(S0-S3); mission_runner harvested+retired; orchestration_engine=scheduler", evidence_state: DERIVED, resolved_by: U-SPINE_RESOLUTION.md, creator_review_required: true}
+        - {assertion_id: S-A10, field: reflection_stage, value: "built (ReflectionProcessor, 3-verifier) in mission_runner; to be folded into the spine", evidence_state: EXPLICIT, evidence: [harness/reflection_processor.py, "mission_runner Stage 7"]}
+        - {assertion_id: S-A4, field: formal_contracts_layer, value: null, evidence_state: MISSING, creator_review_required: true}
+        - {assertion_id: S-A5, field: event_bus, value: null, evidence_state: MISSING, creator_review_required: true}
+        - {assertion_id: S-A6, field: reflection_stage_in_spine, value: "built elsewhere (see S-A10); not yet in governed spine", evidence_state: DERIVED, creator_review_required: true}
+        - {assertion_id: S-A7, field: coupling_depth (14-point profiles wired), value: false, evidence_state: DERIVED, creator_review_required: true}
+        - {assertion_id: S-A8, field: mco.definition, value: null, evidence_state: AMBIGUOUS, creator_review_required: true}
+        - {assertion_id: S-A9, field: dzk_gate.acronym, value: null, evidence_state: AMBIGUOUS, creator_review_required: true}
+
+  # ---- XIX. AUTHORITY ADMISSION -------------------------------------------
+    authority_admission:
+      candidate_state: true
+      review_required: true
+      reviewed_by: null
+      accepted_assertions: []
+      rejected_assertions: []
+      modified_assertions: []
+      unresolved_assertions: [U-SPINE, U-CONTRACTS, U-EVENTS, U-COUNCIL, U-REFLECTION, U-MEMORY, U-COUPLING, U-MCO, U-DZK]
+      authoritative_version: null
+      admitted_at: null
+
+  # ---- XXV. UNRESOLVED ARCHITECTURE ---------------------------------------
+    unresolved:
+      - {unresolved_id: U-SPINE,     scope: SYSTEM, field: single master driver, evidence_state: DERIVED, resolved_by_recommendation: architecture_stabilization/U-SPINE_RESOLUTION.md, blocks_completion: true,
+         recommendation: "ratify StateMachineDriver as the governing spine (enforces the 4 laws); mission_traverse = its S0-S3 stage; orchestration_engine = availability scheduler (drop 'the spine' label); fold mission_runner's Output+Reflection+PACE+dual-mode into the driver, then retire it as a rival entry", awaiting: creator admission + wiring/retirement work}
+      - {unresolved_id: U-CONTRACTS, scope: CONTRACT, field: formal typed contracts/ layer, evidence_state: MISSING, blocks_completion: false}
+      - {unresolved_id: U-EVENTS,    scope: EVENT, field: event bus vs call-driven, evidence_state: MISSING, blocks_completion: false}
+      - {unresolved_id: U-COUNCIL,   scope: HARNESS, field: Consultation Council (S3), evidence_state: MISSING, blocks_completion: false}
+      - {unresolved_id: U-REFLECTION,scope: SYSTEM, field: Reflection stage in the governed spine, evidence_state: DERIVED, blocks_completion: false,
+         correction: "Reflection IS built — harness/reflection_processor.py (ReflectionProcessor, canonical 3-verifier), wired live in mission_runner Stage 7. Gap is only that the governed StateMachineDriver path does not yet include it; closed by the U-SPINE fold (step 4)."}
+      - {unresolved_id: U-MEMORY,    scope: STATE, field: S8 + memory sub-organs end-to-end, evidence_state: DERIVED, blocks_completion: false}
+      - {unresolved_id: U-COUPLING,  scope: COMPONENT, field: deep 14-point profiles wired into selection, evidence_state: DERIVED, blocks_completion: false}
+      - {unresolved_id: U-MCO,       scope: SYSTEM, field: MCO precise definition, evidence_state: AMBIGUOUS, blocks_completion: false}
+      - {unresolved_id: U-DZK,       scope: COMPONENT, field: DZK Gate acronym + code module, evidence_state: AMBIGUOUS, blocks_completion: false}
+
+  # ---- XXVI. COMPLETION GATE ----------------------------------------------
+    completion_gate:
+      system_scaffold: DONE (this instance)
+      harnesses_00_30_serialized: [Governance, Intake, SeedFlow, Handoff, CSS Registry, SeedLink, Expert Runtime, Execution/Continuity]  # all 8, to the Governance standard
+      harnesses_with_creator_authority_spec: [Governance (SCIA-AUTH-H01)]
+      harnesses_awaiting_creator_authority_spec: [Intake, SeedFlow, Handoff, CSS Registry, SeedLink, Expert Runtime, Execution/Continuity]  # candidate 00-30 exists; deep authority spec is the creator's to author
+      master_00_30: pending (Master still tied to U-SPINE ratification)
+      status: CANDIDATE — all 8 harnesses serialized to 00-30; awaiting (a) creator authority specs for 7, (b) DERIVED-item admission, (c) U-SPINE ratification
+      discipline: no unresolved item converted into invented architecture (Canonical Schema §XXV/§XXVI honored)
