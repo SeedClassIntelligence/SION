@@ -14,6 +14,7 @@ This repository is the **only home for SION documents**.
 
 | Folder | What is in it |
 |---|---|
+| [`00_genome/`](00_genome/) | **SION Sovereign System Genome (`SSGS-1.1`)**: all 17 canonical domains (`SSGS-D00..SSGS-D16`, including Pre-Operational Spiritual Genome `SG-001..SG-008`), compiled canonical Genome, `SION_GENOME_MANIFEST.json`, 16-gate verifier, and 28 compliance tests. |
 | [`01_architecture/`](01_architecture/) | SION planning: the retrofit plan, current architecture, process map (all maps), security system, direction |
 | [`02_harnesses/`](02_harnesses/) | **All harness specifications**: Master (Spec 00), Governance (H01), the seven 00–30 serializations, HARNESS_01–10, system reconciliation, cross-harness ledger, Six Sections map. Its README is the **Harness Register**. |
 | [`03_contracts/`](03_contracts/) | **The Contract Register**: every named contract, where it is defined and where its code is. Plus the declared contract files. |
@@ -23,6 +24,7 @@ This repository is the **only home for SION documents**.
 | [`07_constitution/`](07_constitution/) | SCIA Constitution, Master Architecture, runtime flow, authority and evidence laws, schemas, maps |
 | [`08_construction_standards/`](08_construction_standards/) | MI · MKH · MIKH construction law: Master MIKH v2, Revision v1, the Modular Intelligence Construction Framework, rulings, anatomies |
 | [`09_source_documents/`](09_source_documents/) | Original Seed Protocol v1.0 · SION — The Righteous One · SPDI-A001 · SSIU Warrior Doctrine · PBR SPDI-A001 integration |
+| [`sion_core/`](sion_core/) | **Original Seed Constitutional Core (`OSP B01–B05`)**: machine-readable doctrine & Spiritual Genome boot verifier, `OSC-001..012` / `OSP-INV-001..008` / 11-field Moral Genome registries, all 15 typed OSP §20.2 contracts, real Ed25519 organ-isolated Seed Signatures, Governance (`H01`) + `S5` + 4-Firewall enforcement (`FW-01..FW-04`), append-only evidence ledger, and `tests/test_osp_t001_to_t024.py`. |
 
 Every folder has a README that lists its files.
 
@@ -101,12 +103,12 @@ The planning documents cite file paths in **THE-SEED** (`SeedClassIntelligence/T
 **Other repositories:**
 - `SeedClassIntelligence/SRT1`: SRT-1
 - `SeedClassIntelligence/BIONETIKS`: the employed executive team
-- `SION-Sovereign-Genome`: SSGS-1.0
+- `00_genome/` (in this repository): SION Sovereign System Genome (`SSGS-1.1`, reconciled against `09_source_documents/`)
 
 ---
 
 ## Status
 
-- **Planning documents:** drafts, pending the creator's ratification.
-- **Runtime:** none of it has been built yet.
-- **SION's Genome:** SSGS-1.0. It declares `OSP-C0` / `NOT_CERTIFIED`.
+- **SION's Genome (`00_genome/`):** `SSGS-1.1` (17 canonical domains, 16/16 verifier gates passing, 28/28 genome compliance tests passing; reconciled against `SPDI_Protocol_A001.pdf`, `SSIU_Warrior_Doctrine.pdf`, and `SCIA_PBR_v4.0.0`).
+- **Constitutional Core (`sion_core/`):** Stages **`B01–B05`** implemented & verified (`25/25` `OSP-T001..T024` + Ed25519 + 4-firewall tests passing). Honest standing: **`OSP-C1` (Core Verified)**; `OSP-C2..OSP-C5` remain uncertified until Stages `B06–B12` (live `SPD`/`SPDI`/`SSIU`/`Guardian`, Master & 8 Sub-Harnesses, and product boundaries) are built and verified.
+- **Authority & planning documents (`01_architecture/`–`09_source_documents/`):** Preserved unchanged from `THE-SEED`; pending structured alignment from pre-Body SCIA wording to the unified **"Everything Inside SION (`REC-01..REC-07`)"** architecture.
