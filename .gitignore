@@ -7,3 +7,8 @@ build/
 .venv/
 venv/
 .env
+.forge/last-gate.json
+.forge/hook-state.json
+.forge/lock
+.forge/*.tmp
+forge.json.*.tmp

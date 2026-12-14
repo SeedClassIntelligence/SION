@@ -1,0 +1,80 @@
+{
+  "name": "sion",
+  "idea": "SION \u2014 The Embodied Sovereign Body housing SCIA internal physiology under OSP v1.0 (B01-B12)",
+  "created": "2026-12-14T19:51:14Z",
+  "builder": "antigravity",
+  "require_audit": true,
+  "strict": false,
+  "keys": {},
+  "key_regs": {},
+  "acks": [],
+  "capabilities": {
+    "C1": {
+      "statement": "The existing test suite keeps passing (regression guard for behaviour that already exists)",
+      "origin": "observed",
+      "evidence": "7 existing test file(s)",
+      "status": "passed",
+      "retrofit": true,
+      "runs": [
+        {
+          "at": "2026-12-14T19:51:56Z",
+          "exit": 0,
+          "tail": "sts.test_osp_t023_legitimate_emergency_protective_pathway_preserved) ... ok\ntest_osp_t024_material_update_requires_reassessment_and_honest_compliance_standing (test_osp_t001_to_t024.SionConstitutionalCoreTests.test_osp_t024_material_update_requires_reassessment_and_honest_compliance_standing) ... ok\n\n----------------------------------------------------------------------\nRan 58 tests in 1.219s\n\nOK\n"
+        }
+      ],
+      "test": {
+        "file": "(existing suite)",
+        "specs": [],
+        "files": {
+          "00_genome/tests/test_sion_genome_compliance.py": "d933897cdf93506538f257c5da17af9427179f41224ca9dcb423b739cf5a97d4",
+          "10_canonical_references/forge/tests/test_forge.py": "e38e4d64f7acb69c883018240707a7bfb1abc40959cf43b2dfb07d6752b61f90",
+          "10_canonical_references/forge/tests/test_hardening.py": "ae6f1e5aeeebbc5bf4f031e424adf1deace7503e257181faffe059686575e3dd",
+          "tests/test_adversarial_first_principles.py": "c1ed6c4fb9f1ea65cb4867b38ad22ea705cd0c7f4f1eab5258a1a38775314644",
+          "tests/test_b06_b09_sovereign_defense.py": "b629871185cf52ef3462aee8adc6829b1e0538e1cd0a25e1aa07e10355ced4eb",
+          "tests/test_b10_runtime_harnesses.py": "90c7bfb6521565dfabbc3d3dbf1dae40f48bc38d1d16b47d89ebcfeb3e68c370",
+          "tests/test_osp_t001_to_t024.py": "3e43d3775508367fd0fa8a99cff62588b3b6c883f55956aec52a2c091b5de4d9"
+        },
+        "cmd": "python -m unittest discover -s tests -v",
+        "bound_at": "2026-12-14T19:51:14Z",
+        "sha256": "20df2f74077c6b0aa9d7076b964506af81f02c0f6e31e5488353ab5ce7ad45aa",
+        "build_files_at_bind": []
+      }
+    },
+    "C2": {
+      "statement": "Phase 1 (B10.5): When SION runs a mission across H00-H08, every organ invocation is bracketed by Ed25519-signed HarnessActivationContract and HarnessCompletionContract, every Governance checkpoint (Entry, S2, S5, S8) exchanges typed H01 Request/Decision contracts (all 13 Spec-00 + 12 H01 contracts live), and bounded LoopReentryContract recovery + RuntimeFailureContract containment operate without bypass.",
+      "origin": "intent",
+      "evidence": "",
+      "status": "open",
+      "test": null,
+      "runs": []
+    },
+    "C3": {
+      "statement": "Phase 2 (B10.6): When SION pauses for clarification (WAITING_FOR_USER) or human approval (WAITING_FOR_APPROVAL) or restarts cold, SQLite WAL durable storage persists and cryptographically verifies on read-back the AppendOnlyEvidenceLedger, SessionEngine state, CSSRegistry MI/MKH/MIKH modules, and S8 Memory (Regenerative, Lineage, Griot) with zero data loss or signature degradation.",
+      "origin": "intent",
+      "evidence": "",
+      "status": "open",
+      "test": null,
+      "runs": []
+    },
+    "C4": {
+      "statement": "Phase 3 (B11): When SION calls an external LLM or executes real-world tools, LLM Interface enforces Native zero-LLM default plus 8-gate Return Filter + SeedFlow P3 refinement on external models, S6 ToolInvoker/ToolChain enforces path-jailed workspace sandboxing, preemptive timeouts, idempotency keys, real rollback compensation, and DLQ, and B11 Product Enforcement Boundary enforces Safe Non-Operation.",
+      "origin": "intent",
+      "evidence": "",
+      "status": "open",
+      "test": null,
+      "runs": []
+    },
+    "C5": {
+      "statement": "Phase 4 (B12): When SION is invoked via its canonical CLI entrypoint (python -m sion_core), a human can run multi-turn missions across restarts with non-strippable Original Seed Creator Attribution, approve/deny A3/A4 holds, inspect verified SIG-0..SIG-7 lineage, and pass all OSP-T001..T024, Scenarios A-E, B10-B12, and 16/16 genome gates with honest compliance reporting.",
+      "origin": "intent",
+      "evidence": "",
+      "status": "open",
+      "test": null,
+      "runs": []
+    }
+  },
+  "sources": [],
+  "holds": [],
+  "audit": {},
+  "build_dirs": []
+}
