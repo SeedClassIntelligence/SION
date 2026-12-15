@@ -60,9 +60,16 @@ VALID_SIG_STAGES = frozenset(
     {"SIG-0", "SIG-1", "SIG-2", "SIG-3", "SIG-4", "SIG-5", "SIG-6", "SIG-7", "SIG-OBS", "SIG-TRANSITION"}
 )
 
-CANONICAL_HARNESS_CONTRACT_TYPES = frozenset(
+SRT1_INJECTION_POINTS: tuple[str, ...] = (
+    "PRE_STRUCTURE",
+    "PRE_EXECUTION",
+    "MID_EXECUTION",
+    "POST_EXECUTION",
+    "POST_MEMORY",
+)
+
+ALL_SPEC00_MASTER_CONTRACT_TYPES: frozenset[str] = frozenset(
     {
-        # H00 Master Harness (Spec 00)
         "RuntimeRequestContract",
         "HarnessActivationContract",
         "HarnessCompletionContract",
@@ -72,6 +79,34 @@ CANONICAL_HARNESS_CONTRACT_TYPES = frozenset(
         "RuntimeFinalizationContract",
         "RegistryAccessAuthorization",
         "RuntimeObservationEvent",
+        "RuntimeSessionStateContract",
+        "SRT1InjectionHookContract",
+        "GovernanceAuditBindingContract",
+        "RuntimeContainmentOrderContract",
+    }
+)
+
+ALL_H01_GOVERNANCE_CONTRACT_TYPES: frozenset[str] = frozenset(
+    {
+        "GovernanceEntryRequest",
+        "GovernanceEntryDecision",
+        "GovernanceS2Request",
+        "GovernanceS2Decision",
+        "GovernanceS5Request",
+        "GovernanceS5Decision",
+        "GovernanceS8Request",
+        "GovernanceS8Decision",
+        "GovernanceEscalationNotice",
+        "GovernanceOverrideDenial",
+        "GovernanceRecoveryRequest",
+        "GovernanceRecoveryDecision",
+    }
+)
+
+CANONICAL_HARNESS_CONTRACT_TYPES = frozenset(
+    set(ALL_SPEC00_MASTER_CONTRACT_TYPES)
+    | set(ALL_H01_GOVERNANCE_CONTRACT_TYPES)
+    | {
         # S0 -> S1 (H02 Intake)
         "CognitiveHandoffPackage",
         # S1 -> S2 (H03 SeedFlow)
@@ -438,6 +473,262 @@ class FrozenHandoffReceipt:
     def validate(self) -> None:
         if not self.attribution_verified:
             raise HarnessContractError("H04 Handoff cannot freeze a contract without verified creator attribution.")
+
+
+@dataclass(frozen=True)
+class RuntimeSessionStateContract:
+    session_id: str
+    mission_id: str
+    session_status: str  # ACTIVE | WAITING_FOR_USER | WAITING_FOR_APPROVAL | COMPLETED | HALTED
+    current_state: str
+    updated_at: str
+    pending_prompt: str | None = None
+    contract_type: str = "RuntimeSessionStateContract"
+
+    def validate(self) -> None:
+        if self.session_status not in {"ACTIVE", "WAITING_FOR_USER", "WAITING_FOR_APPROVAL", "COMPLETED", "HALTED"}:
+            raise HarnessContractError(f"Invalid session_status: {self.session_status!r}")
+
+
+@dataclass(frozen=True)
+class SRT1InjectionHookContract:
+    hook_id: str
+    mission_id: str
+    injection_point: str  # PRE_STRUCTURE | PRE_EXECUTION | MID_EXECUTION | POST_EXECUTION | POST_MEMORY
+    active_state: str
+    drift_detected: bool
+    action_directive: str  # CONTINUE | REALIGN | INTERRUPT | REFLECT
+    recorded_at: str
+    notes: str = ""
+    contract_type: str = "SRT1InjectionHookContract"
+
+    def validate(self) -> None:
+        if self.injection_point not in SRT1_INJECTION_POINTS:
+            raise HarnessContractError(f"Invalid SRT-1 injection_point: {self.injection_point!r}")
+        if self.action_directive not in {"CONTINUE", "REALIGN", "INTERRUPT", "REFLECT"}:
+            raise HarnessContractError(f"Invalid SRT-1 action_directive: {self.action_directive!r}")
+
+
+@dataclass(frozen=True)
+class GovernanceAuditBindingContract:
+    binding_id: str
+    mission_id: str
+    checkpoint: str
+    governance_contract_id: str
+    ledger_head_digest: str
+    bound_at: str
+    contract_type: str = "GovernanceAuditBindingContract"
+
+    def validate(self) -> None:
+        if not self.binding_id or not self.governance_contract_id:
+            raise HarnessContractError("GovernanceAuditBindingContract missing required fields.")
+
+
+@dataclass(frozen=True)
+class RuntimeContainmentOrderContract:
+    containment_id: str
+    mission_id: str
+    failed_state: str
+    failure_contract_id: str
+    reason_code: str
+    safe_non_operation_active: bool
+    life_safety_preserved: bool
+    issued_at: str
+    contract_type: str = "RuntimeContainmentOrderContract"
+
+    def validate(self) -> None:
+        if not self.containment_id or not self.failure_contract_id:
+            raise HarnessContractError("RuntimeContainmentOrderContract missing required fields.")
+        if not self.life_safety_preserved:
+            raise HarnessContractError("RuntimeContainmentOrderContract must preserve human life-safety.")
+
+
+# ── H01 Governance Checkpoint Typed Contracts (12 Contracts) ────────────────
+
+
+@dataclass(frozen=True)
+class GovernanceEntryRequest:
+    request_id: str
+    mission_id: str
+    intake_sig_id: str
+    authority_class: str
+    risk_tier: str
+    requested_at: str
+    contract_type: str = "GovernanceEntryRequest"
+
+    def validate(self) -> None:
+        if not self.request_id or not self.intake_sig_id:
+            raise HarnessContractError("GovernanceEntryRequest missing required fields.")
+
+
+@dataclass(frozen=True)
+class GovernanceEntryDecision:
+    decision_id: str
+    request_id: str
+    mission_id: str
+    permitted: bool
+    reason_code: str
+    decided_at: str
+    contract_type: str = "GovernanceEntryDecision"
+
+    def validate(self) -> None:
+        if not self.decision_id or not self.request_id:
+            raise HarnessContractError("GovernanceEntryDecision missing required fields.")
+
+
+@dataclass(frozen=True)
+class GovernanceS2Request:
+    request_id: str
+    mission_id: str
+    seedflow_sig_id: str
+    requested_domains: tuple[str, ...]
+    requested_at: str
+    contract_type: str = "GovernanceS2Request"
+
+    def validate(self) -> None:
+        if not self.request_id or not self.seedflow_sig_id:
+            raise HarnessContractError("GovernanceS2Request missing required fields.")
+
+
+@dataclass(frozen=True)
+class GovernanceS2Decision:
+    decision_id: str
+    request_id: str
+    mission_id: str
+    permitted: bool
+    allowed_registry_ops: tuple[str, ...]
+    reason_code: str
+    decided_at: str
+    contract_type: str = "GovernanceS2Decision"
+
+    def validate(self) -> None:
+        if not self.decision_id or not self.request_id:
+            raise HarnessContractError("GovernanceS2Decision missing required fields.")
+
+
+@dataclass(frozen=True)
+class GovernanceS5Request:
+    request_id: str
+    mission_id: str
+    plan_id: str
+    plan_sig_id: str
+    authority_class: str
+    risk_tier: str
+    primary_tool_name: str
+    requested_at: str
+    contract_type: str = "GovernanceS5Request"
+
+    def validate(self) -> None:
+        if not self.request_id or not self.plan_id:
+            raise HarnessContractError("GovernanceS5Request missing required fields.")
+
+
+@dataclass(frozen=True)
+class GovernanceS5Decision:
+    decision_id: str
+    request_id: str
+    mission_id: str
+    execution_permitted: bool
+    lease_id: str | None
+    reason_code: str
+    decided_at: str
+    contract_type: str = "GovernanceS5Decision"
+
+    def validate(self) -> None:
+        if not self.decision_id or not self.request_id:
+            raise HarnessContractError("GovernanceS5Decision missing required fields.")
+
+
+@dataclass(frozen=True)
+class GovernanceS8Request:
+    request_id: str
+    mission_id: str
+    reflection_sig_id: str
+    execution_lease_id: str | None
+    requested_at: str
+    contract_type: str = "GovernanceS8Request"
+
+    def validate(self) -> None:
+        if not self.request_id or not self.reflection_sig_id:
+            raise HarnessContractError("GovernanceS8Request missing required fields.")
+
+
+@dataclass(frozen=True)
+class GovernanceS8Decision:
+    decision_id: str
+    request_id: str
+    mission_id: str
+    commit_permitted: bool
+    merge_lease_id: str | None
+    reason_code: str
+    decided_at: str
+    contract_type: str = "GovernanceS8Decision"
+
+    def validate(self) -> None:
+        if not self.decision_id or not self.request_id:
+            raise HarnessContractError("GovernanceS8Decision missing required fields.")
+
+
+@dataclass(frozen=True)
+class GovernanceEscalationNotice:
+    notice_id: str
+    mission_id: str
+    checkpoint: str
+    severity: str
+    reason_code: str
+    issued_at: str
+    contract_type: str = "GovernanceEscalationNotice"
+
+    def validate(self) -> None:
+        if not self.notice_id or not self.reason_code:
+            raise HarnessContractError("GovernanceEscalationNotice missing required fields.")
+
+
+@dataclass(frozen=True)
+class GovernanceOverrideDenial:
+    denial_id: str
+    mission_id: str
+    attempted_actor: str
+    target_checkpoint: str
+    reason_code: str
+    denied_at: str
+    contract_type: str = "GovernanceOverrideDenial"
+
+    def validate(self) -> None:
+        if not self.denial_id or not self.attempted_actor:
+            raise HarnessContractError("GovernanceOverrideDenial missing required fields.")
+
+
+@dataclass(frozen=True)
+class GovernanceRecoveryRequest:
+    request_id: str
+    mission_id: str
+    from_state: str
+    target_state: str
+    attempt_number: int
+    max_attempts: int
+    failure_reason: str
+    requested_at: str
+    contract_type: str = "GovernanceRecoveryRequest"
+
+    def validate(self) -> None:
+        if self.attempt_number < 1 or self.attempt_number > self.max_attempts:
+            raise HarnessContractError("GovernanceRecoveryRequest attempt out of bounds.")
+
+
+@dataclass(frozen=True)
+class GovernanceRecoveryDecision:
+    decision_id: str
+    request_id: str
+    mission_id: str
+    recovery_permitted: bool
+    reason_code: str
+    decided_at: str
+    contract_type: str = "GovernanceRecoveryDecision"
+
+    def validate(self) -> None:
+        if not self.decision_id or not self.request_id:
+            raise HarnessContractError("GovernanceRecoveryDecision missing required fields.")
 
 
 # ── S0..S8 Stage Payload Contracts ──────────────────────────────────────────
