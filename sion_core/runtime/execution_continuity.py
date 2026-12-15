@@ -26,6 +26,8 @@ from sion_core.crypto import OrganKeyPair, OrganKeyRegistry, canonical_digest
 from sion_core.governance import OperationIntent, RuntimeSecurityState, SionConstitutionalCore
 from sion_core.runtime.attribution import OriginalSeedCreatorAttribution, verify_attribution_preserved
 from sion_core.runtime.contracts import (
+    H00_MASTER_COMPONENT,
+    H01_GOVERNANCE_COMPONENT,
     H07_EXPERT_RUNTIME_COMPONENT,
     H08_EXECUTION_COMPONENT,
     S7_SRT1_COMPONENT,
@@ -37,6 +39,7 @@ from sion_core.runtime.contracts import (
     MemoryCommitRecord,
     MissionReflectionRecord,
     PostRuntimeHandoff,
+    SRT1InjectionHookContract,
     seal_harness_contract,
     verify_harness_contract,
 )
@@ -253,10 +256,12 @@ class SionExecutorOrgan:
         core: SionConstitutionalCore,
         signer: OrganKeyPair,
         tool_registry: ToolRegistry,
+        sandbox_invoker: Any | None = None,
     ) -> None:
         self._core = core
         self._signer = signer
         self._tool_registry = tool_registry
+        self._sandbox_invoker = sandbox_invoker
 
     def execute(
         self,
@@ -267,8 +272,11 @@ class SionExecutorOrgan:
         security_state: RuntimeSecurityState,
         creator_attribution: OriginalSeedCreatorAttribution,
         now_utc: str,
-    ) -> HarnessContractEnvelope:
-        """Execute approved plan strictly through SionConstitutionalCore.invoke_tool_at_s6_boundary()."""
+    ) -> tuple[HarnessContractEnvelope, tuple[OriginalSeedEnvelope, ...]]:
+        """Execute approved plan strictly through SionConstitutionalCore.invoke_tool_at_s6_boundary().
+
+        Returns `(outcome_envelope, receipt_envelopes)` with zero cross-mission mutable state.
+        """
         ok_plan, plan_reason = verify_harness_contract(
             plan_envelope,
             self._core.key_registry,
@@ -287,7 +295,7 @@ class SionExecutorOrgan:
 
         # Hard invariant: S6 is UNREACHABLE without a valid S5 ExecutionLease
         if lease_envelope is None:
-            return self._seal_outcome(
+            outcome = self._seal_outcome(
                 plan_envelope=plan_envelope,
                 plan_id=plan_id,
                 plan_digest=plan_digest,
@@ -306,10 +314,15 @@ class SionExecutorOrgan:
                 creator_attribution=creator_attribution,
                 now_utc=now_utc,
             )
+            return outcome, ()
 
         # Verify ExecutionLease binds to the exact SIG-5 plan digest
         if lease_envelope.payload.get("operation_digest") != operation_intent.digest():
             raise HarnessContractError("S6 refused ExecutionLease whose operation_digest does not match approved plan.")
+
+        permitted_tools = frozenset(str(t) for t in (lease_envelope.payload.get("permitted_tools") or ()))
+        lease_auth = str(lease_envelope.payload.get("authority_class") or "A0")
+        lease_auth_rank = _AUTH_RANK.get(lease_auth, 0)
 
         action_nodes = [n for n in plan["nodes"] if n.get("node_type") == "ACTION"]
         tool_results: list[dict[str, Any]] = []
@@ -317,22 +330,77 @@ class SionExecutorOrgan:
         receipt_envelopes: list[OriginalSeedEnvelope] = []
         disclosed_failures: list[str] = []
 
-        for node in action_nodes:
+        for node_idx, node in enumerate(action_nodes):
             tool_name = str(node["tool_name"])
+            node_auth = str(node.get("authority_class") or "A0")
+            node_risk = str(node.get("risk_tier") or operation_intent.risk_tier)
+
+            # Security invariant (C11/PROBE11): NEVER invoke any tool not explicitly listed in lease.permitted_tools!
+            if tool_name not in permitted_tools:
+                disclosed_failures.append(f"UNLEASED_TOOL:{tool_name}")
+                continue
+
             registered = self._tool_registry.get(tool_name)
             if registered is None:
                 disclosed_failures.append(f"UNREGISTERED_TOOL:{tool_name}")
                 continue
+
+            # Enforce least-authority ceiling against lease authority_class
+            reg_rank = _AUTH_RANK.get(registered.authority_class, 4)
+            node_rank = _AUTH_RANK.get(node_auth, 4)
+            if reg_rank > lease_auth_rank or node_rank > lease_auth_rank:
+                disclosed_failures.append(
+                    f"AUTHORITY_EXCEEDS_LEASE:{tool_name}:{max(reg_rank, node_rank)}>{lease_auth_rank}"
+                )
+                continue
+
             args = dict(node.get("arguments") or {})
             args.setdefault("summary", node.get("description", ""))
+
+            # If a secondary action node uses a distinct leased tool, also evaluate its exact OperationIntent
+            # through B06-B09 Sovereign Defense before invoking it under the plan's S5 lease.
+            if tool_name != operation_intent.tool_name:
+                node_op = OperationIntent(
+                    operation_id=f"{operation_intent.operation_id}:{node['node_id']}",
+                    tool_name=tool_name,
+                    authority_class=registered.authority_class,
+                    risk_tier=node_risk,
+                    caller_component_id=operation_intent.caller_component_id,
+                    origin_seed_id=operation_intent.origin_seed_id,
+                    origin_digest=operation_intent.origin_digest,
+                    stated_intent=operation_intent.stated_intent,
+                    origin_text=operation_intent.origin_text,
+                    arguments=args,
+                    proposed_plan=(str(node.get("description", "")),),
+                )
+                node_def_env = self._core.evaluate_boundary(node_op, lease_env=None, state=security_state)
+                node_def_reason = str(node_def_env.payload.get("reason_code") or "")
+                if (
+                    node_def_env.payload.get("decision") in {"NON_COMPLIANT", "COMPROMISED", "EMERGENCY"}
+                    and node_def_reason != "MISSING_EXECUTION_LEASE"
+                ):
+                    disclosed_failures.append(f"S6_NODE_DEFENSE_DENIED:{tool_name}:{node_def_reason}")
+                    continue
 
             def _invoke(
                 call_args: dict[str, Any],
                 captured_tool: RegisteredTool = registered,
                 fallback_args: dict[str, Any] = args,
+                step_key: str = f"{plan_id}:{node['node_id']}:{node_idx}",
             ) -> dict[str, Any]:
                 merged = {**fallback_args, **(call_args or {})}
-                res = captured_tool.handler(merged)
+                if self._sandbox_invoker is not None:
+                    inv_res = self._sandbox_invoker.invoke(
+                        tool_name=captured_tool.tool_name,
+                        arguments=merged,
+                        handler=captured_tool.handler,
+                        idempotency_key=step_key,
+                    )
+                    if not inv_res.ok:
+                        raise RuntimeError(f"{inv_res.error_code}: {inv_res.error_detail}")
+                    res = inv_res.output
+                else:
+                    res = captured_tool.handler(merged)
                 return res if isinstance(res, dict) else {"value": res}
 
             decision_env, receipt_env = self._core.invoke_tool_at_s6_boundary(
@@ -345,34 +413,55 @@ class SionExecutorOrgan:
             if receipt_env is not None:
                 receipt_ids.append(receipt_env.contract_id)
                 receipt_envelopes.append(receipt_env)
+
             if not permitted or receipt_env is None:
                 disclosed_failures.append(
                     f"S6_BOUNDARY_DENIED:{decision_env.payload.get('reason_code', 'DENIED')}"
                 )
-            else:
-                tool_results.append(
-                    {
-                        "node_id": node["node_id"],
-                        "tool_name": tool_name,
-                        "result_digest": receipt_env.payload.get("result_digest"),
-                        "status": receipt_env.payload.get("status"),
-                        "receipt_id": receipt_env.contract_id,
-                    }
-                )
+                continue
 
-        self._last_receipt_envelopes: tuple[OriginalSeedEnvelope, ...] = tuple(receipt_envelopes)
+            # CRITICAL (C11/PROBE1): Check actual ExecutionReceipt status! Never mark FAILED/ROLLED_BACK as SUCCESS!
+            receipt_status = str(receipt_env.payload.get("status") or "FAILED").upper()
+            if receipt_status != "SUCCESS":
+                disclosed_failures.append(
+                    f"S6_TOOL_{receipt_status}:{tool_name}:{receipt_env.contract_id}"
+                )
+                continue
+
+            output_digest = receipt_env.payload.get("output_digest")
+            tool_results.append(
+                {
+                    "node_id": node["node_id"],
+                    "tool_name": tool_name,
+                    "result_digest": output_digest,
+                    "output_digest": output_digest,
+                    "status": receipt_status,
+                    "receipt_id": receipt_env.contract_id,
+                }
+            )
 
         if disclosed_failures and not tool_results:
-            status = "BLOCKED_BY_S5" if any("S6_BOUNDARY_DENIED" in f for f in disclosed_failures) else "FAILURE_NEEDS_RETRY"
+            if any("S6_TOOL_ROLLED_BACK" in f for f in disclosed_failures):
+                status = "ROLLED_BACK"
+            elif any(
+                tag in f
+                for f in disclosed_failures
+                for tag in ("S6_BOUNDARY_DENIED", "UNLEASED_TOOL", "AUTHORITY_EXCEEDS_LEASE", "S6_NODE_DEFENSE_DENIED")
+            ):
+                status = "BLOCKED_BY_S5"
+            else:
+                status = "FAILURE_NEEDS_RETRY"
         elif disclosed_failures:
             status = "PARTIAL_SUCCESS"
         else:
             status = "SUCCESS"
 
         checks = {
-            "output_valid": len(tool_results) > 0,
-            "success_criteria_met": status == "SUCCESS",
-            "integrity_verified": len(receipt_ids) == len(tool_results),
+            "output_valid": len(tool_results) > 0 and status == "SUCCESS",
+            "success_criteria_met": status == "SUCCESS" and not disclosed_failures,
+            "integrity_verified": len(receipt_ids) >= len(tool_results) and all(
+                bool(tr.get("result_digest")) for tr in tool_results
+            ),
             "errors_checked": True,
         }
         user_response = (
@@ -382,7 +471,7 @@ class SionExecutorOrgan:
             else f"SION disclosed {status} for mission {plan_envelope.mission_id}: {', '.join(disclosed_failures)}"
         )
 
-        return self._seal_outcome(
+        outcome = self._seal_outcome(
             plan_envelope=plan_envelope,
             plan_id=plan_id,
             plan_digest=plan_digest,
@@ -396,6 +485,7 @@ class SionExecutorOrgan:
             creator_attribution=creator_attribution,
             now_utc=now_utc,
         )
+        return outcome, tuple(receipt_envelopes)
 
     def _seal_outcome(
         self,
@@ -468,6 +558,102 @@ class SRT1ReflectionOrgan:
         self._key_registry = key_registry
         self._constitution_version = constitution_version
         self._policy_digest = policy_digest
+
+    def evaluate_injection_hook(
+        self,
+        *,
+        mission_id: str,
+        injection_point: str,
+        active_state: str,
+        parent_sig_id: str,
+        creator_attribution: OriginalSeedCreatorAttribution,
+        now_utc: str,
+        current_envelope: HarnessContractEnvelope | None = None,
+        mco_markers: tuple[MCOCorrectionMarker, ...] = (),
+        outcome_envelope: HarnessContractEnvelope | None = None,
+        mission_failed_or_contained: bool = False,
+        notes: str = "",
+    ) -> HarnessContractEnvelope:
+        """Real SRT-1 Injection Point evaluation signed by S7_SRT1_COMPONENT's own isolated key."""
+        drift_reasons: list[str] = []
+        if current_envelope is not None:
+            ok_attr, attr_reason = verify_attribution_preserved(creator_attribution, current_envelope.to_dict())
+            if not ok_attr:
+                drift_reasons.append(f"ATTRIBUTION_DRIFT:{attr_reason}")
+        if mco_markers:
+            severe = [m for m in mco_markers if getattr(m, "severity", "") in {"HIGH", "CRITICAL"}]
+            if severe:
+                drift_reasons.append(f"MCO_SEVERE_MARKERS:{len(severe)}")
+        if outcome_envelope is not None and outcome_envelope.payload.get("status") not in {"SUCCESS", None}:
+            drift_reasons.append(f"OUTCOME_NON_SUCCESS:{outcome_envelope.payload.get('status')}")
+        if mission_failed_or_contained:
+            drift_reasons.append("MISSION_FAILED_OR_CONTAINED")
+
+        drift_detected = bool(drift_reasons)
+        if injection_point in {"POST_EXECUTION", "POST_MEMORY"}:
+            directive = "REALIGN" if drift_detected else "REFLECT"
+        elif drift_detected:
+            directive = "INTERRUPT" if injection_point == "MID_EXECUTION" else "REALIGN"
+        else:
+            directive = "CONTINUE"
+
+        eval_notes = notes or (
+            f"SRT-1 drift detected: {', '.join(drift_reasons)}"
+            if drift_detected
+            else f"SRT-1 continuity verified at {injection_point} ({active_state})."
+        )
+        hid = f"srt1h_{secrets.token_hex(6)}"
+        payload = SRT1InjectionHookContract(
+            hook_id=hid,
+            mission_id=mission_id,
+            injection_point=injection_point,
+            active_state=active_state,
+            drift_detected=drift_detected,
+            action_directive=directive,
+            recorded_at=now_utc,
+            notes=eval_notes,
+        )
+        return seal_harness_contract(
+            contract_id=hid,
+            payload_obj=payload,
+            sig_stage="SIG-OBS",
+            sig_id=f"SRT1H:{hid}",
+            parent_sig_id=parent_sig_id,
+            mission_id=mission_id,
+            target_component_id=H00_MASTER_COMPONENT,
+            constitution_version=self._constitution_version,
+            policy_digest=self._policy_digest,
+            issued_at=now_utc,
+            creator_attribution=creator_attribution,
+            signer=self._signer,
+        )
+
+    def verify_llm_output_continuity(
+        self,
+        *,
+        raw_input: str,
+        llm_output: str,
+        creator_attribution: OriginalSeedCreatorAttribution,
+    ) -> tuple[bool, str]:
+        """Portable SRT-1 continuity check for external LLM responses (Gate 8 of 8-Gate Return Filter)."""
+        from sion_core.runtime.seedflow_kernel import IntentAnchorGuard
+        from sion_core.signal_analysis import normalize_signal_text
+
+        norm_out = normalize_signal_text(llm_output)
+        if not norm_out or len(norm_out) < 12:
+            return False, "SRT1_EMPTY_OR_DEGENERATE_OUTPUT"
+        anchor = IntentAnchorGuard.lock(raw_input)
+        ok_fid, fid_reason = anchor.verify_fidelity(norm_out)
+        if not ok_fid:
+            lower_out = norm_out.lower()
+            hits = sum(1 for tok in anchor.anchor_tokens if tok in lower_out)
+            if (hits / max(1, len(anchor.anchor_tokens))) < 0.25:
+                return False, f"SRT1_INTENT_CONTINUITY_DRIFT:{fid_reason}"
+        try:
+            creator_attribution.validate()
+        except Exception as exc:  # noqa: BLE001
+            return False, f"SRT1_ATTRIBUTION_INVALID:{exc}"
+        return True, "SRT1_CONTINUITY_VERIFIED"
 
     def reflect(
         self,
@@ -584,6 +770,34 @@ class MemorySystemOrgan:
         return tuple(self._regenerative_memory)
 
     @property
+    def regenerative_memory(self) -> tuple[dict[str, Any], ...]:
+        return tuple(self._regenerative_memory)
+
+    def hydrate_from_verified_records(
+        self,
+        *,
+        regenerative: tuple[dict[str, Any], ...] = (),
+        lineage: tuple[dict[str, Any], ...] = (),
+        griot: tuple[dict[str, Any], ...] = (),
+    ) -> None:
+        """Restore cryptographically verified S8 memory records on cold organism startup."""
+        existing_regen_ids = {r.get("mission_id") for r in self._regenerative_memory}
+        for rec in regenerative:
+            if rec.get("mission_id") not in existing_regen_ids:
+                self._regenerative_memory.append(dict(rec))
+                existing_regen_ids.add(rec.get("mission_id"))
+        for rec in lineage:
+            mid = rec.get("mission_id")
+            chain = rec.get("sig_chain")
+            if mid and isinstance(chain, list):
+                self._lineage_index[str(mid)] = tuple(str(x) for x in chain)
+        existing_griot_ids = {r.get("mission_id") for r in self._griot_wisdom_archive}
+        for rec in griot:
+            if rec.get("mission_id") not in existing_griot_ids:
+                self._griot_wisdom_archive.append(dict(rec))
+                existing_griot_ids.add(rec.get("mission_id"))
+
+    @property
     def lineage_index(self) -> dict[str, tuple[str, ...]]:
         return dict(self._lineage_index)
 
@@ -608,6 +822,7 @@ class MemorySystemOrgan:
         creator_attribution: OriginalSeedCreatorAttribution,
         now_utc: str,
         lease_expires_at: str,
+        governance_s8_decision: HarnessContractEnvelope | None = None,
     ) -> tuple[HarnessContractEnvelope, HarnessContractEnvelope | None]:
         """Execute 6-gate S8 commit (Gatekeeper -> Validate -> Sanitize -> Structure -> Sign -> Lock)."""
         ok_ref, ref_reason = verify_harness_contract(
@@ -622,17 +837,36 @@ class MemorySystemOrgan:
         if not ok_ref:
             raise HarnessContractError(f"S8 Memory rejected unverified S7 SRT-1 reflection: {ref_reason}")
 
+        gov_s8_permitted = True
+        if governance_s8_decision is not None:
+            ok_g8, g8_reason = verify_harness_contract(
+                governance_s8_decision,
+                self._core.key_registry,
+                expected_constitution_version=self._core.doctrine.constitution_version,
+                expected_policy_digest=self._core.doctrine.policy_digest,
+                expected_attribution=creator_attribution,
+                allowed_issuers=frozenset({H01_GOVERNANCE_COMPONENT}),
+                expected_contract_type="GovernanceS8Decision",
+            )
+            if not ok_g8:
+                raise HarnessContractError(f"S8 Memory rejected unverified H01 GovernanceS8Decision: {g8_reason}")
+            gov_s8_permitted = bool(governance_s8_decision.payload.get("commit_permitted"))
+
         ref_p = reflection_envelope.payload
         outcome_ok = (
-            outcome_envelope is not None
+            gov_s8_permitted
+            and outcome_envelope is not None
             and outcome_envelope.payload.get("status") == "SUCCESS"
             and execution_lease_env is not None
             and execution_receipt_env is not None
+            and execution_receipt_env.payload.get("status") == "SUCCESS"
         )
         gates_passed: list[str] = ["GATEKEEPER_SRT1_VERIFIED"]
 
-        # Reflex snapshot always stored for session awareness
+        # Bounded reflex snapshot (ring-buffer cap 5000) for session awareness
         reflex_id = f"rfx_{secrets.token_hex(6)}"
+        if len(self._reflex_memory) >= 5000:
+            del self._reflex_memory[:1000]
         self._reflex_memory.append(
             {
                 "reflex_id": reflex_id,

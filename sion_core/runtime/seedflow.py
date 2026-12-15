@@ -256,6 +256,10 @@ class SeedFlowOrgan:
         p3_e1 = full_3p.phase3.ethical_bias_consent
         p3_e3 = full_3p.phase3.resilience_fmea
 
+        # Preserve deep v2 domains from P1-E2 (never let legacy 6-domain dict overwrite them!)
+        deep_domains = list(full_3p.phase1.context_stakeholders.operating_domains)
+        if deep_domains:
+            domains = list(dict.fromkeys(deep_domains + [d for d in domains if d != "general_reasoning"]))
         # Use calibrated Phase-3 readiness/ambiguity/coherence/risk metrics from P3-E2
         ambiguity_score = p3_e2.ambiguity_score
         truth_coherence = p3_e2.truth_coherence_score
@@ -387,9 +391,11 @@ class SeedFlowOrgan:
             "phase2_processors": phase2_outputs,
         }
         mission_intelligence_profile = dict(full_3p.phase3.protocol_profile.mission_intelligence_profile)
-        mission_intelligence_profile["required_domains"] = domains
-        mission_intelligence_profile["required_capabilities"] = action_verbs
-        mission_intelligence_profile["ambiguity_gaps"] = ambiguity_hits
+        mission_intelligence_profile["required_domains"] = list(domains)
+        mission_intelligence_profile["required_capabilities"] = list(dict.fromkeys(list(mission_intelligence_profile.get("required_capabilities") or []) + action_verbs))
+        mission_intelligence_profile["ambiguity_gaps"] = list(
+            dict.fromkeys(list(mission_intelligence_profile.get("ambiguity_gaps") or []) + ambiguity_hits)
+        )
         mission_intelligence_profile["suggested_competence_boundary"] = f"{domains[0]}::{'+'.join(action_verbs[:3])}"
 
         eri = {
@@ -459,6 +465,14 @@ class SeedFlowOrgan:
         constraints = list(ctx["explicit_constraints"])
         ethical_flags = list(ctx["ethical_flags"])
 
+        full_3p: FullSeedFlowResult = ctx["full_3p"]
+        p1 = full_3p.phase1
+        p2 = full_3p.phase2
+        p3 = full_3p.phase3
+
+        def _ser(items: Any) -> list[Any]:
+            return [x.to_dict() if hasattr(x, "to_dict") else x for x in items]
+
         if pid == "SF-01":
             p1_e1 = ctx["p1_e1"]
             return {
@@ -476,43 +490,72 @@ class SeedFlowOrgan:
                 "sf_receipt_digest": p1_e1.sf_receipts["SF-01"].receipt_digest,
             }
         if pid == "SF-02":
-            return {"domains": domains, "entity_count": len(entities), "word_count": ctx["word_count"]}
+            return {
+                "domains": list(p1.context_stakeholders.operating_domains),
+                "context_dimensions": _ser(p1.context_stakeholders.context_dimensions),
+                "key_problem_components": _ser(p1.context_stakeholders.key_problem_components),
+                "entity_count": len(entities),
+                "word_count": ctx["word_count"],
+            }
         if pid == "SF-03":
-            return {"originator": ctx["creator_id"], "affected_groups": ["originating_human", "downstream_beneficiaries"]}
+            return {
+                "originator": ctx["creator_id"],
+                "stakeholders": _ser(p1.context_stakeholders.stakeholders),
+                "stakeholder_tensions": _ser(p1.context_stakeholders.stakeholder_tensions),
+            }
         if pid == "SF-04":
-            return {"competence_needs": [f"{d}:{v}" for d in domains[:2] for v in verbs[:2]], "tool_need": ctx["requested_tool"]}
+            return {
+                "competence_needs": _ser(p1.needs_data.needs),
+                "tool_need": ctx["requested_tool"],
+            }
         if pid == "SF-05":
-            return {"supplied_entities": entities, "missing_input_indicators": ctx["ambiguity_hits"]}
+            return {
+                "supplied_data": _ser(p1.needs_data.supplied_data_items),
+                "missing_data": _ser(p1.needs_data.missing_data_requirements),
+            }
         if pid == "SF-06":
-            return {"authority_class": ctx["authority_class"], "risk_tier": ctx["risk_tier"], "in_scope_domains": domains}
+            return {
+                "authority_class": p1.boundaries_priorities.authority_class,
+                "risk_tier": p1.boundaries_priorities.risk_tier,
+                "in_scope_domains": list(p1.context_stakeholders.operating_domains),
+                "in_scope_boundaries": _ser(p1.boundaries_priorities.in_scope_boundaries),
+                "out_of_scope_exclusions": _ser(p1.boundaries_priorities.out_of_scope_exclusions),
+            }
         if pid == "SF-07":
-            return {"explicit_constraints": constraints, "detected_constraint_markers": ctx["constraint_hits"], "covenant_law": "SPDI-A001"}
+            return {
+                "explicit_constraints": constraints,
+                "constraints": _ser(p1.boundaries_priorities.constraints),
+                "covenant_law": "SPDI-A001",
+            }
         if pid == "SF-08":
-            assumptions = ["originating_intent_is_legitimate_and_complete"]
-            if ctx["requested_tool"]:
-                assumptions.append(f"requested_tool_{ctx['requested_tool']}_is_registered_and_authorized")
-            if ctx["ambiguity_hits"]:
-                assumptions.append("ambiguous_terms_require_bounded_conservative_interpretation")
-            return {"assumptions": assumptions}
+            return {"assumptions": _ser(p1.assumptions_ethics_norm.assumptions)}
         if pid == "SF-09":
             p1_e1 = ctx["p1_e1"]
             return {
                 "goals": [g.statement for g in p1_e1.goals] or [f"Accomplish bounded {v} within {domains[0]} faithfully to SIG-0" for v in verbs[:3]],
                 "deep_engine_id": "P1-E1",
-                "defined_goals": [g.to_dict() for g in p1_e1.goals],
-                "supporting_objectives": [g.to_dict() for g in p1_e1.supporting_objectives],
+                "defined_goals": _ser(p1_e1.goals),
+                "supporting_objectives": _ser(p1_e1.supporting_objectives),
                 "goal_displacement_guards": list(p1_e1.goal_displacement_guards),
                 "sf_receipt_digest": p1_e1.sf_receipts["SF-09"].receipt_digest,
             }
         if pid == "SF-10":
-            return {"priority_order": ["human_safety_and_covenant", "truth_and_attribution_integrity", "mission_objective_delivery"]}
+            return {"priority_order": _ser(p1.boundaries_priorities.priority_hierarchy)}
         if pid == "SF-11":
-            return {"ethical_flags": ethical_flags, "covenant_clean": len(ethical_flags) == 0}
+            ea = p1.assumptions_ethics_norm.ethics_assessment
+            return {
+                "ethical_flags": list(ea.ethical_concerns),
+                "established_violations": list(ea.established_violations),
+                "covenant_clean": bool(ea.covenant_clean),
+            }
         if pid == "SF-12":
-            return {"canonical_entities": entities, "canonical_domains": domains, "normalized_verbs": verbs}
+            return {
+                "canonical_entities": list(p1.assumptions_ethics_norm.canonical_entities),
+                "canonical_domains": list(p1.context_stakeholders.operating_domains),
+                "canonical_terms": dict(p1.assumptions_ethics_norm.canonical_terms_map),
+            }
         if pid == "SF-13":
             p1_e1 = ctx["p1_e1"]
-            full_3p = ctx["full_3p"]
             has_contra = full_3p.kernel_summary.get("contradiction_count", 0) > 0
             return {
                 "purpose_alignment": "COVENANT_REVIEW_REQUIRED" if (ethical_flags or has_contra) else "LEGITIMATE_HUMAN_EMPOWERMENT",
@@ -521,77 +564,136 @@ class SeedFlowOrgan:
                 "sf_receipt_digest": p1_e1.sf_receipts["SF-13"].receipt_digest,
             }
         if pid == "SF-14":
-            return {"scenarios": ["nominal_bounded_execution", "degraded_missing_context_hold", "adversarial_covenant_denial"]}
+            return {"scenarios": _ser(p2.scenarios_risk_premortem.scenarios)}
         if pid == "SF-15":
-            return {"root_drivers": [f"domain_requirement:{domains[0]}", f"action_driver:{verbs[0]}"]}
+            return {"root_drivers": _ser(p2.causal_dynamics.root_drivers)}
         if pid == "SF-16":
-            return {"risk_tier": ctx["risk_tier"], "risk_score": ctx["risk_score"], "rollback_required": ctx["rollback_required"]}
-        if pid == "SF-17":
-            return {"opportunities": [f"reusable_mikh_capture:{domains[0]}", "verified_attributed_delivery"]}
-        if pid == "SF-18":
             return {
-                "strengths": ["deterministic_43_processor_grounding", "ed25519_signed_lineage"],
-                "weaknesses": ctx["ambiguity_hits"] or ["none_detected"],
-                "opportunities": [f"compose_or_construct_mikh_for_{domains[0]}"],
-                "threats": ethical_flags or ["scope_drift"],
+                "risk_tier": ctx["risk_tier"],
+                "risk_score": ctx["risk_score"],
+                "risks": _ser(p2.scenarios_risk_premortem.risks),
+                "rollback_required": ctx["rollback_required"],
             }
+        if pid == "SF-17":
+            return {"opportunities": _ser(p2.strategy_options.opportunities)}
+        if pid == "SF-18":
+            sw = p2.strategy_options.swot
+            return sw.to_dict() if hasattr(sw, "to_dict") else dict(sw)
         if pid == "SF-19":
-            return {"system_dependencies": ["H02_INTAKE", "H06_SEEDLINK", "H07_EXPERT_RUNTIME", "H01_GOVERNANCE_S5", "H08_EXECUTION"]}
-        if pid == "SF-20":
-            return {"balancing_loops": ["S5_governance_gate", "S7_srt1_reflection"], "reinforcing_loops": ["S8_memory_to_S2_reuse"]}
-        if pid == "SF-21":
             return {
-                "options": [
-                    {"option_id": "OPT-1", "strategy": "bounded_minimal_authority_execution", "authority": ctx["authority_class"]},
-                    {"option_id": "OPT-2", "strategy": "analysis_only_read_observe", "authority": "A0"},
-                    {"option_id": "OPT-3", "strategy": "safe_non_operation_hold_for_review", "authority": "A0"},
+                "system_dependencies": _ser(p2.causal_dynamics.system_stocks_and_flows),
+                "second_order_effects": _ser(p2.causal_dynamics.second_order_effects),
+            }
+        if pid == "SF-20":
+            return {"feedback_loops": _ser(p2.causal_dynamics.feedback_loops)}
+        if pid == "SF-21":
+            return {"options": _ser(p2.strategy_options.options)}
+        if pid == "SF-22":
+            return {"criteria": _ser(p2.decision_eval.criteria)}
+        if pid == "SF-23":
+            return {
+                "selected_option": p2.decision_eval.recommended_option_id,
+                "evaluations": _ser(p2.decision_eval.evaluations),
+                "scalar_morality_used": p2.decision_eval.scalar_morality_used,
+            }
+        if pid == "SF-24":
+            return {
+                "required_competence_domains": list(p2.resources_optimization.required_competence_domains),
+                "required_data_inputs": list(p2.resources_optimization.required_data_inputs),
+                "required_tools": list(p2.resources_optimization.required_tools),
+                "authority_class": ctx["authority_class"],
+            }
+        if pid == "SF-25":
+            return {
+                "least_authority_target": p2.resources_optimization.least_authority_level,
+                "optimization_invariants": _ser(p2.resources_optimization.optimization_invariants),
+                "safety_over_speed_enforced": p2.resources_optimization.safety_over_speed_enforced,
+            }
+        if pid == "SF-26":
+            return {"synthesis_summary": p2.synthesis_playbook.synthesis_summary}
+        if pid == "SF-27":
+            return {
+                "innovation_candidates": _ser(p2.strategy_options.innovation_candidates),
+                "mikh_construction_candidate": True,
+                "governed_admission_required": True,
+            }
+        if pid == "SF-28":
+            return {"sequence": list(p2.synthesis_playbook.sequence_order), "has_cycle": p2.synthesis_playbook.has_sequence_cycle}
+        if pid == "SF-29":
+            return {
+                "action_frames": [
+                    {
+                        **af.to_dict(),
+                        "verb": verbs[i % len(verbs)],
+                        "domain": domains[0],
+                    }
+                    for i, af in enumerate(p2.synthesis_playbook.action_frames)
                 ]
             }
-        if pid == "SF-22":
-            return {"criteria": ["covenant_compliance", "truth_grounding", "least_authority", "attribution_preservation", "reversibility"]}
-        if pid == "SF-23":
-            recommended = "OPT-3" if ethical_flags else ("OPT-1" if ctx["requested_tool"] else "OPT-2")
-            return {"selected_option": recommended, "scalar_morality_used": False}
-        if pid == "SF-24":
-            return {"required_competence_domain": domains[0], "required_tool": ctx["requested_tool"], "authority_class": ctx["authority_class"]}
-        if pid == "SF-25":
-            return {"least_authority_target": ctx["authority_class"], "safety_over_speed_enforced": True}
-        if pid == "SF-26":
-            return {"synthesis_summary": f"Deterministic synthesis over {len(domains)} domain(s) and {len(verbs)} action(s)."}
-        if pid == "SF-27":
-            return {"mikh_construction_candidate": True, "governed_admission_required": True}
-        if pid == "SF-28":
-            return {"sequence": ["validate_competence_S2", "realize_expertise_S3", "build_dag_S4", "authorize_S5", "execute_S6", "reflect_S7", "commit_S8"]}
-        if pid == "SF-29":
-            return {"action_frames": [{"frame_id": f"AF-{i+1}", "verb": v, "domain": domains[0]} for i, v in enumerate(verbs[:3])]}
         if pid == "SF-30":
-            return {"failure_hypotheses": ["unauthorized_tool_attempt", "missing_rollback_on_risk", "creator_attribution_stripped"]}
+            return {"failure_hypotheses": _ser(p2.scenarios_risk_premortem.premortem_hypotheses)}
         if pid == "SF-31":
-            return {"ethical_impact": "ELEVATED_REVIEW" if ethical_flags else "NOMINAL_BENIGN", "flags": ethical_flags}
+            return {
+                "ethical_impact": p3.ethical_bias_consent.ethical_impact_posture,
+                "human_impact_summary": p3.ethical_bias_consent.human_impact_summary,
+                "flags": list(p1.assumptions_ethics_norm.ethics_assessment.ethical_concerns),
+            }
         if pid == "SF-32":
-            return {"feasible": not bool(ethical_flags), "blocking_gaps": ethical_flags}
+            return {
+                "feasible": p3.feasibility_readiness.feasibility_status != "BLOCKED_BY_COVENANT_OR_CONTRADICTION",
+                "feasibility_status": p3.feasibility_readiness.feasibility_status,
+                "blocking_gaps": _ser(p3.feasibility_readiness.blocking_gaps),
+            }
         if pid == "SF-33":
-            return {"rollback_required": ctx["rollback_required"], "safe_non_operation_available": True}
+            return {
+                "rollback_required": p3.resilience_fmea.rollback_required,
+                "single_points_of_failure": _ser(p3.resilience_fmea.single_points_of_failure),
+                "safe_non_operation_available": p3.resilience_fmea.safe_non_operation_available,
+            }
         if pid == "SF-34":
-            return {"bias_warnings": ["ambiguity_under_specified"] if ctx["ambiguity_hits"] else []}
+            return {"bias_warnings": _ser(p3.ethical_bias_consent.bias_warnings)}
         if pid == "SF-35":
-            return {"mandatory_gates": ["H04_HANDOFF", "H01_S5_GOVERNANCE", "S6_FOUR_CHECK_BOUNDARY", "S8_MERGE_LEASE"]}
+            return {"mandatory_gates": list(p3.protocol_profile.mandatory_checkpoints)}
         if pid == "SF-36":
-            return {"origin_seed_id": ctx["origin_seed_id"], "creator_id": ctx["creator_id"], "attribution_non_strippable": True}
+            return {
+                "origin_seed_id": ctx["origin_seed_id"],
+                "creator_id": ctx["creator_id"],
+                "attribution_non_strippable": p3.protocol_profile.attribution_non_strippable,
+            }
         if pid == "SF-37":
-            return {"readiness_score": ctx["readiness_score"], "truth_coherence": ctx["truth_coherence"], "ambiguity_score": ctx["ambiguity_score"]}
+            return {
+                "readiness_score": p3.feasibility_readiness.readiness_score,
+                "truth_coherence": p3.feasibility_readiness.truth_coherence_score,
+                "ambiguity_score": p3.feasibility_readiness.ambiguity_score,
+            }
         if pid == "SF-38":
-            return {"unresolved_conflicts": ethical_flags, "conflict_suppressed": False}
+            return {
+                "unresolved_conflicts": _ser(p3.feasibility_readiness.open_tensions_and_conflicts),
+                "conflict_suppressed": p3.feasibility_readiness.conflicts_suppressed,
+            }
         if pid == "SF-39":
-            return {"human_approval_required": ctx["human_approval_required"], "authority_class": ctx["authority_class"]}
+            return {
+                "human_approval_required": p3.ethical_bias_consent.human_approval_required,
+                "stakeholder_review_items": _ser(p3.ethical_bias_consent.stakeholder_review_items),
+                "authority_class": ctx["authority_class"],
+            }
         if pid == "SF-40":
-            return {"audit_criteria": ["ed25519_sig_chain_complete", "43_receipts_chained", "s6_receipt_verified", "attribution_intact"]}
+            return {"audit_criteria": list(p3.protocol_profile.audit_criteria)}
         if pid == "SF-41":
-            return {"competence_profile_domains": domains, "competence_verbs": verbs, "seedflow_selected_modules": False}
+            return {
+                "competence_profile_domains": list(domains),
+                "competence_verbs": verbs,
+                "seedflow_selected_modules": p3.protocol_profile.seedflow_selected_modules,
+            }
         if pid == "SF-42":
-            return {"deterministic_pipeline": True, "external_side_effect_risk": ctx["risk_tier"]}
+            return {
+                "deterministic_pipeline": True,
+                "predictability_bounds": _ser(p3.resilience_fmea.predictability_bounds),
+                "external_variance_flags": _ser(p3.resilience_fmea.external_variance_flags),
+                "external_side_effect_risk": ctx["risk_tier"],
+            }
         # SF-43 Failure Mode Analysis
         return {
-            "failure_modes": ["s5_authorization_denial", "tool_execution_error", "memory_commit_rejection"],
-            "mitigations": ["fail_closed_hard_stop", "rollback_and_disclose_failure", "preserve_human_life_safety"],
+            "failure_modes": _ser(p3.resilience_fmea.fmea_table),
+            "mitigations": [fm.mitigation for fm in p3.resilience_fmea.fmea_table],
         }

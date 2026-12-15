@@ -232,15 +232,24 @@ class ExpertRuntimeOrgan:
                 }
             )
         else:
+            step_requires_rollback = risk_tier in {"Medium", "High", "Critical"} or authority_class in {"A3", "A4"}
             for idx, frame in enumerate(action_frames[:2] or [{"verb": "analyze", "domain": domains[0]}], start=1):
+                frame_verb = frame.get("verb") or "execute"
+                frame_domain = frame.get("domain") or domains[0]
+                raw_frame_action = frame.get("action")
+                frame_desc = (
+                    f"{raw_frame_action} (Intent anchor: {primary_intent})"
+                    if raw_frame_action
+                    else f"Perform bounded {frame_verb} in {frame_domain} to fulfill: {primary_intent}"
+                )
                 steps.append(
                     {
                         "step_id": f"STEP-{idx:02d}",
-                        "description": f"Perform bounded {frame['verb']} in {frame['domain']} to fulfill: {primary_intent}",
+                        "description": frame_desc,
                         "tool_name": "cognitive_report_emit",
-                        "authority_class": "A0",
-                        "risk_tier": "Low",
-                        "requires_rollback": False,
+                        "authority_class": authority_class,
+                        "risk_tier": risk_tier,
+                        "requires_rollback": step_requires_rollback,
                     }
                 )
 

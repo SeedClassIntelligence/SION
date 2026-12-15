@@ -857,11 +857,17 @@ class SeedFlowPhase3Pipeline:
             "seedflow_selected_modules": False,  # Hard separation: SeedFlow NEVER selects modules!
         }
 
+        p3_synthesized_summary = (
+            f"ERI readiness={p3_e2.feasibility_status} | "
+            f"Canonical: {p1.assumptions_ethics_norm.normalized_ucs.get('canonical_intent', inquiry)} | "
+            f"Goals: {'; '.join(g.statement for g in p1.intent_goals_motivation.goals)} | "
+            f"Domains: {', '.join(domains)} | Option: {p2.decision_eval.recommended_option_id}"
+        )
         audit = self._auditor.audit_stage(
             ctx=ctx,
             stage_id="P3-E4",
             absorbed_sf_ids=("SF-35", "SF-36", "SF-40", "SF-41"),
-            interpreted_summary=inquiry,
+            interpreted_summary=p3_synthesized_summary,
             produced_outputs={"eri_locked": True, "seedflow_selected_modules": False},
         )
         ep_counts = ctx.ledger.counts_by_status()

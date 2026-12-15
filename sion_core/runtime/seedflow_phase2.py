@@ -1448,24 +1448,31 @@ class SeedFlowPhase2Pipeline:
                 ),
             )
         else:
+            beneficiary_str = ", ".join(b.text for b in p1.intent_goals_motivation.beneficiaries[:3]) or "identified stakeholders"
+            means_str = ", ".join(m.text for m in p1.intent_goals_motivation.means[:3]) or "scoped solution architecture"
+            outcome_str = ", ".join(o.text for o in p1.intent_goals_motivation.desired_outcomes[:3]) or "verified mission outcomes"
+            excl_str = ", ".join(e.text for e in p1.intent_goals_motivation.exclusions[:3]) or "explicit scope boundaries"
             frames = (
                 GuardedActionFrame(
                     frame_id="AF-01",
                     step_order=1,
-                    action=f"Deliver structured Mission Intelligence Profile for domains {list(p2_e5.required_competence_domains)} to SeedLink (S2).",
+                    action=(
+                        f"Validate baseline requirements for {beneficiary_str} across domains "
+                        f"{list(p2_e5.required_competence_domains)} and close {len(p1.needs_data.missing_data_requirements)} missing data gap(s)."
+                    ),
                     precondition="Phase-3 ERI verified and signed (SIG-2).",
-                    guardrail="SeedFlow specifies requirements only — never selects modules or invokes tools.",
-                    stop_condition="Any signature or attribution verification mismatch.",
-                    fallback_hook="Re-verify SIG-0..SIG-2 chain or fail closed.",
+                    guardrail=f"Zero fabricated specificity; strictly honor exclusions ({excl_str}).",
+                    stop_condition="Critical baseline contradiction or exclusion conflict discovered.",
+                    fallback_hook="Pause in WAITING_FOR_USER clarification state.",
                 ),
                 GuardedActionFrame(
                     frame_id="AF-02",
                     step_order=2,
-                    action=f"Close {len(p1.needs_data.missing_data_requirements)} unresolved baseline dimensions and confirm stakeholder voice before irreversible commitments.",
-                    precondition="Expert council assembled at S3.",
-                    guardrail="Zero fabricated specificity; preserve explicit exclusions.",
-                    stop_condition="Critical baseline contradiction or exclusion conflict discovered.",
-                    fallback_hook="Pause in WAITING_FOR_USER clarification state.",
+                    action=f"Design and verify {means_str} to achieve {outcome_str} with S3 expert council review.",
+                    precondition="S2 SeedLink competence stack assembled and verified.",
+                    guardrail="Prevent goal displacement; preserve SIG-0 creator attribution.",
+                    stop_condition="Unresolved ethical tension or stakeholder harm signal surfaced.",
+                    fallback_hook="Escalate to H01 Governance & refine under least authority.",
                 ),
                 GuardedActionFrame(
                     frame_id="AF-03",
@@ -1482,12 +1489,17 @@ class SeedFlowPhase2Pipeline:
             f"VRM locked for option {rec} ({p2_e4.selection_rationale}) across "
             f"{len(p2_e5.required_competence_domains)} domain(s) under least authority {p2_e5.least_authority_level}."
         )
+        p2_synthesized_summary = (
+            f"{summary} | Canonical: {p1.assumptions_ethics_norm.normalized_ucs.get('canonical_intent', inquiry)} | "
+            f"Goals: {'; '.join(g.statement for g in p1.intent_goals_motivation.goals)} | "
+            f"Frames: {'; '.join(f.action for f in frames)}"
+        )
 
         audit = self._auditor.audit_stage(
             ctx=ctx,
             stage_id="P2-E6",
             absorbed_sf_ids=("SF-26", "SF-28", "SF-29"),
-            interpreted_summary=inquiry,
+            interpreted_summary=p2_synthesized_summary,
             produced_outputs={"vrm_locked": True, "action_frames": len(frames), "has_sequence_cycle": has_cycle},
         )
         ep_counts = ctx.ledger.counts_by_status()

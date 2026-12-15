@@ -1,4 +1,4 @@
-"""SION Sovereign Body — Original Seed Core, Defense Complex & SCIA Runtime Physiology (OSP Stages B01-B10)."""
+"""SION Sovereign Body — Original Seed Core, Defense Complex & SCIA Runtime Physiology (OSP Stages B01-B12)."""
 
 from sion_core.compliance import assess_core_compliance, boot_sion_constitutional_core, boot_sion_organism
 from sion_core.contracts import (
@@ -100,11 +100,16 @@ from sion_core.runtime import (
     CANONICAL_79_SECTION_IDS,
     CANONICAL_V2_26_SECTION_IDS,
     SEEDFLOW_43_PROCESSORS,
+    AgnosticLLMInterface,
     AutoMIKHConstructor,
+    B11ProductEnforcementBoundary,
     BionetiksEmploymentAdapter,
     CSSRegistryHarness,
+    DeploymentMode,
+    EightGateReturnFilter,
     ExecutionGraphOrgan,
     ExpertRuntimeOrgan,
+    GovernanceHarness,
     HandoffPackageHarness,
     HarnessContractEnvelope,
     HarnessContractError,
@@ -116,13 +121,20 @@ from sion_core.runtime import (
     ModularCompetenceRecord,
     OriginalSeedCreatorAttribution,
     RegisteredTool,
+    SandboxedToolInvoker,
     SeedFlowOrgan,
     SeedLinkOrgan,
+    SessionRecord,
     SionExecutorOrgan,
     SionIntakeOrgan,
     SionOrganism,
+    SionSessionEngine,
+    SionSQLiteWALStore,
     SRT1ReflectionOrgan,
     StateTransitionViolationError,
+    StorageIntegrityError,
+    ToolChainManager,
+    ToolChainStep,
     ToolRegistry,
 )
 
@@ -244,4 +256,16 @@ __all__ = [
     "RegisteredTool",
     "boot_sion_organism",
     "verify_lineage_chain",
+    "GovernanceHarness",
+    "SionSQLiteWALStore",
+    "SionSessionEngine",
+    "SessionRecord",
+    "StorageIntegrityError",
+    "AgnosticLLMInterface",
+    "DeploymentMode",
+    "EightGateReturnFilter",
+    "SandboxedToolInvoker",
+    "ToolChainManager",
+    "ToolChainStep",
+    "B11ProductEnforcementBoundary",
 ]

@@ -1,8 +1,8 @@
-"""Head-to-Head 43-Methodology vs. 15-Condensed-Engine Parity Verifier.
+"""43-Methodology Structural & Semantic Invariant Coverage Verifier (SF-01..SF-43).
 
-Independently checks all 43 canonical SeedFlow methodology requirements (SF-01..SF-43)
-against the live output of the 15 condensed deep engines across Phase 1 (Understand),
-Phase 2 (Reason), and Phase 3 (Prepare) to verify zero intellectual signal loss.
+Audits all 43 canonical SeedFlow methodology invariants (SF-01..SF-43) across
+Phase 1 (Understand), Phase 2 (Reason), and Phase 3 (Prepare) against the live
+output of the 15 condensed deep engines to verify complete invariant coverage.
 """
 from __future__ import annotations
 

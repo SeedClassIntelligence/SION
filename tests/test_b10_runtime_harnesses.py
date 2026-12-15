@@ -128,7 +128,7 @@ class TestStageB10SionRuntimeHarnesses(unittest.TestCase):
             creator_id="CREATOR:WDJ-IV",
             creator_display_name="William Darnell Jernigan IV",
             created_at=now_utc,
-            platform_attestation_key_id=self.sion.harness._organ_keys[H02_INTAKE_COMPONENT].key_id,
+            platform_attestation_key_id=self.sion.harness.intake._signer.key_id,
             license_terms="Original-Seed-Attribution-Required",
         )
         creator_sig_b64 = base64.b64encode(
@@ -517,7 +517,7 @@ class TestStageB10SionRuntimeHarnesses(unittest.TestCase):
             policy_digest=self.sion.core.doctrine.policy_digest,
             issued_at="2026-12-14T12:00:00Z",
             creator_attribution=res.creator_attribution,
-            signer=self.sion.harness._organ_keys[H06_SEEDLINK_COMPONENT],  # Wrong organ key!
+            signer=self.sion.harness.seedlink._signer,  # Wrong organ key!
         )
         with self.assertRaises(HarnessContractError):
             self.sion.harness.handoff.freeze_seam(

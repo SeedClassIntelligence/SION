@@ -4,12 +4,18 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sion-core"
-version = "0.2.0"
-description = "SION Sovereign Body — Original Seed Constitutional Core & Live Sovereign Defense Complex (OSP v1.0 Stages B01-B09)"
+version = "0.4.0"
+description = "SION Sovereign Body — Original Seed Constitutional Core, Sovereign Defense Complex & SCIA Internal Physiology (OSP v1.0 Stages B01-B12)"
 requires-python = ">=3.11"
 dependencies = [
     "cryptography>=42.0.0",
 ]
 
+[project.scripts]
+sion = "sion_core.__main__:main"
+
 [tool.setuptools.packages.find]
 include = ["sion_core*"]
+
+[tool.setuptools.package-data]
+sion_core = ["_bundled_genome_manifest.json"]

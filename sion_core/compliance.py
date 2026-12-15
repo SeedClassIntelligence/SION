@@ -47,16 +47,19 @@ def assess_core_compliance(
     *,
     organism: object | None = None,
     product_id: str = "sion-core",
-    product_version: str = "0.3.0",
+    product_version: str = "0.4.0",
     material_update_pending: bool = False,
     reassessment_completed: bool = True,
 ) -> tuple[ComplianceStandingReport, ProductComplianceManifest]:
     """Compute honest OSP compliance standing without ever exaggerating unbuilt stages."""
+    from sion_core.runtime.master_harness import SionOrganism
+
     reassess_needed = bool(material_update_pending and not reassessment_completed)
     boot_ok = core.boot_report.passed
     ledger_ok = core.evidence_ledger.verify_chain_integrity()
     defense_ok = core.verify_defense_complex_integrity()
-    b10_ok = bool(organism is not None and getattr(organism, "verify_organism_integrity", lambda: False)())
+    # Strict type check: never allow a duck-typed fake object to claim B10 verification!
+    b10_ok = bool(isinstance(organism, SionOrganism) and organism.verify_organism_integrity())
 
     if boot_ok and ledger_ok and defense_ok and b10_ok and not reassess_needed:
         level = "OSP-C1"

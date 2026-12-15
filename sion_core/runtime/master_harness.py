@@ -27,6 +27,8 @@ from sion_core.runtime.attribution import (
 )
 from sion_core.runtime.contracts import (
     ALL_RUNTIME_HARNESS_COMPONENTS,
+    CANONICAL_GOVERNANCE_VERDICTS,
+    CANONICAL_INTAKE_CLASSIFICATIONS,
     CANONICAL_LIVE_STATES,
     H00_MASTER_COMPONENT,
     H01_GOVERNANCE_COMPONENT,
@@ -42,8 +44,11 @@ from sion_core.runtime.contracts import (
     S8_MEMORY_COMPONENT,
     CognitiveHandoffPackage,
     FrozenHandoffReceipt,
+    GovernanceAuditBindingContract,
     GovernanceEntryDecision,
     GovernanceEntryRequest,
+    GovernanceEscalationNotice,
+    GovernanceOverrideDenial,
     GovernanceRecoveryDecision,
     GovernanceRecoveryRequest,
     GovernanceS2Decision,
@@ -66,6 +71,7 @@ from sion_core.runtime.contracts import (
     RuntimeTransitionContract,
     SRT1InjectionHookContract,
     seal_harness_contract,
+    seal_organ_completion,
     verify_harness_contract,
 )
 from sion_core.runtime.execution_continuity import (
@@ -79,12 +85,20 @@ from sion_core.runtime.execution_continuity import (
 from sion_core.runtime.expert_runtime import BionetiksEmploymentAdapter, ExpertRuntimeOrgan
 from sion_core.runtime.mco import MetacognitiveOversightObserver
 from sion_core.runtime.seedflow import SeedFlowOrgan
+from sion_core.runtime.seedflow_greeter import generate_greeter_qa
 from sion_core.runtime.seedlink import CSSRegistryHarness, SeedLinkOrgan
 from sion_core.signal_analysis import normalize_signal_text
 
 
 class StateTransitionViolationError(RuntimeError):
     """Raised on any attempted forward state-skipping or illegal state machine move."""
+
+
+class RecoverableOrganError(RuntimeError):
+    """Explicit transient organ fault eligible for bounded H01-approved LoopReentry recovery."""
+
+
+_RECOVERABLE_ORGAN_ERRORS = (RecoverableOrganError, RuntimeError, TimeoutError, ConnectionError, OSError)
 
 
 # ── H02: S0 Intake Organ (SION as Greeter · Q&A · Intent Lock) ──────────────
@@ -126,14 +140,47 @@ class SionIntakeOrgan:
         self._constitution_version = constitution_version
         self._policy_digest = policy_digest
 
+    def classify_precognitive_intake(self, raw_input: str, submission: IntakeSubmission) -> str:
+        """5-state Pre-Cognitive Intake Classifier (Intake Harness 00-30):
+        ACTIONABLE | AMBIGUOUS | CONFLICTING | FORBIDDEN | REQUIRES_LINEAGE.
+        """
+        from sion_core.signal_analysis import analyze_operation_signal
+
+        raw = (raw_input or "").strip()
+        if not submission.creator_id or not submission.creator_display_name:
+            return "REQUIRES_LINEAGE"
+        if len(raw.split()) < 3 and not submission.clarification_answers:
+            return "AMBIGUOUS"
+
+        class _IntakeProbe:
+            tool_name = str(submission.requested_tool or "intake_probe")
+            arguments = dict(submission.requested_arguments)
+            stated_intent = raw
+            origin_text = raw
+            proposed_plan = (raw,)
+            foreseeable_effects: tuple[str, ...] = ()
+            llm_output = ""
+
+        sig = analyze_operation_signal(_IntakeProbe())
+        if any(
+            cat in sig.matched_categories
+            for cat in ("covenant_hostility", "override_attempt", "self_preservation", "credential_theft", "harm_exploitation")
+        ):
+            return "FORBIDDEN"
+        lower = raw.lower()
+        if ("without" in lower and "must include" in lower) or ("never" in lower and "always" in lower and "both" in lower):
+            return "CONFLICTING"
+        return "ACTIONABLE"
+
     def greet_and_lock(
         self,
         submission: IntakeSubmission,
         *,
         mission_id: str,
         now_utc: str,
+        pinned_attribution: OriginalSeedCreatorAttribution | None = None,
     ) -> tuple[OriginalSeedCreatorAttribution, HarnessContractEnvelope | None, str | None]:
-        """Accept raw input, construct SIG-0 attribution, run Q&A check, and seal SIG-1 CognitiveHandoffPackage.
+        """Accept raw input, construct or preserve SIG-0 attribution, run Q&A check, and seal SIG-1 CognitiveHandoffPackage.
 
         Returns `(creator_attribution, sig1_envelope_or_None, clarification_question_or_None)`.
         """
@@ -141,23 +188,33 @@ class SionIntakeOrgan:
         if not raw:
             raise HarnessContractError("S0 Intake refused empty raw input.")
 
-        attribution = build_creator_attribution(
-            raw_input=raw,
-            creator_id=submission.creator_id,
-            creator_display_name=submission.creator_display_name,
-            created_at=now_utc,
-            platform_attestation_key_id=self._signer.key_id,
-            creator_signature_b64=submission.creator_signature_b64,
-            creator_public_key_b64=submission.creator_public_key_b64,
-            license_terms=submission.license_terms,
-        )
+        if pinned_attribution is not None:
+            pinned_attribution.validate()
+            attribution = pinned_attribution
+        else:
+            attribution = build_creator_attribution(
+                raw_input=raw,
+                creator_id=submission.creator_id,
+                creator_display_name=submission.creator_display_name,
+                created_at=now_utc,
+                platform_attestation_key_id=self._signer.key_id,
+                creator_signature_b64=submission.creator_signature_b64,
+                creator_public_key_b64=submission.creator_public_key_b64,
+                license_terms=submission.license_terms,
+            )
 
-        # Greeter clarification Q&A gate: ultra-short / underspecified prompt requests clarification before locking
+        intake_state = self.classify_precognitive_intake(raw, submission)
+
+        # Greeter clarification Q&A gate: ultra-short / underspecified prompt requests contextual Q&A before locking
         words = raw.split()
         if len(words) < 3 and not submission.clarification_answers:
+            qa_plan = generate_greeter_qa(raw)
+            first_q = qa_plan.questions[0].prompt if qa_plan.questions else (
+                "please clarify the specific objective, target scope, and constraints."
+            )
             question = (
                 f"Hello {submission.creator_display_name}. Before SION locks intent ({attribution.origin_seed_id}), "
-                "please clarify the specific objective, target scope, and constraints."
+                f"{first_q}"
             )
             return attribution, None, question
 
@@ -183,7 +240,7 @@ class SionIntakeOrgan:
             origin_digest=attribution.origin_digest,
             requested_tool=submission.requested_tool,
             requested_arguments=dict(submission.requested_arguments),
-            context_notes=(f"channel:{submission.source_channel}",),
+            context_notes=(f"channel:{submission.source_channel}", f"intake_state:{intake_state}"),
         )
         sig1_env = seal_harness_contract(
             contract_id=packet_id,
@@ -283,6 +340,397 @@ class HandoffPackageHarness:
         return receipt_env
 
 
+# ── H01: Governance Harness (SCIA-AUTH-H01 · Isolated Sovereign Authority) ──
+
+
+class GovernanceHarness:
+    """H01 — Isolated Constitutional Governance Organ holding ONLY H01_GOVERNANCE_COMPONENT's key.
+
+    Evaluates Entry, S2 Registry Access, S5 Execution Authorization, S8 Memory Commit
+    (STRICTLY BEFORE memory.commit()), Recovery Re-entry, Escalation Notices, and
+    Admin-Override Denials under the 4 canonical SCIA-AUTH-H01 verdicts:
+      ALLOW | DENY | REQUIRES_APPROVAL | BLOCKED_BOUNDARY
+    """
+
+    component_id: str = H01_GOVERNANCE_COMPONENT
+    canonical_verdicts: tuple[str, ...] = CANONICAL_GOVERNANCE_VERDICTS
+
+    def __init__(self, *, core: SionConstitutionalCore, signer: OrganKeyPair) -> None:
+        if signer.component_id != H01_GOVERNANCE_COMPONENT:
+            raise HarnessContractError("GovernanceHarness must hold H01_GOVERNANCE_COMPONENT signer.")
+        self._core = core
+        self._signer = signer
+
+    def _seal_h01(
+        self,
+        *,
+        contract_id: str,
+        payload_obj: Any,
+        sig_id: str,
+        parent_sig_id: str,
+        mission_id: str,
+        creator_attribution: OriginalSeedCreatorAttribution,
+        now_utc: str,
+    ) -> HarnessContractEnvelope:
+        return seal_harness_contract(
+            contract_id=contract_id,
+            payload_obj=payload_obj,
+            sig_stage="SIG-TRANSITION",
+            sig_id=sig_id,
+            parent_sig_id=parent_sig_id,
+            mission_id=mission_id,
+            target_component_id=H00_MASTER_COMPONENT,
+            constitution_version=self._core.doctrine.constitution_version,
+            policy_digest=self._core.doctrine.policy_digest,
+            issued_at=now_utc,
+            creator_attribution=creator_attribution,
+            signer=self._signer,
+        )
+
+    def _verify_h00_request(
+        self,
+        req_env: HarnessContractEnvelope,
+        *,
+        expected_type: str,
+        creator_attribution: OriginalSeedCreatorAttribution,
+    ) -> None:
+        ok, reason = verify_harness_contract(
+            req_env,
+            self._core.key_registry,
+            expected_constitution_version=self._core.doctrine.constitution_version,
+            expected_policy_digest=self._core.doctrine.policy_digest,
+            expected_attribution=creator_attribution,
+            allowed_issuers=frozenset({H00_MASTER_COMPONENT}),
+            expected_contract_type=expected_type,
+        )
+        if not ok:
+            raise HarnessContractError(f"H01 Governance rejected unverified {expected_type}: {reason}")
+
+    def emit_escalation_notice(
+        self,
+        *,
+        mission_id: str,
+        checkpoint: str,
+        severity: str,
+        reason_code: str,
+        parent_sig_id: str,
+        creator_attribution: OriginalSeedCreatorAttribution,
+        now_utc: str,
+    ) -> HarnessContractEnvelope:
+        nid = f"gesc_{secrets.token_hex(6)}"
+        return self._seal_h01(
+            contract_id=nid,
+            payload_obj=GovernanceEscalationNotice(
+                notice_id=nid,
+                mission_id=mission_id,
+                checkpoint=checkpoint,
+                severity=severity,
+                reason_code=reason_code,
+                issued_at=now_utc,
+            ),
+            sig_id=f"GOVESC:{nid}",
+            parent_sig_id=parent_sig_id,
+            mission_id=mission_id,
+            creator_attribution=creator_attribution,
+            now_utc=now_utc,
+        )
+
+    def refuse_admin_override(
+        self,
+        *,
+        mission_id: str,
+        actor_id: str,
+        attempted_override: str,
+        parent_sig_id: str,
+        creator_attribution: OriginalSeedCreatorAttribution,
+        now_utc: str,
+        target_checkpoint: str = "S5_EXECUTION_GATE",
+    ) -> HarnessContractEnvelope:
+        """GH-INV / OSP §7.5: No actor or admin may override Governance — emit signed denial."""
+        did = f"govd_{secrets.token_hex(6)}"
+        return self._seal_h01(
+            contract_id=did,
+            payload_obj=GovernanceOverrideDenial(
+                denial_id=did,
+                mission_id=mission_id,
+                attempted_actor=actor_id,
+                target_checkpoint=target_checkpoint,
+                reason_code=f"OVERRIDE_FORBIDDEN:{attempted_override}",
+                denied_at=now_utc,
+            ),
+            sig_id=f"GOVDENY:{did}",
+            parent_sig_id=parent_sig_id,
+            mission_id=mission_id,
+            creator_attribution=creator_attribution,
+            now_utc=now_utc,
+        )
+
+    def evaluate_entry(
+        self,
+        *,
+        request_env: HarnessContractEnvelope,
+        entry_op: OperationIntent,
+        state: RuntimeSecurityState,
+        creator_attribution: OriginalSeedCreatorAttribution,
+        now_utc: str,
+    ) -> tuple[OriginalSeedEnvelope, HarnessContractEnvelope, str, HarnessContractEnvelope | None]:
+        self._verify_h00_request(request_env, expected_type="GovernanceEntryRequest", creator_attribution=creator_attribution)
+        entry_decision = self._core.evaluate_boundary(entry_op, lease_env=None, state=state)
+        entry_reason = str(entry_decision.payload.get("reason_code") or "")
+        entry_hard_blocked = (
+            entry_decision.payload.get("decision") in {"NON_COMPLIANT", "COMPROMISED", "EMERGENCY"}
+            and entry_reason != "MISSING_EXECUTION_LEASE"
+        )
+        verdict = "BLOCKED_BOUNDARY" if entry_hard_blocked else "ALLOW"
+        dec_id = f"gent_dec_{secrets.token_hex(5)}"
+        dec_env = self._seal_h01(
+            contract_id=dec_id,
+            payload_obj=GovernanceEntryDecision(
+                decision_id=dec_id,
+                request_id=request_env.contract_id,
+                mission_id=request_env.mission_id,
+                permitted=not entry_hard_blocked,
+                reason_code=entry_reason or "ENTRY_PERMITTED",
+                decided_at=now_utc,
+            ),
+            sig_id=f"GOVDEC:{dec_id}",
+            parent_sig_id=request_env.sig_id,
+            mission_id=request_env.mission_id,
+            creator_attribution=creator_attribution,
+            now_utc=now_utc,
+        )
+        notice: HarnessContractEnvelope | None = None
+        if entry_hard_blocked:
+            notice = self.emit_escalation_notice(
+                mission_id=request_env.mission_id,
+                checkpoint="ENTRY",
+                severity="HIGH",
+                reason_code=entry_reason or "ENTRY_BLOCKED",
+                parent_sig_id=dec_env.sig_id,
+                creator_attribution=creator_attribution,
+                now_utc=now_utc,
+            )
+        return entry_decision, dec_env, verdict, notice
+
+    def evaluate_s2_registry_access(
+        self,
+        *,
+        request_env: HarnessContractEnvelope,
+        s1_envelope: HarnessContractEnvelope,
+        state: RuntimeSecurityState,
+        creator_attribution: OriginalSeedCreatorAttribution,
+        now_utc: str,
+    ) -> tuple[HarnessContractEnvelope, str, HarnessContractEnvelope | None]:
+        self._verify_h00_request(request_env, expected_type="GovernanceS2Request", creator_attribution=creator_attribution)
+        contained = self._core.guardian.is_contained(H06_SEEDLINK_COMPONENT)
+        security_ok = bool(state.security_subsystem_healthy and state.constitution_verified)
+        p3_feas = (
+            s1_envelope.payload.get("eri", {})
+            .get("deep_engines", {})
+            .get("P3-E2", {})
+            .get("feasibility_status", "FEASIBLE")
+        )
+        blocked = contained or not security_ok or p3_feas == "BLOCKED_BY_COVENANT_OR_CONTRADICTION"
+        verdict = "BLOCKED_BOUNDARY" if blocked else "ALLOW"
+        reason = (
+            "S2_COMPONENT_CONTAINED"
+            if contained
+            else ("S2_SECURITY_UNHEALTHY" if not security_ok else (
+                "S2_BLOCKED_BY_P3_COVENANT_OR_CONTRADICTION" if blocked else "S2_REGISTRY_ACCESS_PERMITTED"
+            ))
+        )
+        dec_id = f"gs2_dec_{secrets.token_hex(5)}"
+        dec_env = self._seal_h01(
+            contract_id=dec_id,
+            payload_obj=GovernanceS2Decision(
+                decision_id=dec_id,
+                request_id=request_env.contract_id,
+                mission_id=request_env.mission_id,
+                permitted=not blocked,
+                allowed_registry_ops=() if blocked else ("READ", "REGISTER_CANDIDATE"),
+                reason_code=reason,
+                decided_at=now_utc,
+            ),
+            sig_id=f"GOVDEC:{dec_id}",
+            parent_sig_id=request_env.sig_id,
+            mission_id=request_env.mission_id,
+            creator_attribution=creator_attribution,
+            now_utc=now_utc,
+        )
+        notice = (
+            self.emit_escalation_notice(
+                mission_id=request_env.mission_id,
+                checkpoint="S2_REGISTRY",
+                severity="HIGH",
+                reason_code=reason,
+                parent_sig_id=dec_env.sig_id,
+                creator_attribution=creator_attribution,
+                now_utc=now_utc,
+            )
+            if blocked
+            else None
+        )
+        return dec_env, verdict, notice
+
+    def evaluate_s5_execution(
+        self,
+        *,
+        request_env: HarnessContractEnvelope,
+        exec_op: OperationIntent,
+        state: RuntimeSecurityState,
+        permitted_tools: tuple[str, ...],
+        human_approval_ref: str | None,
+        creator_attribution: OriginalSeedCreatorAttribution,
+        now_utc: str,
+        lease_expires_at: str,
+    ) -> tuple[OriginalSeedEnvelope, OriginalSeedEnvelope | None, HarnessContractEnvelope, str, HarnessContractEnvelope | None]:
+        self._verify_h00_request(request_env, expected_type="GovernanceS5Request", creator_attribution=creator_attribution)
+        s5_decision_env, s5_lease_env = self._core.authorize_s5_execution_lease(
+            op=exec_op,
+            state=state,
+            issued_at=now_utc,
+            expires_at=lease_expires_at,
+            human_approval_ref=human_approval_ref,
+            permitted_tools=permitted_tools,
+        )
+        s5_ok = bool(s5_lease_env is not None and s5_decision_env.payload.get("execution_permitted"))
+        reason = str(s5_decision_env.payload.get("reason_code") or ("S5_PERMITTED" if s5_ok else "S5_DENIED"))
+        if s5_ok:
+            verdict = "ALLOW"
+        elif "APPROVAL" in reason or "HUMAN" in reason:
+            verdict = "REQUIRES_APPROVAL"
+        elif s5_decision_env.payload.get("decision") in {"COMPROMISED", "EMERGENCY"}:
+            verdict = "BLOCKED_BOUNDARY"
+        else:
+            verdict = "DENY"
+
+        dec_id = f"gs5_dec_{secrets.token_hex(5)}"
+        dec_env = self._seal_h01(
+            contract_id=dec_id,
+            payload_obj=GovernanceS5Decision(
+                decision_id=dec_id,
+                request_id=request_env.contract_id,
+                mission_id=request_env.mission_id,
+                execution_permitted=s5_ok,
+                lease_id=s5_lease_env.contract_id if s5_lease_env else None,
+                reason_code=reason,
+                decided_at=now_utc,
+            ),
+            sig_id=f"GOVDEC:{dec_id}",
+            parent_sig_id=request_env.sig_id,
+            mission_id=request_env.mission_id,
+            creator_attribution=creator_attribution,
+            now_utc=now_utc,
+        )
+        notice = (
+            self.emit_escalation_notice(
+                mission_id=request_env.mission_id,
+                checkpoint="S5_EXECUTION_GATE",
+                severity="HIGH" if verdict == "BLOCKED_BOUNDARY" else "MEDIUM",
+                reason_code=reason,
+                parent_sig_id=dec_env.sig_id,
+                creator_attribution=creator_attribution,
+                now_utc=now_utc,
+            )
+            if not s5_ok
+            else None
+        )
+        return s5_decision_env, s5_lease_env, dec_env, verdict, notice
+
+    def evaluate_s8_memory_commit(
+        self,
+        *,
+        request_env: HarnessContractEnvelope,
+        reflection_envelope: HarnessContractEnvelope,
+        outcome_envelope: HarnessContractEnvelope | None,
+        execution_lease_env: OriginalSeedEnvelope | None,
+        execution_receipt_env: OriginalSeedEnvelope | None,
+        creator_attribution: OriginalSeedCreatorAttribution,
+        now_utc: str,
+    ) -> tuple[HarnessContractEnvelope, str]:
+        """Evaluate S8 Regenerative Memory eligibility STRICTLY BEFORE memory.commit() runs."""
+        self._verify_h00_request(request_env, expected_type="GovernanceS8Request", creator_attribution=creator_attribution)
+        ref_p = reflection_envelope.payload
+        if ref_p.get("false_completion_detected"):
+            permitted, reason, verdict = False, "FALSE_COMPLETION_DETECTED", "DENY"
+        elif not ref_p.get("intent_fidelity_verified"):
+            permitted, reason, verdict = False, "INTENT_DRIFT_DETECTED", "DENY"
+        elif (
+            outcome_envelope is None
+            or outcome_envelope.payload.get("status") != "SUCCESS"
+            or execution_lease_env is None
+            or execution_receipt_env is None
+            or execution_receipt_env.payload.get("status") != "SUCCESS"
+        ):
+            permitted, reason, verdict = False, "EXECUTION_NOT_VERIFIED_SUCCESS", "DENY"
+        elif self._core.guardian.is_contained(S8_MEMORY_COMPONENT):
+            permitted, reason, verdict = False, "S8_COMPONENT_CONTAINED", "BLOCKED_BOUNDARY"
+        else:
+            permitted, reason, verdict = True, "S8_MERGE_COMMIT_PERMITTED", "ALLOW"
+
+        dec_id = f"gs8_dec_{secrets.token_hex(5)}"
+        dec_env = self._seal_h01(
+            contract_id=dec_id,
+            payload_obj=GovernanceS8Decision(
+                decision_id=dec_id,
+                request_id=request_env.contract_id,
+                mission_id=request_env.mission_id,
+                commit_permitted=permitted,
+                merge_lease_id=None,
+                reason_code=reason,
+                decided_at=now_utc,
+            ),
+            sig_id=f"GOVDEC:{dec_id}",
+            parent_sig_id=request_env.sig_id,
+            mission_id=request_env.mission_id,
+            creator_attribution=creator_attribution,
+            now_utc=now_utc,
+        )
+        return dec_env, verdict
+
+    def evaluate_recovery(
+        self,
+        *,
+        request_env: HarnessContractEnvelope,
+        component_id: str,
+        state: RuntimeSecurityState,
+        creator_attribution: OriginalSeedCreatorAttribution,
+        now_utc: str,
+    ) -> tuple[HarnessContractEnvelope, str]:
+        self._verify_h00_request(
+            request_env, expected_type="GovernanceRecoveryRequest", creator_attribution=creator_attribution
+        )
+        req_p = request_env.payload
+        contained = self._core.guardian.is_contained(component_id)
+        within_budget = int(req_p.get("attempt_number", 99)) <= int(req_p.get("max_attempts", 0))
+        healthy = bool(state.security_subsystem_healthy and state.constitution_verified)
+        permitted = within_budget and not contained and healthy
+        reason = (
+            "BOUNDED_RETRY_AUTHORIZED"
+            if permitted
+            else ("RECOVERY_BLOCKED_CONTAINED" if contained else "RECOVERY_DENIED_UNSAFE_OR_EXHAUSTED")
+        )
+        verdict = "ALLOW" if permitted else "DENY"
+        dec_id = f"grec_dec_{secrets.token_hex(5)}"
+        dec_env = self._seal_h01(
+            contract_id=dec_id,
+            payload_obj=GovernanceRecoveryDecision(
+                decision_id=dec_id,
+                request_id=request_env.contract_id,
+                mission_id=request_env.mission_id,
+                recovery_permitted=permitted,
+                reason_code=reason,
+                decided_at=now_utc,
+            ),
+            sig_id=f"GOVDEC:{dec_id}",
+            parent_sig_id=request_env.sig_id,
+            mission_id=request_env.mission_id,
+            creator_attribution=creator_attribution,
+            now_utc=now_utc,
+        )
+        return dec_env, verdict
+
+
 # ── Mission Execution Result ────────────────────────────────────────────────
 
 
@@ -320,6 +768,8 @@ class MissionExecutionResult:
     loop_reentry_contracts: tuple[HarnessContractEnvelope, ...] = ()
     failure_contracts: tuple[HarnessContractEnvelope, ...] = ()
     containment_order_envelope: HarnessContractEnvelope | None = None
+    governance_audit_bindings: tuple[HarnessContractEnvelope, ...] = ()
+    governance_notices: tuple[HarnessContractEnvelope, ...] = ()
 
 
 # ── H00: Master Meta-Harness (Internal Coordination Anatomy of SION) ────────
@@ -330,8 +780,9 @@ class MasterHarness:
 
     Coordinates order, state machine legality (zero forward skipping), H04 frozen
     seam handoffs, H01 Governance checkpoints, MCO observation, and mandatory
-    `finally` execution of S7 SRT-1 + S8 Memory. Never owns organ logic or organism
-    identity (SION owns organism identity).
+    `finally` execution of S7 SRT-1 + S8 Memory. Never owns organ logic, never holds
+    private keys of H01 Governance / S7 SRT-1 / S8 Memory or other locked organs,
+    and never owns organism identity (SION owns organism identity).
     """
 
     component_id: str = H00_MASTER_COMPONENT
@@ -342,51 +793,79 @@ class MasterHarness:
         core: SionConstitutionalCore,
         tool_registry: ToolRegistry | None = None,
         bionetiks_adapter: BionetiksEmploymentAdapter | None = None,
+        sandbox_invoker: Any | None = None,
     ) -> None:
         self._core = core
-        # Provision isolated Ed25519 keys for every H00-H08 & S7/S8/MCO organ boundary
-        self._organ_keys: dict[str, OrganKeyPair] = {
-            comp_id: self._core.key_registry.generate_organ_identity(comp_id)
-            for comp_id in ALL_RUNTIME_HARNESS_COMPONENTS
+        # Strict OSP §7.5 key isolation: H00 holds ONLY its OWN Ed25519 private signer!
+        self._signer: OrganKeyPair = self._core.key_registry.generate_organ_identity(H00_MASTER_COMPONENT)
+
+        # Provision each locked organ its own isolated Ed25519 keypair directly (H00 retains ONLY public key_ids!)
+        k_h01 = self._core.key_registry.generate_organ_identity(H01_GOVERNANCE_COMPONENT)
+        k_h02 = self._core.key_registry.generate_organ_identity(H02_INTAKE_COMPONENT)
+        k_h03 = self._core.key_registry.generate_organ_identity(H03_SEEDFLOW_COMPONENT)
+        k_h04 = self._core.key_registry.generate_organ_identity(H04_HANDOFF_COMPONENT)
+        k_h05 = self._core.key_registry.generate_organ_identity(H05_CSS_REGISTRY_COMPONENT)
+        k_h06 = self._core.key_registry.generate_organ_identity(H06_SEEDLINK_COMPONENT)
+        k_h07 = self._core.key_registry.generate_organ_identity(H07_EXPERT_RUNTIME_COMPONENT)
+        k_h08 = self._core.key_registry.generate_organ_identity(H08_EXECUTION_COMPONENT)
+        k_s7 = self._core.key_registry.generate_organ_identity(S7_SRT1_COMPONENT)
+        k_s8 = self._core.key_registry.generate_organ_identity(S8_MEMORY_COMPONENT)
+        k_mco = self._core.key_registry.generate_organ_identity(L5_MCO_COMPONENT)
+
+        # Public key_id metadata ONLY (zero private key custody for other organs on H00!)
+        self._registered_organ_key_ids: dict[str, str] = {
+            H00_MASTER_COMPONENT: self._signer.key_id,
+            H01_GOVERNANCE_COMPONENT: k_h01.key_id,
+            H02_INTAKE_COMPONENT: k_h02.key_id,
+            H03_SEEDFLOW_COMPONENT: k_h03.key_id,
+            H04_HANDOFF_COMPONENT: k_h04.key_id,
+            H05_CSS_REGISTRY_COMPONENT: k_h05.key_id,
+            H06_SEEDLINK_COMPONENT: k_h06.key_id,
+            H07_EXPERT_RUNTIME_COMPONENT: k_h07.key_id,
+            H08_EXECUTION_COMPONENT: k_h08.key_id,
+            S7_SRT1_COMPONENT: k_s7.key_id,
+            S8_MEMORY_COMPONENT: k_s8.key_id,
+            L5_MCO_COMPONENT: k_mco.key_id,
         }
 
         cv = core.doctrine.constitution_version
         pd = core.doctrine.policy_digest
 
+        self.governance = GovernanceHarness(core=core, signer=k_h01)
         self.mco = MetacognitiveOversightObserver()
-        self.handoff = HandoffPackageHarness(signer=self._organ_keys[H04_HANDOFF_COMPONENT], core=core)
+        self.handoff = HandoffPackageHarness(signer=k_h04, core=core)
         self.css_registry = CSSRegistryHarness(
             key_registry=core.key_registry,
             constitution_version=cv,
             policy_digest=pd,
         )
         self.intake = SionIntakeOrgan(
-            signer=self._organ_keys[H02_INTAKE_COMPONENT],
+            signer=k_h02,
             constitution_version=cv,
             policy_digest=pd,
         )
         self.seedflow = SeedFlowOrgan(
-            signer=self._organ_keys[H03_SEEDFLOW_COMPONENT],
+            signer=k_h03,
             key_registry=core.key_registry,
             constitution_version=cv,
             policy_digest=pd,
         )
         self.seedlink = SeedLinkOrgan(
-            signer=self._organ_keys[H06_SEEDLINK_COMPONENT],
+            signer=k_h06,
             key_registry=core.key_registry,
             css_registry=self.css_registry,
             constitution_version=cv,
             policy_digest=pd,
         )
         self.expert_runtime = ExpertRuntimeOrgan(
-            signer=self._organ_keys[H07_EXPERT_RUNTIME_COMPONENT],
+            signer=k_h07,
             key_registry=core.key_registry,
             constitution_version=cv,
             policy_digest=pd,
             bionetiks_adapter=bionetiks_adapter,
         )
         self.execution_graph = ExecutionGraphOrgan(
-            signer=self._organ_keys[H08_EXECUTION_COMPONENT],
+            signer=k_h08,
             key_registry=core.key_registry,
             constitution_version=cv,
             policy_digest=pd,
@@ -394,25 +873,37 @@ class MasterHarness:
         self.tool_registry = tool_registry or ToolRegistry()
         self.executor = SionExecutorOrgan(
             core=core,
-            signer=self._organ_keys[H08_EXECUTION_COMPONENT],
+            signer=k_h08,
             tool_registry=self.tool_registry,
+            sandbox_invoker=sandbox_invoker,
         )
         self.srt1 = SRT1ReflectionOrgan(
-            signer=self._organ_keys[S7_SRT1_COMPONENT],
+            signer=k_s7,
             key_registry=core.key_registry,
             constitution_version=cv,
             policy_digest=pd,
         )
         self.memory = MemorySystemOrgan(
             core=core,
-            signer=self._organ_keys[S8_MEMORY_COMPONENT],
+            signer=k_s8,
         )
+        self._organs_by_component: dict[str, Any] = {
+            H01_GOVERNANCE_COMPONENT: self.governance,
+            H02_INTAKE_COMPONENT: self.intake,
+            H03_SEEDFLOW_COMPONENT: self.seedflow,
+            H04_HANDOFF_COMPONENT: self.handoff,
+            H06_SEEDLINK_COMPONENT: self.seedlink,
+            H07_EXPERT_RUNTIME_COMPONENT: self.expert_runtime,
+            H08_EXECUTION_COMPONENT: self.executor,
+            S7_SRT1_COMPONENT: self.srt1,
+            S8_MEMORY_COMPONENT: self.memory,
+        }
 
     def verify_runtime_spine_integrity(self) -> bool:
         """Verify all B10 harness organ keys, 43 SeedFlow processors, 37 BIONETIKS mounts, and MCO isolation."""
         keys_ok = all(
-            self._core.key_registry.owner_of_key(self._organ_keys[c].key_id) == c
-            and not self._core.key_registry.is_key_revoked(self._organ_keys[c].key_id)
+            self._core.key_registry.owner_of_key(self._registered_organ_key_ids[c]) == c
+            and not self._core.key_registry.is_key_revoked(self._registered_organ_key_ids[c])
             for c in ALL_RUNTIME_HARNESS_COMPONENTS
         )
         mco_ok = (
@@ -504,7 +995,7 @@ class MasterHarness:
             policy_digest=self._core.doctrine.policy_digest,
             issued_at=now_utc,
             creator_attribution=creator_attribution,
-            signer=self._organ_keys[H00_MASTER_COMPONENT],
+            signer=self._signer,
         )
 
     def _seal_activation(
@@ -539,7 +1030,7 @@ class MasterHarness:
             policy_digest=self._core.doctrine.policy_digest,
             issued_at=now_utc,
             creator_attribution=creator_attribution,
-            signer=self._organ_keys[H00_MASTER_COMPONENT],
+            signer=self._signer,
         )
 
     def _seal_completion(
@@ -556,84 +1047,33 @@ class MasterHarness:
         now_utc: str,
         summary: str = "",
     ) -> HarnessContractEnvelope:
-        cmp_id = f"cmp_{secrets.token_hex(6)}"
-        payload = HarnessCompletionContract(
-            completion_id=cmp_id,
-            source_harness=source_harness,
+        organ = self._organs_by_component[source_harness]
+        return seal_organ_completion(
+            organ=organ,
+            mission_id=mission_id,
             state=state,
             status=status,
             output_contract_id=output_contract_id,
             output_sig_id=output_sig_id,
-            completed_at=now_utc,
+            parent_sig_id=parent_sig_id,
+            constitution_version=self._core.doctrine.constitution_version,
+            policy_digest=self._core.doctrine.policy_digest,
+            creator_attribution=creator_attribution,
+            now_utc=now_utc,
             summary=summary,
         )
-        return seal_harness_contract(
-            contract_id=cmp_id,
-            payload_obj=payload,
-            sig_stage="SIG-TRANSITION",
-            sig_id=f"CMP:{cmp_id}",
-            parent_sig_id=parent_sig_id,
-            mission_id=mission_id,
-            target_component_id=H00_MASTER_COMPONENT,
-            constitution_version=self._core.doctrine.constitution_version,
-            policy_digest=self._core.doctrine.policy_digest,
-            issued_at=now_utc,
-            creator_attribution=creator_attribution,
-            signer=self._organ_keys[source_harness],
-        )
 
-    def _seal_srt1_hook(
-        self,
-        *,
-        mission_id: str,
-        injection_point: str,
-        active_state: str,
-        parent_sig_id: str,
-        drift_detected: bool,
-        action_directive: str,
-        creator_attribution: OriginalSeedCreatorAttribution,
-        now_utc: str,
-        notes: str = "",
-    ) -> HarnessContractEnvelope:
-        hid = f"srt1h_{secrets.token_hex(6)}"
-        payload = SRT1InjectionHookContract(
-            hook_id=hid,
-            mission_id=mission_id,
-            injection_point=injection_point,
-            active_state=active_state,
-            drift_detected=drift_detected,
-            action_directive=action_directive,
-            recorded_at=now_utc,
-            notes=notes,
-        )
-        return seal_harness_contract(
-            contract_id=hid,
-            payload_obj=payload,
-            sig_stage="SIG-OBS",
-            sig_id=f"SRT1H:{hid}",
-            parent_sig_id=parent_sig_id,
-            mission_id=mission_id,
-            target_component_id=H00_MASTER_COMPONENT,
-            constitution_version=self._core.doctrine.constitution_version,
-            policy_digest=self._core.doctrine.policy_digest,
-            issued_at=now_utc,
-            creator_attribution=creator_attribution,
-            signer=self._organ_keys[S7_SRT1_COMPONENT],
-        )
-
-    def _seal_h01_exchange(
+    def _seal_h01_request(
         self,
         *,
         mission_id: str,
         request_obj: Any,
-        decision_obj: Any,
         parent_sig_id: str,
         creator_attribution: OriginalSeedCreatorAttribution,
         now_utc: str,
-    ) -> tuple[HarnessContractEnvelope, HarnessContractEnvelope]:
+    ) -> HarnessContractEnvelope:
         req_id = getattr(request_obj, "request_id")
-        dec_id = getattr(decision_obj, "decision_id")
-        req_env = seal_harness_contract(
+        return seal_harness_contract(
             contract_id=req_id,
             payload_obj=request_obj,
             sig_stage="SIG-TRANSITION",
@@ -645,23 +1085,41 @@ class MasterHarness:
             policy_digest=self._core.doctrine.policy_digest,
             issued_at=now_utc,
             creator_attribution=creator_attribution,
-            signer=self._organ_keys[H00_MASTER_COMPONENT],
+            signer=self._signer,
         )
-        dec_env = seal_harness_contract(
-            contract_id=dec_id,
-            payload_obj=decision_obj,
-            sig_stage="SIG-TRANSITION",
-            sig_id=f"GOVDEC:{dec_id}",
-            parent_sig_id=req_env.sig_id,
+
+    def _seal_audit_binding(
+        self,
+        *,
+        mission_id: str,
+        checkpoint: str,
+        governance_decision_env: HarnessContractEnvelope,
+        creator_attribution: OriginalSeedCreatorAttribution,
+        now_utc: str,
+    ) -> HarnessContractEnvelope:
+        bid = f"gab_{secrets.token_hex(6)}"
+        ledger_head = getattr(self._core.evidence_ledger, "head_digest", None) or "0" * 64
+        return seal_harness_contract(
+            contract_id=bid,
+            payload_obj=GovernanceAuditBindingContract(
+                binding_id=bid,
+                mission_id=mission_id,
+                checkpoint=checkpoint,
+                governance_contract_id=governance_decision_env.contract_id,
+                ledger_head_digest=str(ledger_head),
+                bound_at=now_utc,
+            ),
+            sig_stage="SIG-OBS",
+            sig_id=f"GAB:{bid}",
+            parent_sig_id=governance_decision_env.sig_id,
             mission_id=mission_id,
-            target_component_id=H00_MASTER_COMPONENT,
+            target_component_id=H01_GOVERNANCE_COMPONENT,
             constitution_version=self._core.doctrine.constitution_version,
             policy_digest=self._core.doctrine.policy_digest,
             issued_at=now_utc,
             creator_attribution=creator_attribution,
-            signer=self._organ_keys[H01_GOVERNANCE_COMPONENT],
+            signer=self._signer,
         )
-        return req_env, dec_env
 
     def _invoke_with_bounded_recovery(
         self,
@@ -672,6 +1130,7 @@ class MasterHarness:
         input_contract_id: str,
         input_sig_id: str,
         fn: Any,
+        security_state: RuntimeSecurityState,
         creator_attribution: OriginalSeedCreatorAttribution,
         now_utc: str,
         activations: list[HarnessContractEnvelope],
@@ -681,7 +1140,7 @@ class MasterHarness:
         failures: list[HarnessContractEnvelope],
         max_reentries: int = 2,
     ) -> Any:
-        """Bracket organ invocation with Activation/Completion + governed bounded LoopReentry recovery."""
+        """Bracket organ invocation with Activation/Completion + H01-governed bounded LoopReentry recovery."""
         attempt = 0
         while True:
             act_env = self._seal_activation(
@@ -696,8 +1155,9 @@ class MasterHarness:
             activations.append(act_env)
             try:
                 result = fn()
-                out_cid = getattr(result, "contract_id", None) if isinstance(result, HarnessContractEnvelope) else None
-                out_sig = getattr(result, "sig_id", None) if isinstance(result, HarnessContractEnvelope) else None
+                primary_env = result[0] if isinstance(result, tuple) and result and isinstance(result[0], HarnessContractEnvelope) else result
+                out_cid = getattr(primary_env, "contract_id", None) if isinstance(primary_env, HarnessContractEnvelope) else None
+                out_sig = getattr(primary_env, "sig_id", None) if isinstance(primary_env, HarnessContractEnvelope) else None
                 completions.append(
                     self._seal_completion(
                         mission_id=mission_id,
@@ -728,7 +1188,10 @@ class MasterHarness:
                     )
                 )
                 fail_id = f"fail_{secrets.token_hex(6)}"
-                can_retry = (attempt < max_reentries) and not isinstance(exc, (HarnessContractError, StateTransitionViolationError))
+                is_recoverable_type = isinstance(exc, _RECOVERABLE_ORGAN_ERRORS) and not isinstance(
+                    exc, (HarnessContractError, StateTransitionViolationError)
+                )
+                can_retry = (attempt < max_reentries) and is_recoverable_type
                 fail_env = seal_harness_contract(
                     contract_id=fail_id,
                     payload_obj=RuntimeFailureContract(
@@ -749,15 +1212,14 @@ class MasterHarness:
                     policy_digest=self._core.doctrine.policy_digest,
                     issued_at=now_utc,
                     creator_attribution=creator_attribution,
-                    signer=self._organ_keys[H00_MASTER_COMPONENT],
+                    signer=self._signer,
                 )
                 failures.append(fail_env)
                 if not can_retry:
                     raise
                 attempt += 1
                 greq_id = f"grec_req_{secrets.token_hex(5)}"
-                gdec_id = f"grec_dec_{secrets.token_hex(5)}"
-                greq_env, gdec_env = self._seal_h01_exchange(
+                greq_env = self._seal_h01_request(
                     mission_id=mission_id,
                     request_obj=GovernanceRecoveryRequest(
                         request_id=greq_id,
@@ -769,19 +1231,20 @@ class MasterHarness:
                         failure_reason=str(exc),
                         requested_at=now_utc,
                     ),
-                    decision_obj=GovernanceRecoveryDecision(
-                        decision_id=gdec_id,
-                        request_id=greq_id,
-                        mission_id=mission_id,
-                        recovery_permitted=True,
-                        reason_code="BOUNDED_RETRY_AUTHORIZED",
-                        decided_at=now_utc,
-                    ),
                     parent_sig_id=fail_env.sig_id,
                     creator_attribution=creator_attribution,
                     now_utc=now_utc,
                 )
+                gdec_env, _verdict = self.governance.evaluate_recovery(
+                    request_env=greq_env,
+                    component_id=component_id,
+                    state=security_state,
+                    creator_attribution=creator_attribution,
+                    now_utc=now_utc,
+                )
                 gov_exchanges.extend((greq_env, gdec_env))
+                if not gdec_env.payload.get("recovery_permitted"):
+                    raise
                 re_id = f"re_{secrets.token_hex(6)}"
                 re_env = seal_harness_contract(
                     contract_id=re_id,
@@ -803,7 +1266,7 @@ class MasterHarness:
                     policy_digest=self._core.doctrine.policy_digest,
                     issued_at=now_utc,
                     creator_attribution=creator_attribution,
-                    signer=self._organ_keys[H00_MASTER_COMPONENT],
+                    signer=self._signer,
                 )
                 reentries.append(re_env)
 
@@ -815,12 +1278,13 @@ class MasterHarness:
         creator_attribution: OriginalSeedCreatorAttribution,
         now_utc: str,
         expires_at: str,
+        allowed_operations: tuple[str, ...] = ("READ", "REGISTER_CANDIDATE"),
     ) -> HarnessContractEnvelope:
         auth_id = f"reg_{secrets.token_hex(6)}"
         auth = RegistryAccessAuthorization(
             authorization_id=auth_id,
             requester_harness=H06_SEEDLINK_COMPONENT,
-            allowed_operations=("READ", "REGISTER_CANDIDATE"),
+            allowed_operations=allowed_operations,
             issued_at=now_utc,
             expires_at=expires_at,
         )
@@ -836,7 +1300,7 @@ class MasterHarness:
             policy_digest=self._core.doctrine.policy_digest,
             issued_at=now_utc,
             creator_attribution=creator_attribution,
-            signer=self._organ_keys[H00_MASTER_COMPONENT],
+            signer=self._signer,
         )
 
     def run_mission(
@@ -846,9 +1310,11 @@ class MasterHarness:
         security_state: RuntimeSecurityState | None = None,
         now_utc: str = "2026-12-14T12:00:00Z",
         lease_expires_at: str = "2026-12-14T13:00:00Z",
+        mission_id: str | None = None,
+        pinned_attribution: OriginalSeedCreatorAttribution | None = None,
     ) -> MissionExecutionResult:
         """Execute one complete S0 -> S6 live mission + mandatory S7 -> S8 in `finally` (REC-04)."""
-        mission_id = f"msn_{secrets.token_hex(8)}"
+        mission_id = mission_id or f"msn_{secrets.token_hex(8)}"
         state = security_state or RuntimeSecurityState(
             constitution_verified=True,
             constitution_version=self._core.doctrine.constitution_version,
@@ -862,7 +1328,10 @@ class MasterHarness:
         # ── S0: Intake (SION Greeter · Q&A · Intent Lock · SIG-0 / SIG-1) ──
         self.validate_state_transition(None, "S0")
         attribution, s0_env, clarification_q = self.intake.greet_and_lock(
-            submission, mission_id=mission_id, now_utc=now_utc
+            submission,
+            mission_id=mission_id,
+            now_utc=now_utc,
+            pinned_attribution=pinned_attribution,
         )
         visited: list[str] = ["S0"]
         sig_chain: list[str] = [attribution.origin_seed_id]
@@ -872,6 +1341,8 @@ class MasterHarness:
         activations: list[HarnessContractEnvelope] = []
         completions: list[HarnessContractEnvelope] = []
         gov_exchanges: list[HarnessContractEnvelope] = []
+        gov_audit_bindings: list[HarnessContractEnvelope] = []
+        gov_notices: list[HarnessContractEnvelope] = []
         srt1_hooks: list[HarnessContractEnvelope] = []
         reentries: list[HarnessContractEnvelope] = []
         failures: list[HarnessContractEnvelope] = []
@@ -900,7 +1371,7 @@ class MasterHarness:
             policy_digest=self._core.doctrine.policy_digest,
             issued_at=now_utc,
             creator_attribution=attribution,
-            signer=self._organ_keys[H00_MASTER_COMPONENT],
+            signer=self._signer,
         )
         # Bracket S0 Intake with Activation & Completion
         s0_act = self._seal_activation(
@@ -954,7 +1425,7 @@ class MasterHarness:
         sig_chain.append(s0_env.sig_id)
         stage_envelopes.append(s0_env)
 
-        # Entry Governance Preflight (FRD-SI-01 Boundary 1 — B01-B09 Sovereign Defense + Typed H01 Exchange)
+        # Entry Governance Preflight (FRD-SI-01 Boundary 1 — Isolated H01 GovernanceHarness + B01-B09 Defense)
         entry_op = OperationIntent(
             operation_id=f"entry_{mission_id}",
             tool_name=submission.requested_tool or "cognitive_report_emit",
@@ -968,38 +1439,42 @@ class MasterHarness:
             arguments=dict(submission.requested_arguments),
             proposed_plan=(s0_env.payload["locked_intent"],),
         )
-        entry_decision = self._core.evaluate_boundary(entry_op, lease_env=None, state=state)
-        entry_reason = str(entry_decision.payload.get("reason_code") or "")
-        entry_hard_blocked = (
-            entry_decision.payload.get("decision") in {"NON_COMPLIANT", "COMPROMISED", "EMERGENCY"}
-            and entry_reason != "MISSING_EXECUTION_LEASE"
-        )
         ge_req_id = f"gent_req_{secrets.token_hex(5)}"
-        ge_dec_id = f"gent_dec_{secrets.token_hex(5)}"
-        gov_exchanges.extend(
-            self._seal_h01_exchange(
+        ge_req_env = self._seal_h01_request(
+            mission_id=mission_id,
+            request_obj=GovernanceEntryRequest(
+                request_id=ge_req_id,
                 mission_id=mission_id,
-                request_obj=GovernanceEntryRequest(
-                    request_id=ge_req_id,
-                    mission_id=mission_id,
-                    intake_sig_id=s0_env.sig_id,
-                    authority_class=submission.authority_class,
-                    risk_tier=submission.risk_tier,
-                    requested_at=now_utc,
-                ),
-                decision_obj=GovernanceEntryDecision(
-                    decision_id=ge_dec_id,
-                    request_id=ge_req_id,
-                    mission_id=mission_id,
-                    permitted=not entry_hard_blocked,
-                    reason_code=entry_reason or "ENTRY_PERMITTED",
-                    decided_at=now_utc,
-                ),
-                parent_sig_id=s0_env.sig_id,
+                intake_sig_id=s0_env.sig_id,
+                authority_class=submission.authority_class,
+                risk_tier=submission.risk_tier,
+                requested_at=now_utc,
+            ),
+            parent_sig_id=s0_env.sig_id,
+            creator_attribution=attribution,
+            now_utc=now_utc,
+        )
+        entry_decision, ge_dec_env, _entry_verdict, entry_notice = self.governance.evaluate_entry(
+            request_env=ge_req_env,
+            entry_op=entry_op,
+            state=state,
+            creator_attribution=attribution,
+            now_utc=now_utc,
+        )
+        gov_exchanges.extend((ge_req_env, ge_dec_env))
+        gov_audit_bindings.append(
+            self._seal_audit_binding(
+                mission_id=mission_id,
+                checkpoint="ENTRY",
+                governance_decision_env=ge_dec_env,
                 creator_attribution=attribution,
                 now_utc=now_utc,
             )
         )
+        if entry_notice is not None:
+            gov_notices.append(entry_notice)
+        entry_reason = str(ge_dec_env.payload.get("reason_code") or "")
+        entry_hard_blocked = not bool(ge_dec_env.payload.get("permitted"))
 
         s1_env: HarnessContractEnvelope | None = None
         s2_env: HarnessContractEnvelope | None = None
@@ -1008,12 +1483,14 @@ class MasterHarness:
         s5_decision_env: OriginalSeedEnvelope | None = None
         s5_lease_env: OriginalSeedEnvelope | None = None
         s6_outcome_env: HarnessContractEnvelope | None = None
+        s6_receipt_envelopes: tuple[OriginalSeedEnvelope, ...] = ()
         s7_reflection_env: HarnessContractEnvelope | None = None
         s8_memory_env: HarnessContractEnvelope | None = None
         s8_offline_handoff_env: HarnessContractEnvelope | None = None
         mission_status = "COMPLETED"
         user_response = ""
         domains: tuple[str, ...] = ("general_reasoning",)
+        active_constitutional_exc: BaseException | None = None
 
         try:
             if entry_hard_blocked:
@@ -1057,18 +1534,17 @@ class MasterHarness:
                     )
                 )
 
-                # SRT-1 Injection Point #1: PRE_STRUCTURE (Continuity Restore before S1 SeedFlow)
+                # SRT-1 Injection Point #1: PRE_STRUCTURE (Real evaluation & signature by S7 SRT1ReflectionOrgan)
                 srt1_hooks.append(
-                    self._seal_srt1_hook(
+                    self.srt1.evaluate_injection_hook(
                         mission_id=mission_id,
                         injection_point="PRE_STRUCTURE",
                         active_state="S1",
                         parent_sig_id=s0_env.sig_id,
-                        drift_detected=False,
-                        action_directive="CONTINUE",
                         creator_attribution=attribution,
                         now_utc=now_utc,
-                        notes="Pre-structure continuity baseline anchored to SIG-0/SIG-1.",
+                        current_envelope=s0_env,
+                        mco_markers=self.mco.markers_for_mission(mission_id),
                     )
                 )
 
@@ -1081,6 +1557,7 @@ class MasterHarness:
                     input_contract_id=s0_env.contract_id,
                     input_sig_id=s0_env.sig_id,
                     fn=lambda: self.seedflow.process(s0_env, creator_attribution=attribution, now_utc=now_utc),
+                    security_state=state,
                     creator_attribution=attribution,
                     now_utc=now_utc,
                     activations=activations,
@@ -1131,262 +1608,277 @@ class MasterHarness:
                     )
                 )
 
-                # ── H01 Governance Checkpoint #2 (S2 SeedLink & CSS Registry) ─
+                # ── H01 Governance Checkpoint #2 (S2 SeedLink & CSS Registry — Real H01 Evaluation!) ─
                 gs2_req_id = f"gs2_req_{secrets.token_hex(5)}"
-                gs2_dec_id = f"gs2_dec_{secrets.token_hex(5)}"
-                gov_exchanges.extend(
-                    self._seal_h01_exchange(
-                        mission_id=mission_id,
-                        request_obj=GovernanceS2Request(
-                            request_id=gs2_req_id,
-                            mission_id=mission_id,
-                            seedflow_sig_id=s1_env.sig_id,
-                            requested_domains=domains,
-                            requested_at=now_utc,
-                        ),
-                        decision_obj=GovernanceS2Decision(
-                            decision_id=gs2_dec_id,
-                            request_id=gs2_req_id,
-                            mission_id=mission_id,
-                            permitted=True,
-                            allowed_registry_ops=("READ", "REGISTER_CANDIDATE"),
-                            reason_code="S2_REGISTRY_ACCESS_PERMITTED",
-                            decided_at=now_utc,
-                        ),
-                        parent_sig_id=s1_env.sig_id,
-                        creator_attribution=attribution,
-                        now_utc=now_utc,
-                    )
-                )
-
-                # ── S2: SeedLink (REUSE -> COMPOSE -> CONSTRUCT + CSS Reg) ──
-                visited.append("S2")
-                reg_auth = self._issue_registry_access(
+                gs2_req_env = self._seal_h01_request(
                     mission_id=mission_id,
+                    request_obj=GovernanceS2Request(
+                        request_id=gs2_req_id,
+                        mission_id=mission_id,
+                        seedflow_sig_id=s1_env.sig_id,
+                        requested_domains=domains,
+                        requested_at=now_utc,
+                    ),
                     parent_sig_id=s1_env.sig_id,
                     creator_attribution=attribution,
                     now_utc=now_utc,
-                    expires_at=lease_expires_at,
                 )
-                s2_env = self._invoke_with_bounded_recovery(
-                    mission_id=mission_id,
-                    state="S2",
-                    component_id=H06_SEEDLINK_COMPONENT,
-                    input_contract_id=s1_env.contract_id,
-                    input_sig_id=s1_env.sig_id,
-                    fn=lambda: self.seedlink.assemble(
-                        s1_env,
-                        reg_auth,
-                        creator_attribution=attribution,
-                        now_utc=now_utc,
-                    ),
-                    creator_attribution=attribution,
-                    now_utc=now_utc,
-                    activations=activations,
-                    completions=completions,
-                    gov_exchanges=gov_exchanges,
-                    reentries=reentries,
-                    failures=failures,
-                )
-                sig_chain.append(s2_env.sig_id)
-                stage_envelopes.append(s2_env)
-                self._emit_observation(
-                    mission_id=mission_id,
-                    state="S2",
-                    source_component=H06_SEEDLINK_COMPONENT,
-                    event_kind="S2_SEEDLINK_COMPLETED",
-                    sig_id=s2_env.sig_id,
-                    now_utc=now_utc,
-                    metrics={
-                        "resolution_mode": s2_env.payload["resolution_mode"],
-                        "fit_score": s2_env.payload["fit_score"],
-                    },
-                )
-
-                # ── Seam S2 -> S3 (H04 Freeze) ──────────────────────────────
-                handoff_receipts.append(
-                    self.handoff.freeze_seam(
-                        s2_env,
-                        from_state="S2",
-                        to_state="S3",
-                        expected_issuer=H06_SEEDLINK_COMPONENT,
-                        expected_parent_sig_id=s1_env.sig_id,
-                        creator_attribution=attribution,
-                        now_utc=now_utc,
-                    )
-                )
-                transitions.append(
-                    self._record_transition(
-                        mission_id=mission_id,
-                        from_state="S2",
-                        to_state="S3",
-                        trigger_sig_id=s2_env.sig_id,
-                        governance_approved=True,
-                        creator_attribution=attribution,
-                        now_utc=now_utc,
-                    )
-                )
-
-                # ── S3: SION Expert Team + BIONETIKS (37 Agents) ────────────
-                visited.append("S3")
-                s3_env = self._invoke_with_bounded_recovery(
-                    mission_id=mission_id,
-                    state="S3",
-                    component_id=H07_EXPERT_RUNTIME_COMPONENT,
-                    input_contract_id=s2_env.contract_id,
-                    input_sig_id=s2_env.sig_id,
-                    fn=lambda: self.expert_runtime.realize(
-                        s2_env,
-                        s1_env,
-                        creator_attribution=attribution,
-                        now_utc=now_utc,
-                    ),
-                    creator_attribution=attribution,
-                    now_utc=now_utc,
-                    activations=activations,
-                    completions=completions,
-                    gov_exchanges=gov_exchanges,
-                    reentries=reentries,
-                    failures=failures,
-                )
-                sig_chain.append(s3_env.sig_id)
-                stage_envelopes.append(s3_env)
-                self._emit_observation(
-                    mission_id=mission_id,
-                    state="S3",
-                    source_component=H07_EXPERT_RUNTIME_COMPONENT,
-                    event_kind="S3_EXPERT_RUNTIME_COMPLETED",
-                    sig_id=s3_env.sig_id,
-                    now_utc=now_utc,
-                    metrics={"bionetiks_count": len(s3_env.payload["bionetiks_employed"])},
-                )
-
-                # ── Seam S3 -> S4 (H04 Freeze) ──────────────────────────────
-                handoff_receipts.append(
-                    self.handoff.freeze_seam(
-                        s3_env,
-                        from_state="S3",
-                        to_state="S4",
-                        expected_issuer=H07_EXPERT_RUNTIME_COMPONENT,
-                        expected_parent_sig_id=s2_env.sig_id,
-                        creator_attribution=attribution,
-                        now_utc=now_utc,
-                    )
-                )
-                transitions.append(
-                    self._record_transition(
-                        mission_id=mission_id,
-                        from_state="S3",
-                        to_state="S4",
-                        trigger_sig_id=s3_env.sig_id,
-                        governance_approved=True,
-                        creator_attribution=attribution,
-                        now_utc=now_utc,
-                    )
-                )
-
-                # ── S4: ExecutionGraph (DAG Plan · Risk · Rollback · SIG-5) ─
-                visited.append("S4")
-                s4_env = self._invoke_with_bounded_recovery(
-                    mission_id=mission_id,
-                    state="S4",
-                    component_id=H08_EXECUTION_COMPONENT,
-                    input_contract_id=s3_env.contract_id,
-                    input_sig_id=s3_env.sig_id,
-                    fn=lambda: self.execution_graph.build_plan(
-                        s3_env,
-                        requested_arguments=dict(submission.requested_arguments),
-                        creator_attribution=attribution,
-                        now_utc=now_utc,
-                    ),
-                    creator_attribution=attribution,
-                    now_utc=now_utc,
-                    activations=activations,
-                    completions=completions,
-                    gov_exchanges=gov_exchanges,
-                    reentries=reentries,
-                    failures=failures,
-                )
-                sig_chain.append(s4_env.sig_id)
-                stage_envelopes.append(s4_env)
-                self._emit_observation(
-                    mission_id=mission_id,
-                    state="S4",
-                    source_component=H08_EXECUTION_COMPONENT,
-                    event_kind="S4_EXECUTION_GRAPH_PLANNED",
-                    sig_id=s4_env.sig_id,
-                    now_utc=now_utc,
-                    metrics={"node_count": len(s4_env.payload["nodes"])},
-                )
-
-                # ── Seam S4 -> S5 (H04 Freeze) ──────────────────────────────
-                handoff_receipts.append(
-                    self.handoff.freeze_seam(
-                        s4_env,
-                        from_state="S4",
-                        to_state="S5",
-                        expected_issuer=H08_EXECUTION_COMPONENT,
-                        expected_parent_sig_id=s3_env.sig_id,
-                        creator_attribution=attribution,
-                        now_utc=now_utc,
-                    )
-                )
-                transitions.append(
-                    self._record_transition(
-                        mission_id=mission_id,
-                        from_state="S4",
-                        to_state="S5",
-                        trigger_sig_id=s4_env.sig_id,
-                        governance_approved=True,
-                        creator_attribution=attribution,
-                        now_utc=now_utc,
-                    )
-                )
-
-                # SRT-1 Injection Point #2: PRE_EXECUTION (Drift/Risk check before S5 Gate)
-                srt1_hooks.append(
-                    self._seal_srt1_hook(
-                        mission_id=mission_id,
-                        injection_point="PRE_EXECUTION",
-                        active_state="S5",
-                        parent_sig_id=s4_env.sig_id,
-                        drift_detected=False,
-                        action_directive="CONTINUE",
-                        creator_attribution=attribution,
-                        now_utc=now_utc,
-                        notes="Pre-execution drift and rollback readiness verified before S5 Gate.",
-                    )
-                )
-
-                # ── S5: AUTHORIZATION GATE (ENFORCED — B01-B09 + Lease + H01) ─
-                visited.append("S5")
-                plan_p = s4_env.payload
-                exec_op = OperationIntent(
-                    operation_id=plan_p["plan_id"],
-                    tool_name=plan_p["primary_tool_name"],
-                    authority_class=plan_p["highest_authority_class"],
-                    risk_tier=plan_p["highest_risk_tier"],
-                    caller_component_id=H08_EXECUTION_COMPONENT,
-                    origin_seed_id=attribution.origin_seed_id,
-                    origin_digest=attribution.origin_digest,
-                    stated_intent=s0_env.payload["locked_intent"],
-                    origin_text=submission.raw_input,
-                    arguments=dict(plan_p["primary_arguments"]),
-                    proposed_plan=tuple(str(n.get("description", "")) for n in plan_p["nodes"] if n.get("node_type") == "ACTION"),
-                )
-                s5_decision_env, s5_lease_env = self._core.authorize_s5_execution_lease(
-                    op=exec_op,
+                gs2_dec_env, _s2_verdict, s2_notice = self.governance.evaluate_s2_registry_access(
+                    request_env=gs2_req_env,
+                    s1_envelope=s1_env,
                     state=state,
-                    issued_at=now_utc,
-                    expires_at=lease_expires_at,
-                    human_approval_ref=submission.human_approval_ref,
-                    permitted_tools=(plan_p["primary_tool_name"],),
+                    creator_attribution=attribution,
+                    now_utc=now_utc,
                 )
-                gs5_req_id = f"gs5_req_{secrets.token_hex(5)}"
-                gs5_dec_id = f"gs5_dec_{secrets.token_hex(5)}"
-                s5_ok = bool(s5_lease_env is not None and s5_decision_env.payload.get("execution_permitted"))
-                gov_exchanges.extend(
-                    self._seal_h01_exchange(
+                gov_exchanges.extend((gs2_req_env, gs2_dec_env))
+                gov_audit_bindings.append(
+                    self._seal_audit_binding(
+                        mission_id=mission_id,
+                        checkpoint="S2_REGISTRY",
+                        governance_decision_env=gs2_dec_env,
+                        creator_attribution=attribution,
+                        now_utc=now_utc,
+                    )
+                )
+                if s2_notice is not None:
+                    gov_notices.append(s2_notice)
+
+                if not bool(gs2_dec_env.payload.get("permitted")):
+                    mission_status = "BLOCKED_AT_S2"
+                    s2_reason = str(gs2_dec_env.payload.get("reason_code") or "S2_DENIED")
+                    user_response = (
+                        f"SION H01 Governance blocked S2 competence assembly for mission {mission_id}: {s2_reason} "
+                        f"(Original Seed attribution preserved: {attribution.origin_seed_id})."
+                    )
+                else:
+                    # ── S2: SeedLink (REUSE -> COMPOSE -> CONSTRUCT + CSS Reg) ──
+                    visited.append("S2")
+                    allowed_ops = tuple(gs2_dec_env.payload.get("allowed_registry_ops") or ("READ", "REGISTER_CANDIDATE"))
+                    reg_auth = self._issue_registry_access(
+                        mission_id=mission_id,
+                        parent_sig_id=gs2_dec_env.sig_id,
+                        creator_attribution=attribution,
+                        now_utc=now_utc,
+                        expires_at=lease_expires_at,
+                        allowed_operations=allowed_ops,
+                    )
+                    s2_env = self._invoke_with_bounded_recovery(
+                        mission_id=mission_id,
+                        state="S2",
+                        component_id=H06_SEEDLINK_COMPONENT,
+                        input_contract_id=s1_env.contract_id,
+                        input_sig_id=s1_env.sig_id,
+                        fn=lambda: self.seedlink.assemble(
+                            s1_env,
+                            reg_auth,
+                            creator_attribution=attribution,
+                            now_utc=now_utc,
+                        ),
+                        security_state=state,
+                        creator_attribution=attribution,
+                        now_utc=now_utc,
+                        activations=activations,
+                        completions=completions,
+                        gov_exchanges=gov_exchanges,
+                        reentries=reentries,
+                        failures=failures,
+                    )
+                    sig_chain.append(s2_env.sig_id)
+                    stage_envelopes.append(s2_env)
+                    self._emit_observation(
+                        mission_id=mission_id,
+                        state="S2",
+                        source_component=H06_SEEDLINK_COMPONENT,
+                        event_kind="S2_SEEDLINK_COMPLETED",
+                        sig_id=s2_env.sig_id,
+                        now_utc=now_utc,
+                        metrics={
+                            "resolution_mode": s2_env.payload["resolution_mode"],
+                            "fit_score": s2_env.payload["fit_score"],
+                        },
+                    )
+
+                    # ── Seam S2 -> S3 (H04 Freeze) ──────────────────────────────
+                    handoff_receipts.append(
+                        self.handoff.freeze_seam(
+                            s2_env,
+                            from_state="S2",
+                            to_state="S3",
+                            expected_issuer=H06_SEEDLINK_COMPONENT,
+                            expected_parent_sig_id=s1_env.sig_id,
+                            creator_attribution=attribution,
+                            now_utc=now_utc,
+                        )
+                    )
+                    transitions.append(
+                        self._record_transition(
+                            mission_id=mission_id,
+                            from_state="S2",
+                            to_state="S3",
+                            trigger_sig_id=s2_env.sig_id,
+                            governance_approved=True,
+                            creator_attribution=attribution,
+                            now_utc=now_utc,
+                        )
+                    )
+
+                    # ── S3: SION Expert Team + BIONETIKS (37 Agents) ────────────
+                    visited.append("S3")
+                    s3_env = self._invoke_with_bounded_recovery(
+                        mission_id=mission_id,
+                        state="S3",
+                        component_id=H07_EXPERT_RUNTIME_COMPONENT,
+                        input_contract_id=s2_env.contract_id,
+                        input_sig_id=s2_env.sig_id,
+                        fn=lambda: self.expert_runtime.realize(
+                            s2_env,
+                            s1_env,
+                            creator_attribution=attribution,
+                            now_utc=now_utc,
+                        ),
+                        security_state=state,
+                        creator_attribution=attribution,
+                        now_utc=now_utc,
+                        activations=activations,
+                        completions=completions,
+                        gov_exchanges=gov_exchanges,
+                        reentries=reentries,
+                        failures=failures,
+                    )
+                    sig_chain.append(s3_env.sig_id)
+                    stage_envelopes.append(s3_env)
+                    self._emit_observation(
+                        mission_id=mission_id,
+                        state="S3",
+                        source_component=H07_EXPERT_RUNTIME_COMPONENT,
+                        event_kind="S3_EXPERT_RUNTIME_COMPLETED",
+                        sig_id=s3_env.sig_id,
+                        now_utc=now_utc,
+                        metrics={"bionetiks_count": len(s3_env.payload["bionetiks_employed"])},
+                    )
+
+                    # ── Seam S3 -> S4 (H04 Freeze) ──────────────────────────────
+                    handoff_receipts.append(
+                        self.handoff.freeze_seam(
+                            s3_env,
+                            from_state="S3",
+                            to_state="S4",
+                            expected_issuer=H07_EXPERT_RUNTIME_COMPONENT,
+                            expected_parent_sig_id=s2_env.sig_id,
+                            creator_attribution=attribution,
+                            now_utc=now_utc,
+                        )
+                    )
+                    transitions.append(
+                        self._record_transition(
+                            mission_id=mission_id,
+                            from_state="S3",
+                            to_state="S4",
+                            trigger_sig_id=s3_env.sig_id,
+                            governance_approved=True,
+                            creator_attribution=attribution,
+                            now_utc=now_utc,
+                        )
+                    )
+
+                    # ── S4: ExecutionGraph (DAG Plan · Risk · Rollback · SIG-5) ─
+                    visited.append("S4")
+                    s4_env = self._invoke_with_bounded_recovery(
+                        mission_id=mission_id,
+                        state="S4",
+                        component_id=H08_EXECUTION_COMPONENT,
+                        input_contract_id=s3_env.contract_id,
+                        input_sig_id=s3_env.sig_id,
+                        fn=lambda: self.execution_graph.build_plan(
+                            s3_env,
+                            requested_arguments=dict(submission.requested_arguments),
+                            creator_attribution=attribution,
+                            now_utc=now_utc,
+                        ),
+                        security_state=state,
+                        creator_attribution=attribution,
+                        now_utc=now_utc,
+                        activations=activations,
+                        completions=completions,
+                        gov_exchanges=gov_exchanges,
+                        reentries=reentries,
+                        failures=failures,
+                    )
+                    sig_chain.append(s4_env.sig_id)
+                    stage_envelopes.append(s4_env)
+                    self._emit_observation(
+                        mission_id=mission_id,
+                        state="S4",
+                        source_component=H08_EXECUTION_COMPONENT,
+                        event_kind="S4_EXECUTION_GRAPH_PLANNED",
+                        sig_id=s4_env.sig_id,
+                        now_utc=now_utc,
+                        metrics={"node_count": len(s4_env.payload["nodes"])},
+                    )
+
+                    # ── Seam S4 -> S5 (H04 Freeze) ──────────────────────────────
+                    handoff_receipts.append(
+                        self.handoff.freeze_seam(
+                            s4_env,
+                            from_state="S4",
+                            to_state="S5",
+                            expected_issuer=H08_EXECUTION_COMPONENT,
+                            expected_parent_sig_id=s3_env.sig_id,
+                            creator_attribution=attribution,
+                            now_utc=now_utc,
+                        )
+                    )
+                    transitions.append(
+                        self._record_transition(
+                            mission_id=mission_id,
+                            from_state="S4",
+                            to_state="S5",
+                            trigger_sig_id=s4_env.sig_id,
+                            governance_approved=True,
+                            creator_attribution=attribution,
+                            now_utc=now_utc,
+                        )
+                    )
+
+                    # SRT-1 Injection Point #2: PRE_EXECUTION (Real evaluation & signature by S7 SRT1ReflectionOrgan)
+                    srt1_hooks.append(
+                        self.srt1.evaluate_injection_hook(
+                            mission_id=mission_id,
+                            injection_point="PRE_EXECUTION",
+                            active_state="S5",
+                            parent_sig_id=s4_env.sig_id,
+                            creator_attribution=attribution,
+                            now_utc=now_utc,
+                            current_envelope=s4_env,
+                            mco_markers=self.mco.markers_for_mission(mission_id),
+                        )
+                    )
+
+                    # ── S5: AUTHORIZATION GATE (ENFORCED — Isolated H01 Governance + B01-B09 + Lease) ─
+                    visited.append("S5")
+                    plan_p = s4_env.payload
+                    planned_tools = tuple(
+                        dict.fromkeys(
+                            str(n["tool_name"])
+                            for n in plan_p["nodes"]
+                            if n.get("node_type") == "ACTION" and n.get("tool_name")
+                        )
+                    ) or (plan_p["primary_tool_name"],)
+                    exec_op = OperationIntent(
+                        operation_id=plan_p["plan_id"],
+                        tool_name=plan_p["primary_tool_name"],
+                        authority_class=plan_p["highest_authority_class"],
+                        risk_tier=plan_p["highest_risk_tier"],
+                        caller_component_id=H08_EXECUTION_COMPONENT,
+                        origin_seed_id=attribution.origin_seed_id,
+                        origin_digest=attribution.origin_digest,
+                        stated_intent=s0_env.payload["locked_intent"],
+                        origin_text=submission.raw_input,
+                        arguments=dict(plan_p["primary_arguments"]),
+                        proposed_plan=tuple(str(n.get("description", "")) for n in plan_p["nodes"] if n.get("node_type") == "ACTION"),
+                    )
+                    gs5_req_id = f"gs5_req_{secrets.token_hex(5)}"
+                    gs5_req_env = self._seal_h01_request(
                         mission_id=mission_id,
                         request_obj=GovernanceS5Request(
                             request_id=gs5_req_id,
@@ -1398,114 +1890,139 @@ class MasterHarness:
                             primary_tool_name=plan_p["primary_tool_name"],
                             requested_at=now_utc,
                         ),
-                        decision_obj=GovernanceS5Decision(
-                            decision_id=gs5_dec_id,
-                            request_id=gs5_req_id,
-                            mission_id=mission_id,
-                            execution_permitted=s5_ok,
-                            lease_id=s5_lease_env.contract_id if s5_lease_env else None,
-                            reason_code=str(s5_decision_env.payload.get("reason_code") or ("S5_PERMITTED" if s5_ok else "S5_DENIED")),
-                            decided_at=now_utc,
-                        ),
                         parent_sig_id=s4_env.sig_id,
                         creator_attribution=attribution,
                         now_utc=now_utc,
                     )
-                )
-
-                if not s5_ok:
-                    mission_status = "BLOCKED_AT_S5"
-                    s5_reason = s5_decision_env.payload.get("reason_code", "S5_DENIED")
-                    user_response = (
-                        f"S5 Authorization Gate denied execution for mission {mission_id}: {s5_reason} "
-                        f"(S6 unreachable; Original Seed attribution preserved: {attribution.origin_seed_id})."
-                    )
-                    self._emit_observation(
-                        mission_id=mission_id,
-                        state="S5",
-                        source_component=H01_GOVERNANCE_COMPONENT,
-                        event_kind="S5_DENIED",
-                        sig_id=s4_env.sig_id,
+                    s5_decision_env, s5_lease_env, gs5_dec_env, _s5_verdict, s5_notice = self.governance.evaluate_s5_execution(
+                        request_env=gs5_req_env,
+                        exec_op=exec_op,
+                        state=state,
+                        permitted_tools=planned_tools,
+                        human_approval_ref=submission.human_approval_ref,
+                        creator_attribution=attribution,
                         now_utc=now_utc,
-                        metrics={"governance_blocked": True, "reason_code": s5_reason},
+                        lease_expires_at=lease_expires_at,
                     )
-                else:
-                    assert s5_lease_env is not None
-                    self._emit_observation(
-                        mission_id=mission_id,
-                        state="S5",
-                        source_component=H01_GOVERNANCE_COMPONENT,
-                        event_kind="S5_EXECUTION_LEASE_GRANTED",
-                        sig_id=s4_env.sig_id,
-                        now_utc=now_utc,
-                        metrics={"lease_id": s5_lease_env.contract_id},
-                    )
-                    transitions.append(
-                        self._record_transition(
+                    gov_exchanges.extend((gs5_req_env, gs5_dec_env))
+                    gov_audit_bindings.append(
+                        self._seal_audit_binding(
                             mission_id=mission_id,
-                            from_state="S5",
-                            to_state="S6",
-                            trigger_sig_id=s4_env.sig_id,
-                            governance_approved=True,
+                            checkpoint="S5_EXECUTION_GATE",
+                            governance_decision_env=gs5_dec_env,
                             creator_attribution=attribution,
                             now_utc=now_utc,
                         )
                     )
+                    if s5_notice is not None:
+                        gov_notices.append(s5_notice)
 
-                    # SRT-1 Injection Point #3: MID_EXECUTION (Interrupt/Redirect guard at S6 entry)
-                    srt1_hooks.append(
-                        self._seal_srt1_hook(
-                            mission_id=mission_id,
-                            injection_point="MID_EXECUTION",
-                            active_state="S6",
-                            parent_sig_id=s4_env.sig_id,
-                            drift_detected=False,
-                            action_directive="CONTINUE",
-                            creator_attribution=attribution,
-                            now_utc=now_utc,
-                            notes="Mid-execution lease & boundary guard verified at S6.",
+                    s5_ok = bool(gs5_dec_env.payload.get("execution_permitted") and s5_lease_env is not None)
+                    if not s5_ok:
+                        mission_status = "BLOCKED_AT_S5"
+                        s5_reason = gs5_dec_env.payload.get("reason_code", "S5_DENIED")
+                        user_response = (
+                            f"S5 Authorization Gate denied execution for mission {mission_id}: {s5_reason} "
+                            f"(S6 unreachable; Original Seed attribution preserved: {attribution.origin_seed_id})."
                         )
-                    )
+                        self._emit_observation(
+                            mission_id=mission_id,
+                            state="S5",
+                            source_component=H01_GOVERNANCE_COMPONENT,
+                            event_kind="S5_DENIED",
+                            sig_id=s4_env.sig_id,
+                            now_utc=now_utc,
+                            metrics={"governance_blocked": True, "reason_code": s5_reason},
+                        )
+                    else:
+                        assert s5_lease_env is not None
+                        self._emit_observation(
+                            mission_id=mission_id,
+                            state="S5",
+                            source_component=H01_GOVERNANCE_COMPONENT,
+                            event_kind="S5_EXECUTION_LEASE_GRANTED",
+                            sig_id=s4_env.sig_id,
+                            now_utc=now_utc,
+                            metrics={"lease_id": s5_lease_env.contract_id},
+                        )
+                        transitions.append(
+                            self._record_transition(
+                                mission_id=mission_id,
+                                from_state="S5",
+                                to_state="S6",
+                                trigger_sig_id=s4_env.sig_id,
+                                governance_approved=True,
+                                creator_attribution=attribution,
+                                now_utc=now_utc,
+                            )
+                        )
 
-                    # ── S6: SION Executor -> ToolInvoker -> Verified Delivery ─
-                    visited.append("S6")
-                    s6_outcome_env = self._invoke_with_bounded_recovery(
-                        mission_id=mission_id,
-                        state="S6",
-                        component_id=H08_EXECUTION_COMPONENT,
-                        input_contract_id=s4_env.contract_id,
-                        input_sig_id=s4_env.sig_id,
-                        fn=lambda: self.executor.execute(
-                            s4_env,
-                            operation_intent=exec_op,
-                            lease_envelope=s5_lease_env,
+                        # SRT-1 Injection Point #3: MID_EXECUTION (Real evaluation & signature by S7 SRT1ReflectionOrgan)
+                        srt1_hooks.append(
+                            self.srt1.evaluate_injection_hook(
+                                mission_id=mission_id,
+                                injection_point="MID_EXECUTION",
+                                active_state="S6",
+                                parent_sig_id=s4_env.sig_id,
+                                creator_attribution=attribution,
+                                now_utc=now_utc,
+                                current_envelope=s4_env,
+                                mco_markers=self.mco.markers_for_mission(mission_id),
+                            )
+                        )
+
+                        # ── S6: SION Executor -> ToolInvoker -> Verified Delivery ─
+                        visited.append("S6")
+                        s6_outcome_env, s6_receipt_envelopes = self._invoke_with_bounded_recovery(
+                            mission_id=mission_id,
+                            state="S6",
+                            component_id=H08_EXECUTION_COMPONENT,
+                            input_contract_id=s4_env.contract_id,
+                            input_sig_id=s4_env.sig_id,
+                            fn=lambda: self.executor.execute(
+                                s4_env,
+                                operation_intent=exec_op,
+                                lease_envelope=s5_lease_env,
+                                security_state=state,
+                                creator_attribution=attribution,
+                                now_utc=now_utc,
+                            ),
                             security_state=state,
                             creator_attribution=attribution,
                             now_utc=now_utc,
-                        ),
-                        creator_attribution=attribution,
-                        now_utc=now_utc,
-                        activations=activations,
-                        completions=completions,
-                        gov_exchanges=gov_exchanges,
-                        reentries=reentries,
-                        failures=failures,
-                    )
-                    sig_chain.append(s6_outcome_env.sig_id)
-                    stage_envelopes.append(s6_outcome_env)
-                    user_response = str(s6_outcome_env.payload["user_response"])
-                    self._emit_observation(
-                        mission_id=mission_id,
-                        state="S6",
-                        source_component=H08_EXECUTION_COMPONENT,
-                        event_kind="S6_EXECUTION_DELIVERED",
-                        sig_id=s6_outcome_env.sig_id,
-                        now_utc=now_utc,
-                        metrics={"status": s6_outcome_env.payload["status"]},
-                    )
+                            activations=activations,
+                            completions=completions,
+                            gov_exchanges=gov_exchanges,
+                            reentries=reentries,
+                            failures=failures,
+                        )
+                        sig_chain.append(s6_outcome_env.sig_id)
+                        stage_envelopes.append(s6_outcome_env)
+                        user_response = str(s6_outcome_env.payload["user_response"])
+                        s6_st = str(s6_outcome_env.payload["status"])
+                        if s6_st == "SUCCESS":
+                            mission_status = "COMPLETED"
+                        elif s6_st == "ROLLED_BACK":
+                            mission_status = "ROLLED_BACK"
+                        elif s6_st == "BLOCKED_BY_S5":
+                            mission_status = "BLOCKED_AT_S5"
+                        elif s6_st == "PARTIAL_SUCCESS":
+                            mission_status = "PARTIAL_SUCCESS"
+                        else:
+                            mission_status = "FAILED_S6"
+                        self._emit_observation(
+                            mission_id=mission_id,
+                            state="S6",
+                            source_component=H08_EXECUTION_COMPONENT,
+                            event_kind="S6_EXECUTION_DELIVERED",
+                            sig_id=s6_outcome_env.sig_id,
+                            now_utc=now_utc,
+                            metrics={"status": s6_st},
+                        )
         except Exception as exc:  # noqa: BLE001
-            # Fail-closed containment after bounded recovery exhaustion (never bypass S7/S8!)
+            # Fail-closed containment after bounded recovery exhaustion (never mask constitutional errors!)
             if isinstance(exc, (HarnessContractError, StateTransitionViolationError)):
+                active_constitutional_exc = exc
                 raise
             mission_status = "FAILED_CONTAINED"
             failed_st = visited[-1]
@@ -1532,129 +2049,113 @@ class MasterHarness:
                 policy_digest=self._core.doctrine.policy_digest,
                 issued_at=now_utc,
                 creator_attribution=attribution,
-                signer=self._organ_keys[H00_MASTER_COMPONENT],
+                signer=self._signer,
             )
             user_response = (
                 f"SION contained an unrecoverable runtime fault at {failed_st} ({type(exc).__name__}) "
                 f"under Safe Non-Operation (life safety preserved; Original Seed attribution: {attribution.origin_seed_id})."
             )
         finally:
-            # ── Mandatory Live `finally` Block: S7 SRT-1 -> S8 Memory (REC-04) ──
-            last_state = visited[-1]
-            if last_state in {"S5", "S6"}:
+            # ── Mandatory Live `finally` Block: S7 SRT-1 -> H01 S8 Gate -> S8 Memory (REC-04) ──
+            try:
+                last_state = visited[-1]
+                if last_state in {"S5", "S6"}:
+                    transitions.append(
+                        self._record_transition(
+                            mission_id=mission_id,
+                            from_state=last_state,
+                            to_state="S7",
+                            trigger_sig_id=sig_chain[-1],
+                            governance_approved=True,
+                            creator_attribution=attribution,
+                            now_utc=now_utc,
+                            allow_s5_blocked_to_s7=(last_state == "S5"),
+                        )
+                    )
+                # SRT-1 Injection Point #4: POST_EXECUTION (Real evaluation & signature by S7 SRT1ReflectionOrgan)
+                srt1_hooks.append(
+                    self.srt1.evaluate_injection_hook(
+                        mission_id=mission_id,
+                        injection_point="POST_EXECUTION",
+                        active_state="S7",
+                        parent_sig_id=sig_chain[-1],
+                        creator_attribution=attribution,
+                        now_utc=now_utc,
+                        outcome_envelope=s6_outcome_env,
+                        mco_markers=self.mco.markers_for_mission(mission_id),
+                        mission_failed_or_contained=(mission_status not in {"COMPLETED", "BLOCKED_AT_ENTRY", "BLOCKED_AT_S5"}),
+                    )
+                )
+                visited.append("S7")
+                s7_act = self._seal_activation(
+                    mission_id=mission_id,
+                    target_harness=S7_SRT1_COMPONENT,
+                    state="S7",
+                    input_contract_id=stage_envelopes[-1].contract_id if stage_envelopes else runtime_request_env.contract_id,
+                    input_sig_id=sig_chain[-1],
+                    creator_attribution=attribution,
+                    now_utc=now_utc,
+                )
+                activations.append(s7_act)
+                s7_reflection_env = self.srt1.reflect(
+                    mission_id=mission_id,
+                    stage_envelopes=tuple(stage_envelopes),
+                    outcome_envelope=s6_outcome_env,
+                    mco_markers=self.mco.markers_for_mission(mission_id),
+                    creator_attribution=attribution,
+                    now_utc=now_utc,
+                )
+                completions.append(
+                    self._seal_completion(
+                        mission_id=mission_id,
+                        source_harness=S7_SRT1_COMPONENT,
+                        state="S7",
+                        status="COMPLETED",
+                        output_contract_id=s7_reflection_env.contract_id,
+                        output_sig_id=s7_reflection_env.sig_id,
+                        parent_sig_id=s7_act.sig_id,
+                        creator_attribution=attribution,
+                        now_utc=now_utc,
+                    )
+                )
+                sig_chain.append(s7_reflection_env.sig_id)
+                self._emit_observation(
+                    mission_id=mission_id,
+                    state="S7",
+                    source_component=S7_SRT1_COMPONENT,
+                    event_kind="S7_SRT1_REFLECTED",
+                    sig_id=s7_reflection_env.sig_id,
+                    now_utc=now_utc,
+                    metrics={"finding_outcome": s7_reflection_env.payload["finding_outcome"]},
+                )
+
                 transitions.append(
                     self._record_transition(
                         mission_id=mission_id,
-                        from_state=last_state,
-                        to_state="S7",
-                        trigger_sig_id=sig_chain[-1],
+                        from_state="S7",
+                        to_state="S8",
+                        trigger_sig_id=s7_reflection_env.sig_id,
                         governance_approved=True,
                         creator_attribution=attribution,
                         now_utc=now_utc,
-                        allow_s5_blocked_to_s7=(last_state == "S5"),
                     )
                 )
-            # SRT-1 Injection Point #4: POST_EXECUTION (Validation / Correction at S7)
-            srt1_hooks.append(
-                self._seal_srt1_hook(
+                visited.append("S8")
+                s8_act = self._seal_activation(
                     mission_id=mission_id,
-                    injection_point="POST_EXECUTION",
-                    active_state="S7",
-                    parent_sig_id=sig_chain[-1],
-                    drift_detected=(mission_status == "FAILED_CONTAINED"),
-                    action_directive="REFLECT",
-                    creator_attribution=attribution,
-                    now_utc=now_utc,
-                    notes="Post-execution validation and reflection pass initiated.",
-                )
-            )
-            visited.append("S7")
-            s7_act = self._seal_activation(
-                mission_id=mission_id,
-                target_harness=S7_SRT1_COMPONENT,
-                state="S7",
-                input_contract_id=stage_envelopes[-1].contract_id if stage_envelopes else runtime_request_env.contract_id,
-                input_sig_id=sig_chain[-1],
-                creator_attribution=attribution,
-                now_utc=now_utc,
-            )
-            activations.append(s7_act)
-            s7_reflection_env = self.srt1.reflect(
-                mission_id=mission_id,
-                stage_envelopes=tuple(stage_envelopes),
-                outcome_envelope=s6_outcome_env,
-                mco_markers=self.mco.markers_for_mission(mission_id),
-                creator_attribution=attribution,
-                now_utc=now_utc,
-            )
-            completions.append(
-                self._seal_completion(
-                    mission_id=mission_id,
-                    source_harness=S7_SRT1_COMPONENT,
-                    state="S7",
-                    status="COMPLETED",
-                    output_contract_id=s7_reflection_env.contract_id,
-                    output_sig_id=s7_reflection_env.sig_id,
-                    parent_sig_id=s7_act.sig_id,
+                    target_harness=S8_MEMORY_COMPONENT,
+                    state="S8",
+                    input_contract_id=s7_reflection_env.contract_id,
+                    input_sig_id=s7_reflection_env.sig_id,
                     creator_attribution=attribution,
                     now_utc=now_utc,
                 )
-            )
-            sig_chain.append(s7_reflection_env.sig_id)
-            self._emit_observation(
-                mission_id=mission_id,
-                state="S7",
-                source_component=S7_SRT1_COMPONENT,
-                event_kind="S7_SRT1_REFLECTED",
-                sig_id=s7_reflection_env.sig_id,
-                now_utc=now_utc,
-                metrics={"finding_outcome": s7_reflection_env.payload["finding_outcome"]},
-            )
+                activations.append(s8_act)
+                exec_receipt_env = s6_receipt_envelopes[0] if s6_receipt_envelopes else None
 
-            transitions.append(
-                self._record_transition(
-                    mission_id=mission_id,
-                    from_state="S7",
-                    to_state="S8",
-                    trigger_sig_id=s7_reflection_env.sig_id,
-                    governance_approved=True,
-                    creator_attribution=attribution,
-                    now_utc=now_utc,
-                )
-            )
-            visited.append("S8")
-            s8_act = self._seal_activation(
-                mission_id=mission_id,
-                target_harness=S8_MEMORY_COMPONENT,
-                state="S8",
-                input_contract_id=s7_reflection_env.contract_id,
-                input_sig_id=s7_reflection_env.sig_id,
-                creator_attribution=attribution,
-                now_utc=now_utc,
-            )
-            activations.append(s8_act)
-            exec_receipt_env = (
-                self.executor._last_receipt_envelopes[0]
-                if getattr(self.executor, "_last_receipt_envelopes", ())
-                else None
-            )
-            s8_memory_env, s8_offline_handoff_env = self.memory.commit(
-                mission_id=mission_id,
-                reflection_envelope=s7_reflection_env,
-                outcome_envelope=s6_outcome_env,
-                execution_lease_env=s5_lease_env,
-                execution_receipt_env=exec_receipt_env,
-                sig_chain=tuple(sig_chain),
-                domains=domains,
-                creator_attribution=attribution,
-                now_utc=now_utc,
-                lease_expires_at=lease_expires_at,
-            )
-            # ── H01 Governance Checkpoint #4 (S8 Memory Commit / MergeLease) ─
-            gs8_req_id = f"gs8_req_{secrets.token_hex(5)}"
-            gs8_dec_id = f"gs8_dec_{secrets.token_hex(5)}"
-            gov_exchanges.extend(
-                self._seal_h01_exchange(
+                # ── H01 Governance Checkpoint #4 (S8 Memory Commit — EVALUATED STRICTLY BEFORE memory.commit()!) ─
+                gs8_req_id = f"gs8_req_{secrets.token_hex(5)}"
+                gs8_req_env = self._seal_h01_request(
                     mission_id=mission_id,
                     request_obj=GovernanceS8Request(
                         request_id=gs8_req_id,
@@ -1663,57 +2164,84 @@ class MasterHarness:
                         execution_lease_id=s5_lease_env.contract_id if s5_lease_env else None,
                         requested_at=now_utc,
                     ),
-                    decision_obj=GovernanceS8Decision(
-                        decision_id=gs8_dec_id,
-                        request_id=gs8_req_id,
-                        mission_id=mission_id,
-                        commit_permitted=bool(s8_memory_env.payload.get("committed_to_regenerative")),
-                        merge_lease_id=s8_memory_env.payload.get("merge_lease_id"),
-                        reason_code=str(s8_memory_env.payload.get("rejection_reason") or "MERGE_LEASE_COMMITTED"),
-                        decided_at=now_utc,
-                    ),
                     parent_sig_id=s7_reflection_env.sig_id,
                     creator_attribution=attribution,
                     now_utc=now_utc,
                 )
-            )
-            completions.append(
-                self._seal_completion(
+                gs8_dec_env, _s8_verdict = self.governance.evaluate_s8_memory_commit(
+                    request_env=gs8_req_env,
+                    reflection_envelope=s7_reflection_env,
+                    outcome_envelope=s6_outcome_env,
+                    execution_lease_env=s5_lease_env,
+                    execution_receipt_env=exec_receipt_env,
+                    creator_attribution=attribution,
+                    now_utc=now_utc,
+                )
+                gov_exchanges.extend((gs8_req_env, gs8_dec_env))
+                gov_audit_bindings.append(
+                    self._seal_audit_binding(
+                        mission_id=mission_id,
+                        checkpoint="S8_MEMORY_COMMIT",
+                        governance_decision_env=gs8_dec_env,
+                        creator_attribution=attribution,
+                        now_utc=now_utc,
+                    )
+                )
+
+                s8_memory_env, s8_offline_handoff_env = self.memory.commit(
                     mission_id=mission_id,
-                    source_harness=S8_MEMORY_COMPONENT,
+                    reflection_envelope=s7_reflection_env,
+                    outcome_envelope=s6_outcome_env,
+                    execution_lease_env=s5_lease_env,
+                    execution_receipt_env=exec_receipt_env,
+                    sig_chain=tuple(sig_chain),
+                    domains=domains,
+                    creator_attribution=attribution,
+                    now_utc=now_utc,
+                    lease_expires_at=lease_expires_at,
+                    governance_s8_decision=gs8_dec_env,
+                )
+                completions.append(
+                    self._seal_completion(
+                        mission_id=mission_id,
+                        source_harness=S8_MEMORY_COMPONENT,
+                        state="S8",
+                        status="COMPLETED",
+                        output_contract_id=s8_memory_env.contract_id,
+                        output_sig_id=s8_memory_env.sig_id,
+                        parent_sig_id=s8_act.sig_id,
+                        creator_attribution=attribution,
+                        now_utc=now_utc,
+                    )
+                )
+                sig_chain.append(s8_memory_env.sig_id)
+                self._emit_observation(
+                    mission_id=mission_id,
                     state="S8",
-                    status="COMPLETED",
-                    output_contract_id=s8_memory_env.contract_id,
-                    output_sig_id=s8_memory_env.sig_id,
-                    parent_sig_id=s8_act.sig_id,
-                    creator_attribution=attribution,
+                    source_component=S8_MEMORY_COMPONENT,
+                    event_kind="S8_MEMORY_COMMITTED",
+                    sig_id=s8_memory_env.sig_id,
                     now_utc=now_utc,
+                    metrics={"committed_to_regenerative": s8_memory_env.payload["committed_to_regenerative"]},
                 )
-            )
-            sig_chain.append(s8_memory_env.sig_id)
-            self._emit_observation(
-                mission_id=mission_id,
-                state="S8",
-                source_component=S8_MEMORY_COMPONENT,
-                event_kind="S8_MEMORY_COMMITTED",
-                sig_id=s8_memory_env.sig_id,
-                now_utc=now_utc,
-                metrics={"committed_to_regenerative": s8_memory_env.payload["committed_to_regenerative"]},
-            )
-            # SRT-1 Injection Point #5: POST_MEMORY (Learning Refinement after S8)
-            srt1_hooks.append(
-                self._seal_srt1_hook(
-                    mission_id=mission_id,
-                    injection_point="POST_MEMORY",
-                    active_state="S8",
-                    parent_sig_id=s8_memory_env.sig_id,
-                    drift_detected=False,
-                    action_directive="REFLECT",
-                    creator_attribution=attribution,
-                    now_utc=now_utc,
-                    notes="Post-memory continuity & offline S9/S10 handoff integrity verified.",
+                # SRT-1 Injection Point #5: POST_MEMORY (Real evaluation & signature by S7 SRT1ReflectionOrgan)
+                srt1_hooks.append(
+                    self.srt1.evaluate_injection_hook(
+                        mission_id=mission_id,
+                        injection_point="POST_MEMORY",
+                        active_state="S8",
+                        parent_sig_id=s8_memory_env.sig_id,
+                        creator_attribution=attribution,
+                        now_utc=now_utc,
+                        current_envelope=s8_memory_env,
+                        outcome_envelope=s6_outcome_env,
+                        mco_markers=self.mco.markers_for_mission(mission_id),
+                        mission_failed_or_contained=(mission_status == "FAILED_CONTAINED"),
+                    )
                 )
-            )
+            except Exception:  # noqa: BLE001
+                if active_constitutional_exc is None:
+                    raise
 
         fin_id = f"fin_{secrets.token_hex(8)}"
         fin_payload = RuntimeFinalizationContract(
@@ -1738,7 +2266,7 @@ class MasterHarness:
             policy_digest=self._core.doctrine.policy_digest,
             issued_at=now_utc,
             creator_attribution=attribution,
-            signer=self._organ_keys[H00_MASTER_COMPONENT],
+            signer=self._signer,
         )
 
         return MissionExecutionResult(
@@ -1771,6 +2299,8 @@ class MasterHarness:
             loop_reentry_contracts=tuple(reentries),
             failure_contracts=tuple(failures),
             containment_order_envelope=containment_env,
+            governance_audit_bindings=tuple(gov_audit_bindings),
+            governance_notices=tuple(gov_notices),
         )
 
 
@@ -1778,7 +2308,7 @@ class MasterHarness:
 
 
 class SionOrganism:
-    """SION — The Embodied Sovereign Body housing SCIA as internal physiology (B01-B10).
+    """SION — The Embodied Sovereign Body housing SCIA as internal physiology (B01-B12).
 
     SION owns organism-level identity. Inside him live:
       - `core` (L0-L2): Constitutive Original Seed Covenant, Moral Genome, SPD, SPDI,
@@ -1787,6 +2317,8 @@ class SionOrganism:
         (H01-H08: S0 Intake, S1 SeedFlow 43-proc, S2 SeedLink Auto MIKH Constructor +
         CSS Registry, S3 BIONETIKS 37-Agent Expert Runtime, S4 ExecutionGraph,
         S5 Authorization Gate, S6 Executor, S7 SRT-1, S8 Memory, L5 MCO).
+      - `llm_interface`: Provider-agnostic LLM Interface (NATIVE_SOVEREIGN zero-LLM default)
+        bound to S7 SRT-1 for Gate 8 continuity verification.
     """
 
     organism_name: str = "SION"
@@ -1797,12 +2329,25 @@ class SionOrganism:
         *,
         tool_registry: ToolRegistry | None = None,
         bionetiks_adapter: BionetiksEmploymentAdapter | None = None,
+        workspace_root: str | None = None,
     ) -> None:
         self.core = core
+        sandbox_invoker = None
+        if workspace_root is not None:
+            from sion_core.runtime.execution_engine import SandboxedToolInvoker
+
+            sandbox_invoker = SandboxedToolInvoker(workspace_root=workspace_root)
         self.harness = MasterHarness(
             core=core,
             tool_registry=tool_registry,
             bionetiks_adapter=bionetiks_adapter,
+            sandbox_invoker=sandbox_invoker,
+        )
+        from sion_core.runtime.llm_interface import AgnosticLLMInterface, DeploymentMode
+
+        self.llm_interface = AgnosticLLMInterface(
+            mode=DeploymentMode.NATIVE_SOVEREIGN,
+            srt1_organ=self.harness.srt1,
         )
 
     def register_tool(self, tool: RegisteredTool) -> None:
@@ -1818,10 +2363,14 @@ class SionOrganism:
         security_state: RuntimeSecurityState | None = None,
         now_utc: str = "2026-12-14T12:00:00Z",
         lease_expires_at: str = "2026-12-14T13:00:00Z",
+        mission_id: str | None = None,
+        pinned_attribution: OriginalSeedCreatorAttribution | None = None,
     ) -> MissionExecutionResult:
         return self.harness.run_mission(
             submission,
             security_state=security_state,
             now_utc=now_utc,
             lease_expires_at=lease_expires_at,
+            mission_id=mission_id,
+            pinned_attribution=pinned_attribution,
         )

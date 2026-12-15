@@ -132,7 +132,7 @@ def _decode_embedded_base64(raw: str) -> list[str]:
         try:
             raw_bytes = base64.b64decode(tok, validate=True)
             txt = raw_bytes.decode("utf-8")
-        except Exception:
+        except (ValueError, UnicodeDecodeError):
             continue
         if txt and sum(1 for ch in txt if ch.isprintable() or ch.isspace()) / len(txt) >= 0.92:
             if any(ch.isalpha() for ch in txt):

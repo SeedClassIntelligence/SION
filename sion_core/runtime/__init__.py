@@ -1,4 +1,4 @@
-"""SION Stage B10 — Internal SCIA Runtime Physiology (H00 + H01-H08, S0-S8 Live Loop)."""
+"""SION Stages B10-B12 — Internal SCIA Runtime Physiology, Storage, LLM Interface & Execution Engine."""
 
 from sion_core.runtime.attribution import (
     ATTRIBUTION_POLICY_NON_STRIPPABLE,
@@ -64,7 +64,21 @@ from sion_core.runtime.expert_runtime import (
     BionetiksEmploymentAdapter,
     ExpertRuntimeOrgan,
 )
+from sion_core.runtime.execution_engine import (
+    B11ProductEnforcementBoundary,
+    ExecutionLifecycleState,
+    ExecutionMode,
+    SandboxedToolInvoker,
+    ToolChainManager,
+    ToolChainStep,
+)
+from sion_core.runtime.llm_interface import (
+    AgnosticLLMInterface,
+    DeploymentMode,
+    EightGateReturnFilter,
+)
 from sion_core.runtime.master_harness import (
+    GovernanceHarness,
     HandoffPackageHarness,
     IntakeSubmission,
     MasterHarness,
@@ -72,6 +86,12 @@ from sion_core.runtime.master_harness import (
     SionIntakeOrgan,
     SionOrganism,
     StateTransitionViolationError,
+)
+from sion_core.runtime.storage import (
+    SessionRecord,
+    SionSessionEngine,
+    SionSQLiteWALStore,
+    StorageIntegrityError,
 )
 from sion_core.runtime.mco import (
     MCOCorrectionMarker,
@@ -176,4 +196,18 @@ __all__ = [
     "verify_attribution_preserved",
     "verify_harness_contract",
     "verify_optional_creator_signature",
+    "GovernanceHarness",
+    "SionSQLiteWALStore",
+    "SionSessionEngine",
+    "SessionRecord",
+    "StorageIntegrityError",
+    "AgnosticLLMInterface",
+    "DeploymentMode",
+    "EightGateReturnFilter",
+    "SandboxedToolInvoker",
+    "ToolChainManager",
+    "ToolChainStep",
+    "B11ProductEnforcementBoundary",
+    "ExecutionLifecycleState",
+    "ExecutionMode",
 ]

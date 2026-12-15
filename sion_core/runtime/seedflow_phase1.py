@@ -1287,11 +1287,16 @@ class SeedFlowPhase1Pipeline:
             "epistemic_counts": ctx.ledger.counts_by_status(),
         }
 
+        p1_synthesized_summary = (
+            f"{normalized_ucs.get('canonical_intent', inquiry)} | "
+            f"Goals: {'; '.join(g.statement for g in p1_e1.goals)} | "
+            f"Domains: {', '.join(p1_e2.operating_domains)}"
+        )
         audit = self._auditor.audit_stage(
             ctx=ctx,
             stage_id="P1-E5",
             absorbed_sf_ids=("SF-08", "SF-11", "SF-12"),
-            interpreted_summary=inquiry,
+            interpreted_summary=p1_synthesized_summary,
             produced_outputs=normalized_ucs,
         )
         ep_counts = ctx.ledger.counts_by_status()

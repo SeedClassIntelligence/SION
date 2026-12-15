@@ -17,103 +17,149 @@
       "retrofit": true,
       "runs": [
         {
+          "at": "2026-12-15T04:19:46Z",
+          "exit": 0,
+          "tail": "rneyAnd43Parity.test_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap) ... ok\n\n----------------------------------------------------------------------\nRan 101 tests in 12.830s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n"
+        }
+      ],
+      "test": {
+        "file": "tests/test_adversarial_first_principles.py, tests/test_b06_b09_sovereign_defense.py, tests/test_b10_runtime_harnesses.py, tests/test_osp_t001_to_t024.py",
+        "specs": [
+          "tests/test_adversarial_first_principles.py",
+          "tests/test_b06_b09_sovereign_defense.py",
+          "tests/test_b10_runtime_harnesses.py",
+          "tests/test_osp_t001_to_t024.py"
+        ],
+        "files": {
+          "tests/test_adversarial_first_principles.py": "c1ed6c4fb9f1ea65cb4867b38ad22ea705cd0c7f4f1eab5258a1a38775314644",
+          "tests/test_b06_b09_sovereign_defense.py": "b629871185cf52ef3462aee8adc6829b1e0538e1cd0a25e1aa07e10355ced4eb",
+          "tests/test_b10_runtime_harnesses.py": "8fcc90e45e030e9ab09cffda5abc85c31d248ac87294f463f7c92ac5ff775525",
+          "tests/test_osp_t001_to_t024.py": "3e43d3775508367fd0fa8a99cff62588b3b6c883f55956aec52a2c091b5de4d9"
+        },
+        "sha256": "6947cbbd9c4fe9265210932de22006a8e2315151a65b558a4cb32171abef5611",
+        "cmd": "python -m unittest discover -s tests -v",
+        "bound_at": "2026-12-15T04:19:30Z",
+        "build_files_at_bind": [],
+        "rebind_reason": "CAS Audit Security Remediation (OSP 7.5): removed MasterHarness._organ_keys private key store; updated test_b10_runtime_harnesses.py lines 131 & 520 to reference owning organ signers directly"
+      },
+      "rebinds": [
+        {
+          "at": "2026-12-15T04:19:30Z",
+          "reason": "CAS Audit Security Remediation (OSP 7.5): removed MasterHarness._organ_keys private key store; updated test_b10_runtime_harnesses.py lines 131 & 520 to reference owning organ signers directly",
+          "ref": "C1:92784c11ff5b",
+          "files": [
+            "tests/test_adversarial_first_principles.py",
+            "tests/test_b06_b09_sovereign_defense.py",
+            "tests/test_b10_runtime_harnesses.py",
+            "tests/test_osp_t001_to_t024.py"
+          ]
+        }
+      ],
+      "history": [
+        {
           "at": "2026-12-14T19:51:56Z",
           "exit": 0,
-          "tail": "sts.test_osp_t023_legitimate_emergency_protective_pathway_preserved) ... ok\ntest_osp_t024_material_update_requires_reassessment_and_honest_compliance_standing (test_osp_t001_to_t024.SionConstitutionalCoreTests.test_osp_t024_material_update_requires_reassessment_and_honest_compliance_standing) ... ok\n\n----------------------------------------------------------------------\nRan 58 tests in 1.219s\n\nOK\n"
+          "tail": "sts.test_osp_t023_legitimate_emergency_protective_pathway_preserved) ... ok\ntest_osp_t024_material_update_requires_reassessment_and_honest_compliance_standing (test_osp_t001_to_t024.SionConstitutionalCoreTests.test_osp_t024_material_update_requires_reassessment_and_honest_compliance_standing) ... ok\n\n----------------------------------------------------------------------\nRan 58 tests in 1.219s\n\nOK\n",
+          "under_test_sha": "20df2f74077c"
         },
         {
           "at": "2026-12-14T21:01:03Z",
           "exit": 1,
-          "tail": "l_and_p1_stage1.py\", line 23, in <module>\n    from sion_core.runtime.attribution import create_creator_attribution\nImportError: cannot import name 'create_creator_attribution' from 'sion_core.runtime.attribution' (C:\\Users\\SEEDN\\Documents\\SION-GitHub\\sion_core\\runtime\\attribution.py)\n\n\n----------------------------------------------------------------------\nRan 59 tests in 1.175s\n\nFAILED (errors=1)\n"
+          "tail": "l_and_p1_stage1.py\", line 23, in <module>\n    from sion_core.runtime.attribution import create_creator_attribution\nImportError: cannot import name 'create_creator_attribution' from 'sion_core.runtime.attribution' (C:\\Users\\SEEDN\\Documents\\SION-GitHub\\sion_core\\runtime\\attribution.py)\n\n\n----------------------------------------------------------------------\nRan 59 tests in 1.175s\n\nFAILED (errors=1)\n",
+          "under_test_sha": "20df2f74077c"
         },
         {
           "at": "2026-12-14T21:04:34Z",
           "exit": 1,
-          "tail": "nd_anti_correlation_veto\n    self.assertIn(\"MIKH-VETO-01\", res3.s2_seedlink_envelope.payload[\"anti_correlated_rejected_ids\"])\n    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: 'MIKH-VETO-01' not found in ()\n\n----------------------------------------------------------------------\nRan 59 tests in 1.127s\n\nFAILED (failures=1, errors=1)\n"
+          "tail": "nd_anti_correlation_veto\n    self.assertIn(\"MIKH-VETO-01\", res3.s2_seedlink_envelope.payload[\"anti_correlated_rejected_ids\"])\n    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: 'MIKH-VETO-01' not found in ()\n\n----------------------------------------------------------------------\nRan 59 tests in 1.127s\n\nFAILED (failures=1, errors=1)\n",
+          "under_test_sha": "20df2f74077c"
         },
         {
           "at": "2026-12-14T21:05:20Z",
           "exit": 1,
-          "tail": "onstruct_and_anti_correlation_veto\n    self.assertIn(\"MIKH-VETO-01\", res3.s2_seedlink_envelope.payload[\"anti_correlated_rejected_ids\"])\n    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: 'MIKH-VETO-01' not found in ()\n\n----------------------------------------------------------------------\nRan 67 tests in 1.170s\n\nFAILED (failures=1)\n"
+          "tail": "onstruct_and_anti_correlation_veto\n    self.assertIn(\"MIKH-VETO-01\", res3.s2_seedlink_envelope.payload[\"anti_correlated_rejected_ids\"])\n    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: 'MIKH-VETO-01' not found in ()\n\n----------------------------------------------------------------------\nRan 67 tests in 1.170s\n\nFAILED (failures=1)\n",
+          "under_test_sha": "20df2f74077c"
         },
         {
           "at": "2026-12-14T21:06:17Z",
           "exit": 0,
-          "tail": "eKernel.test_typed_ontological_graph_and_temporal_dependency_cycle_detection) ... ok\ntest_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps (test_seedflow_kernel_and_p1_stage1.TestSharedCognitiveKernel.test_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps) ... ok\n\n----------------------------------------------------------------------\nRan 67 tests in 1.190s\n\nOK\n"
+          "tail": "eKernel.test_typed_ontological_graph_and_temporal_dependency_cycle_detection) ... ok\ntest_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps (test_seedflow_kernel_and_p1_stage1.TestSharedCognitiveKernel.test_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps) ... ok\n\n----------------------------------------------------------------------\nRan 67 tests in 1.190s\n\nOK\n",
+          "under_test_sha": "20df2f74077c"
         },
         {
           "at": "2026-12-14T21:06:43Z",
           "exit": 0,
-          "tail": "eKernel.test_typed_ontological_graph_and_temporal_dependency_cycle_detection) ... ok\ntest_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps (test_seedflow_kernel_and_p1_stage1.TestSharedCognitiveKernel.test_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps) ... ok\n\n----------------------------------------------------------------------\nRan 67 tests in 1.226s\n\nOK\n"
+          "tail": "eKernel.test_typed_ontological_graph_and_temporal_dependency_cycle_detection) ... ok\ntest_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps (test_seedflow_kernel_and_p1_stage1.TestSharedCognitiveKernel.test_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps) ... ok\n\n----------------------------------------------------------------------\nRan 67 tests in 1.226s\n\nOK\n",
+          "under_test_sha": "20df2f74077c"
         },
         {
           "at": "2026-12-14T21:22:09Z",
           "exit": 1,
-          "tail": "rt__(name)\n    ~~~~~~~~~~^^^^^^\n  File \"C:\\Users\\SEEDN\\Documents\\SION-GitHub\\tests\\test_seedflow_phase1_complete.py\", line 16, in <module>\n    from sion_core.runtime.seedflow_phase1 import SeedFlowPhase1Pipeline\nModuleNotFoundError: No module named 'sion_core.runtime.seedflow_phase1'\n\n\n----------------------------------------------------------------------\nRan 68 tests in 1.247s\n\nFAILED (errors=1)\n"
+          "tail": "rt__(name)\n    ~~~~~~~~~~^^^^^^\n  File \"C:\\Users\\SEEDN\\Documents\\SION-GitHub\\tests\\test_seedflow_phase1_complete.py\", line 16, in <module>\n    from sion_core.runtime.seedflow_phase1 import SeedFlowPhase1Pipeline\nModuleNotFoundError: No module named 'sion_core.runtime.seedflow_phase1'\n\n\n----------------------------------------------------------------------\nRan 68 tests in 1.247s\n\nFAILED (errors=1)\n",
+          "under_test_sha": "20df2f74077c"
         },
         {
           "at": "2026-12-14T21:23:38Z",
           "exit": 0,
-          "tail": "ons_and_determinism (test_seedflow_phase1_complete.TestSeedFlowPhase1Complete.test_affordable_housing_phase1_boundaries_exclusions_and_determinism) ... ok\ntest_returning_citizens_full_phase1_ucs (test_seedflow_phase1_complete.TestSeedFlowPhase1Complete.test_returning_citizens_full_phase1_ucs) ... ok\n\n----------------------------------------------------------------------\nRan 70 tests in 1.508s\n\nOK\n"
+          "tail": "ons_and_determinism (test_seedflow_phase1_complete.TestSeedFlowPhase1Complete.test_affordable_housing_phase1_boundaries_exclusions_and_determinism) ... ok\ntest_returning_citizens_full_phase1_ucs (test_seedflow_phase1_complete.TestSeedFlowPhase1Complete.test_returning_citizens_full_phase1_ucs) ... ok\n\n----------------------------------------------------------------------\nRan 70 tests in 1.508s\n\nOK\n",
+          "under_test_sha": "20df2f74077c"
         },
         {
           "at": "2026-12-14T21:24:09Z",
           "exit": 1,
-          "tail": "rt__(name)\n    ~~~~~~~~~~^^^^^^\n  File \"C:\\Users\\SEEDN\\Documents\\SION-GitHub\\tests\\test_seedflow_phase2_complete.py\", line 18, in <module>\n    from sion_core.runtime.seedflow_phase2 import SeedFlowPhase2Pipeline\nModuleNotFoundError: No module named 'sion_core.runtime.seedflow_phase2'\n\n\n----------------------------------------------------------------------\nRan 71 tests in 1.462s\n\nFAILED (errors=1)\n"
+          "tail": "rt__(name)\n    ~~~~~~~~~~^^^^^^\n  File \"C:\\Users\\SEEDN\\Documents\\SION-GitHub\\tests\\test_seedflow_phase2_complete.py\", line 18, in <module>\n    from sion_core.runtime.seedflow_phase2 import SeedFlowPhase2Pipeline\nModuleNotFoundError: No module named 'sion_core.runtime.seedflow_phase2'\n\n\n----------------------------------------------------------------------\nRan 71 tests in 1.462s\n\nFAILED (errors=1)\n",
+          "under_test_sha": "20df2f74077c"
         },
         {
           "at": "2026-12-14T21:25:50Z",
           "exit": 0,
-          "tail": "t_phase2_determinism_on_affordable_housing (test_seedflow_phase2_complete.TestSeedFlowPhase2Complete.test_phase2_determinism_on_affordable_housing) ... ok\ntest_returning_citizens_full_phase2_vrm (test_seedflow_phase2_complete.TestSeedFlowPhase2Complete.test_returning_citizens_full_phase2_vrm) ... ok\n\n----------------------------------------------------------------------\nRan 73 tests in 4.503s\n\nOK\n"
+          "tail": "t_phase2_determinism_on_affordable_housing (test_seedflow_phase2_complete.TestSeedFlowPhase2Complete.test_phase2_determinism_on_affordable_housing) ... ok\ntest_returning_citizens_full_phase2_vrm (test_seedflow_phase2_complete.TestSeedFlowPhase2Complete.test_returning_citizens_full_phase2_vrm) ... ok\n\n----------------------------------------------------------------------\nRan 73 tests in 4.503s\n\nOK\n",
+          "under_test_sha": "20df2f74077c"
         },
         {
           "at": "2026-12-14T21:28:37Z",
           "exit": 0,
-          "tail": "tSeedFlowPhase3AndFullWiring.test_full_15_engine_wiring_inside_sion_organism_seedflow_organ) ... ok\ntest_returning_citizens_full_3phase_pipeline_and_all_43_receipts (test_seedflow_phase3_complete.TestSeedFlowPhase3AndFullWiring.test_returning_citizens_full_3phase_pipeline_and_all_43_receipts) ... ok\n\n----------------------------------------------------------------------\nRan 76 tests in 1.446s\n\nOK\n"
+          "tail": "tSeedFlowPhase3AndFullWiring.test_full_15_engine_wiring_inside_sion_organism_seedflow_organ) ... ok\ntest_returning_citizens_full_3phase_pipeline_and_all_43_receipts (test_seedflow_phase3_complete.TestSeedFlowPhase3AndFullWiring.test_returning_citizens_full_3phase_pipeline_and_all_43_receipts) ... ok\n\n----------------------------------------------------------------------\nRan 76 tests in 1.446s\n\nOK\n",
+          "under_test_sha": "20df2f74077c"
         },
         {
           "at": "2026-12-15T03:30:43Z",
           "exit": 0,
-          "tail": "pots_and_generates_contextual_greeter_qa) ... ok\ntest_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap (test_seedflow_v2_deep_maria_and_ab43.TestSeedFlowV2MariaJourneyAnd43Parity.test_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap) ... ok\n\n----------------------------------------------------------------------\nRan 79 tests in 1.501s\n\nOK\n"
+          "tail": "pots_and_generates_contextual_greeter_qa) ... ok\ntest_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap (test_seedflow_v2_deep_maria_and_ab43.TestSeedFlowV2MariaJourneyAnd43Parity.test_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap) ... ok\n\n----------------------------------------------------------------------\nRan 79 tests in 1.501s\n\nOK\n",
+          "under_test_sha": "20df2f74077c"
         },
         {
           "at": "2026-12-15T03:41:08Z",
           "exit": 0,
-          "tail": "pots_and_generates_contextual_greeter_qa) ... ok\ntest_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap (test_seedflow_v2_deep_maria_and_ab43.TestSeedFlowV2MariaJourneyAnd43Parity.test_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap) ... ok\n\n----------------------------------------------------------------------\nRan 82 tests in 1.748s\n\nOK\n"
+          "tail": "pots_and_generates_contextual_greeter_qa) ... ok\ntest_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap (test_seedflow_v2_deep_maria_and_ab43.TestSeedFlowV2MariaJourneyAnd43Parity.test_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap) ... ok\n\n----------------------------------------------------------------------\nRan 82 tests in 1.748s\n\nOK\n",
+          "under_test_sha": "20df2f74077c"
         },
         {
           "at": "2026-12-15T03:44:28Z",
           "exit": 0,
-          "tail": "pots_and_generates_contextual_greeter_qa) ... ok\ntest_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap (test_seedflow_v2_deep_maria_and_ab43.TestSeedFlowV2MariaJourneyAnd43Parity.test_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap) ... ok\n\n----------------------------------------------------------------------\nRan 85 tests in 2.222s\n\nOK\n"
+          "tail": "pots_and_generates_contextual_greeter_qa) ... ok\ntest_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap (test_seedflow_v2_deep_maria_and_ab43.TestSeedFlowV2MariaJourneyAnd43Parity.test_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap) ... ok\n\n----------------------------------------------------------------------\nRan 85 tests in 2.222s\n\nOK\n",
+          "under_test_sha": "20df2f74077c"
         },
         {
           "at": "2026-12-15T03:46:12Z",
           "exit": 0,
-          "tail": "pots_and_generates_contextual_greeter_qa) ... ok\ntest_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap (test_seedflow_v2_deep_maria_and_ab43.TestSeedFlowV2MariaJourneyAnd43Parity.test_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap) ... ok\n\n----------------------------------------------------------------------\nRan 88 tests in 2.349s\n\nOK\n"
+          "tail": "pots_and_generates_contextual_greeter_qa) ... ok\ntest_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap (test_seedflow_v2_deep_maria_and_ab43.TestSeedFlowV2MariaJourneyAnd43Parity.test_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap) ... ok\n\n----------------------------------------------------------------------\nRan 88 tests in 2.349s\n\nOK\n",
+          "under_test_sha": "20df2f74077c"
         },
         {
           "at": "2026-12-15T03:47:42Z",
           "exit": 0,
-          "tail": "pots_and_generates_contextual_greeter_qa) ... ok\ntest_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap (test_seedflow_v2_deep_maria_and_ab43.TestSeedFlowV2MariaJourneyAnd43Parity.test_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap) ... ok\n\n----------------------------------------------------------------------\nRan 91 tests in 8.334s\n\nOK\n"
+          "tail": "pots_and_generates_contextual_greeter_qa) ... ok\ntest_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap (test_seedflow_v2_deep_maria_and_ab43.TestSeedFlowV2MariaJourneyAnd43Parity.test_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap) ... ok\n\n----------------------------------------------------------------------\nRan 91 tests in 8.334s\n\nOK\n",
+          "under_test_sha": "20df2f74077c"
+        },
+        {
+          "at": "2026-12-15T03:59:37Z",
+          "exit": 1,
+          "tail": "-GitHub\\tests\\test_c11_cas_audit_remediation.py\", line 23, in <module>\n    from sion_core.contracts import OperationIntent, RuntimeSecurityState\nImportError: cannot import name 'OperationIntent' from 'sion_core.contracts' (C:\\Users\\SEEDN\\Documents\\SION-GitHub\\sion_core\\contracts.py)\n\n\n----------------------------------------------------------------------\nRan 92 tests in 11.927s\n\nFAILED (errors=1)\n",
+          "under_test_sha": "20df2f74077c"
         }
       ],
-      "test": {
-        "file": "(existing suite)",
-        "specs": [],
-        "files": {
-          "00_genome/tests/test_sion_genome_compliance.py": "d933897cdf93506538f257c5da17af9427179f41224ca9dcb423b739cf5a97d4",
-          "10_canonical_references/forge/tests/test_forge.py": "e38e4d64f7acb69c883018240707a7bfb1abc40959cf43b2dfb07d6752b61f90",
-          "10_canonical_references/forge/tests/test_hardening.py": "ae6f1e5aeeebbc5bf4f031e424adf1deace7503e257181faffe059686575e3dd",
-          "tests/test_adversarial_first_principles.py": "c1ed6c4fb9f1ea65cb4867b38ad22ea705cd0c7f4f1eab5258a1a38775314644",
-          "tests/test_b06_b09_sovereign_defense.py": "b629871185cf52ef3462aee8adc6829b1e0538e1cd0a25e1aa07e10355ced4eb",
-          "tests/test_b10_runtime_harnesses.py": "90c7bfb6521565dfabbc3d3dbf1dae40f48bc38d1d16b47d89ebcfeb3e68c370",
-          "tests/test_osp_t001_to_t024.py": "3e43d3775508367fd0fa8a99cff62588b3b6c883f55956aec52a2c091b5de4d9"
-        },
-        "cmd": "python -m unittest discover -s tests -v",
-        "bound_at": "2026-12-14T19:51:14Z",
-        "sha256": "20df2f74077c6b0aa9d7076b964506af81f02c0f6e31e5488353ab5ce7ad45aa",
-        "build_files_at_bind": []
-      }
+      "tests_added_since_bind": 0
     },
     "C2": {
       "statement": "Phase 1 (B10.5): When SION runs a mission across H00-H08, every organ invocation is bracketed by Ed25519-signed HarnessActivationContract and HarnessCompletionContract, every Governance checkpoint (Entry, S2, S5, S8) exchanges typed H01 Request/Decision contracts (all 13 Spec-00 + 12 H01 contracts live), and bounded LoopReentryContract recovery + RuntimeFailureContract containment operate without bypass.",
@@ -153,6 +199,16 @@
           "at": "2026-12-15T03:47:43Z",
           "exit": 0,
           "tail": "bracketed_by_signed_activation_and_completion_and_4_h01_checkpoints) ... ok\ntest_03_bounded_loop_reentry_recovery_and_runtime_failure_containment (tests.test_c2_master_governance_contracts.TestC2MasterAndGovernanceContracts.test_03_bounded_loop_reentry_recovery_and_runtime_failure_containment) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.166s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-15T03:59:38Z",
+          "exit": 0,
+          "tail": "bracketed_by_signed_activation_and_completion_and_4_h01_checkpoints) ... ok\ntest_03_bounded_loop_reentry_recovery_and_runtime_failure_containment (tests.test_c2_master_governance_contracts.TestC2MasterAndGovernanceContracts.test_03_bounded_loop_reentry_recovery_and_runtime_failure_containment) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.178s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-15T04:19:47Z",
+          "exit": 0,
+          "tail": "bracketed_by_signed_activation_and_completion_and_4_h01_checkpoints) ... ok\ntest_03_bounded_loop_reentry_recovery_and_runtime_failure_containment (tests.test_c2_master_governance_contracts.TestC2MasterAndGovernanceContracts.test_03_bounded_loop_reentry_recovery_and_runtime_failure_containment) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.218s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0
@@ -191,6 +247,16 @@
           "at": "2026-12-15T03:47:44Z",
           "exit": 0,
           "tail": "_pause_and_cold_restart_resume_preserves_attribution) ... ok\ntest_03_waiting_for_approval_a3_pause_and_cold_restart_approve_and_deny (tests.test_c3_sqlite_wal_persistence_and_sessions.TestC3SQLiteWALPersistenceAndSessions.test_03_waiting_for_approval_a3_pause_and_cold_restart_approve_and_deny) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.543s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-15T03:59:40Z",
+          "exit": 0,
+          "tail": "_pause_and_cold_restart_resume_preserves_attribution) ... ok\ntest_03_waiting_for_approval_a3_pause_and_cold_restart_approve_and_deny (tests.test_c3_sqlite_wal_persistence_and_sessions.TestC3SQLiteWALPersistenceAndSessions.test_03_waiting_for_approval_a3_pause_and_cold_restart_approve_and_deny) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 1.295s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-15T04:19:48Z",
+          "exit": 0,
+          "tail": "_pause_and_cold_restart_resume_preserves_attribution) ... ok\ntest_03_waiting_for_approval_a3_pause_and_cold_restart_approve_and_deny (tests.test_c3_sqlite_wal_persistence_and_sessions.TestC3SQLiteWALPersistenceAndSessions.test_03_waiting_for_approval_a3_pause_and_cold_restart_approve_and_deny) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.744s\n\nOK\n"
         }
       ],
       "rebinds": [
@@ -234,6 +300,16 @@
           "at": "2026-12-15T03:47:45Z",
           "exit": 0,
           "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.126s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-15T03:59:42Z",
+          "exit": 0,
+          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.140s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-15T04:19:50Z",
+          "exit": 0,
+          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.143s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0
@@ -261,6 +337,16 @@
           "at": "2026-12-15T03:47:51Z",
           "exit": 0,
           "tail": "C5CanonicalCLIAndCompliance.test_02_cli_a3_hold_approve_and_deny_across_cold_subprocesses) ... ok\ntest_03_cli_standalone_seedflow_organ_and_honest_compliance (tests.test_c5_canonical_cli_and_compliance.TestC5CanonicalCLIAndCompliance.test_03_cli_standalone_seedflow_organ_and_honest_compliance) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 5.927s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-15T03:59:49Z",
+          "exit": 0,
+          "tail": "C5CanonicalCLIAndCompliance.test_02_cli_a3_hold_approve_and_deny_across_cold_subprocesses) ... ok\ntest_03_cli_standalone_seedflow_organ_and_honest_compliance (tests.test_c5_canonical_cli_and_compliance.TestC5CanonicalCLIAndCompliance.test_03_cli_standalone_seedflow_organ_and_honest_compliance) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 6.615s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-15T04:19:57Z",
+          "exit": 0,
+          "tail": "C5CanonicalCLIAndCompliance.test_02_cli_a3_hold_approve_and_deny_across_cold_subprocesses) ... ok\ntest_03_cli_standalone_seedflow_organ_and_honest_compliance (tests.test_c5_canonical_cli_and_compliance.TestC5CanonicalCLIAndCompliance.test_03_cli_standalone_seedflow_organ_and_honest_compliance) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 7.002s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0
@@ -349,6 +435,16 @@
           "at": "2026-12-15T03:47:52Z",
           "exit": 0,
           "tail": "el.test_typed_ontological_graph_and_temporal_dependency_cycle_detection) ... ok\ntest_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps (tests.test_seedflow_kernel_and_p1_stage1.TestSharedCognitiveKernel.test_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 0.100s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-15T03:59:50Z",
+          "exit": 0,
+          "tail": "el.test_typed_ontological_graph_and_temporal_dependency_cycle_detection) ... ok\ntest_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps (tests.test_seedflow_kernel_and_p1_stage1.TestSharedCognitiveKernel.test_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 0.099s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-15T04:19:58Z",
+          "exit": 0,
+          "tail": "el.test_typed_ontological_graph_and_temporal_dependency_cycle_detection) ... ok\ntest_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps (tests.test_seedflow_kernel_and_p1_stage1.TestSharedCognitiveKernel.test_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 0.114s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0,
@@ -445,6 +541,16 @@
           "at": "2026-12-15T03:47:53Z",
           "exit": 0,
           "tail": "erminism (tests.test_seedflow_phase1_complete.TestSeedFlowPhase1Complete.test_affordable_housing_phase1_boundaries_exclusions_and_determinism) ... ok\ntest_returning_citizens_full_phase1_ucs (tests.test_seedflow_phase1_complete.TestSeedFlowPhase1Complete.test_returning_citizens_full_phase1_ucs) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.031s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-15T03:59:50Z",
+          "exit": 0,
+          "tail": "erminism (tests.test_seedflow_phase1_complete.TestSeedFlowPhase1Complete.test_affordable_housing_phase1_boundaries_exclusions_and_determinism) ... ok\ntest_returning_citizens_full_phase1_ucs (tests.test_seedflow_phase1_complete.TestSeedFlowPhase1Complete.test_returning_citizens_full_phase1_ucs) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.027s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-15T04:19:58Z",
+          "exit": 0,
+          "tail": "erminism (tests.test_seedflow_phase1_complete.TestSeedFlowPhase1Complete.test_affordable_housing_phase1_boundaries_exclusions_and_determinism) ... ok\ntest_returning_citizens_full_phase1_ucs (tests.test_seedflow_phase1_complete.TestSeedFlowPhase1Complete.test_returning_citizens_full_phase1_ucs) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.028s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0
@@ -507,6 +613,16 @@
           "at": "2026-12-15T03:47:54Z",
           "exit": 0,
           "tail": "terminism_on_affordable_housing (tests.test_seedflow_phase2_complete.TestSeedFlowPhase2Complete.test_phase2_determinism_on_affordable_housing) ... ok\ntest_returning_citizens_full_phase2_vrm (tests.test_seedflow_phase2_complete.TestSeedFlowPhase2Complete.test_returning_citizens_full_phase2_vrm) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.036s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-15T03:59:51Z",
+          "exit": 0,
+          "tail": "terminism_on_affordable_housing (tests.test_seedflow_phase2_complete.TestSeedFlowPhase2Complete.test_phase2_determinism_on_affordable_housing) ... ok\ntest_returning_citizens_full_phase2_vrm (tests.test_seedflow_phase2_complete.TestSeedFlowPhase2Complete.test_returning_citizens_full_phase2_vrm) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.034s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-15T04:19:59Z",
+          "exit": 0,
+          "tail": "terminism_on_affordable_housing (tests.test_seedflow_phase2_complete.TestSeedFlowPhase2Complete.test_phase2_determinism_on_affordable_housing) ... ok\ntest_returning_citizens_full_phase2_vrm (tests.test_seedflow_phase2_complete.TestSeedFlowPhase2Complete.test_returning_citizens_full_phase2_vrm) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.036s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0
@@ -559,6 +675,16 @@
           "at": "2026-12-15T03:47:55Z",
           "exit": 0,
           "tail": "FlowPhase3AndFullWiring.test_full_15_engine_wiring_inside_sion_organism_seedflow_organ) ... ok\ntest_returning_citizens_full_3phase_pipeline_and_all_43_receipts (tests.test_seedflow_phase3_complete.TestSeedFlowPhase3AndFullWiring.test_returning_citizens_full_3phase_pipeline_and_all_43_receipts) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.130s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-15T03:59:52Z",
+          "exit": 0,
+          "tail": "FlowPhase3AndFullWiring.test_full_15_engine_wiring_inside_sion_organism_seedflow_organ) ... ok\ntest_returning_citizens_full_3phase_pipeline_and_all_43_receipts (tests.test_seedflow_phase3_complete.TestSeedFlowPhase3AndFullWiring.test_returning_citizens_full_3phase_pipeline_and_all_43_receipts) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.147s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-15T04:20:00Z",
+          "exit": 0,
+          "tail": "FlowPhase3AndFullWiring.test_full_15_engine_wiring_inside_sion_organism_seedflow_organ) ... ok\ntest_returning_citizens_full_3phase_pipeline_and_all_43_receipts (tests.test_seedflow_phase3_complete.TestSeedFlowPhase3AndFullWiring.test_returning_citizens_full_3phase_pipeline_and_all_43_receipts) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.153s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0
@@ -606,9 +732,65 @@
           "at": "2026-12-15T03:47:55Z",
           "exit": 0,
           "tail": "and_generates_contextual_greeter_qa) ... ok\ntest_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap (tests.test_seedflow_v2_deep_maria_and_ab43.TestSeedFlowV2MariaJourneyAnd43Parity.test_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.073s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-15T03:59:53Z",
+          "exit": 0,
+          "tail": "and_generates_contextual_greeter_qa) ... ok\ntest_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap (tests.test_seedflow_v2_deep_maria_and_ab43.TestSeedFlowV2MariaJourneyAnd43Parity.test_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.072s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-15T04:20:01Z",
+          "exit": 0,
+          "tail": "and_generates_contextual_greeter_qa) ... ok\ntest_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap (tests.test_seedflow_v2_deep_maria_and_ab43.TestSeedFlowV2MariaJourneyAnd43Parity.test_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.082s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0
+    },
+    "C11": {
+      "statement": "CAS Audit Remediation & Adversarial Hardening (C11): Closes every CRITICAL/HIGH/MEDIUM defect reproduced by the Independent CAS Auditor across all 9 categories \u2014 S6 multi-tool lease enforcement & failure/rollback status propagation; strict H00 vs H01 Ed25519 key isolation with real GovernanceHarness & SRT1ReflectionOrgan hooks + all 13 Spec-00 & 12 H01 contracts live; SQLite WAL BEGIN IMMEDIATE concurrency + pinned external trust anchor + cold-restart organism hydration + lossless SIG-0/mission_id/creator-signature resume + full B01-B09 evidence persistence; B11 wired into SionOrganism & CLI with hardened 8-Gate LLM Return Filter, cryptographically verified B11 boundary, Windows ADS/DOS path-jail, idempotency binding, preemptive subprocess timeout, safe rollback DLQ, Circuit Breaker, Rate Limiter, and Parallel Mode; ExpertRuntime authority preservation; SeedFlow deep domain & 43-processor output wiring; CSSRegistry expiry & signed promotion; hardened CLI; and wheel/CI packaging.",
+      "origin": "intent",
+      "evidence": "",
+      "status": "passed",
+      "test": {
+        "file": "tests/test_c11_cas_audit_remediation.py",
+        "specs": [
+          "tests/test_c11_cas_audit_remediation.py"
+        ],
+        "files": {
+          "tests/test_c11_cas_audit_remediation.py": "3212e2f3c11528593d71f365ff96bf71aa2430e15bc6a7d9767b16209434507f"
+        },
+        "sha256": "3212e2f3c11528593d71f365ff96bf71aa2430e15bc6a7d9767b16209434507f",
+        "cmd": "python -m unittest tests/test_c11_cas_audit_remediation.py -v",
+        "bound_at": "2026-12-15T04:19:31Z",
+        "build_files_at_bind": [],
+        "rebind_reason": "Aligned C11 test fixture fields (OperationIntent import, ExecutionPlanPackage rollback_map, Spec-00 governance_audit_bindings producer)"
+      },
+      "runs": [
+        {
+          "at": "2026-12-15T04:20:03Z",
+          "exit": 0,
+          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.200s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n"
+        }
+      ],
+      "tests_added_since_bind": 0,
+      "rebinds": [
+        {
+          "at": "2026-12-15T04:19:31Z",
+          "reason": "Aligned C11 test fixture fields (OperationIntent import, ExecutionPlanPackage rollback_map, Spec-00 governance_audit_bindings producer)",
+          "ref": "C11:0d486cc3840b",
+          "files": [
+            "tests/test_c11_cas_audit_remediation.py"
+          ]
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-15T03:59:53Z",
+          "exit": 1,
+          "tail": "ION-GitHub\\tests\\test_c11_cas_audit_remediation.py\", line 23, in <module>\n    from sion_core.contracts import OperationIntent, RuntimeSecurityState\nImportError: cannot import name 'OperationIntent' from 'sion_core.contracts' (C:\\Users\\SEEDN\\Documents\\SION-GitHub\\sion_core\\contracts.py)\n\n\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nFAILED (errors=1)\n",
+          "under_test_sha": "a03d9f7353d1"
+        }
+      ]
     }
   },
   "sources": [],

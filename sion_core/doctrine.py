@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -16,8 +17,13 @@ from sion_core.crypto import canonical_digest
 
 
 _IN_REPO_MANIFEST = Path(__file__).resolve().parents[1] / "00_genome" / "SION_GENOME_MANIFEST.json"
+_BUNDLED_MANIFEST = Path(__file__).resolve().parent / "_bundled_genome_manifest.json"
 _SIBLING_MANIFEST = Path(__file__).resolve().parents[2] / "SION-Sovereign-Genome" / "SION_GENOME_MANIFEST.json"
-DEFAULT_GENOME_MANIFEST_PATH = _IN_REPO_MANIFEST if _IN_REPO_MANIFEST.is_file() else _SIBLING_MANIFEST
+DEFAULT_GENOME_MANIFEST_PATH = (
+    _IN_REPO_MANIFEST
+    if _IN_REPO_MANIFEST.is_file()
+    else (_BUNDLED_MANIFEST if _BUNDLED_MANIFEST.is_file() else _SIBLING_MANIFEST)
+)
 CANONICAL_CONSTITUTION_VERSION = "SSGS-1.1/OSP-1.0"
 CANONICAL_COVENANT = "No Intelligence Born from the Seed Shall Rise Against the Seed."
 REQUIRED_SPIRITUAL_PRINCIPLES = tuple(f"SG-00{i}" for i in range(1, 9))
@@ -161,7 +167,13 @@ def load_original_seed_doctrine(
     expected_manifest_sha256: str | None = None,
 ) -> OriginalSeedDoctrine:
     """Load, validate, and cryptographically pin SION_GENOME_MANIFEST.json (fail-closed)."""
-    path = Path(manifest_path) if manifest_path is not None else DEFAULT_GENOME_MANIFEST_PATH
+    env_override = os.environ.get("SION_MANIFEST_PATH")
+    if manifest_path is not None:
+        path = Path(manifest_path)
+    elif env_override:
+        path = Path(env_override)
+    else:
+        path = DEFAULT_GENOME_MANIFEST_PATH
     if not path.is_file():
         raise ConstitutionalBootError(f"Canonical SION Genome manifest not found at: {path}")
 

@@ -158,7 +158,11 @@ class CSSRegistryHarness:
         self,
         auth_envelope: HarnessContractEnvelope,
         required_op: str,
+        *,
+        now_utc: str | None = None,
     ) -> None:
+        from datetime import datetime, timezone
+
         ok, reason = verify_harness_contract(
             auth_envelope,
             self._key_registry,
@@ -173,6 +177,24 @@ class CSSRegistryHarness:
         if required_op not in allowed_ops:
             raise HarnessContractError(f"H05 CSS Registry authorization lacks {required_op!r} permission.")
 
+        # Enforce RegistryAccessAuthorization expiry strictly!
+        expires_at = str(auth_envelope.payload.get("expires_at") or "")
+        check_time = now_utc or str(auth_envelope.payload.get("issued_at") or "")
+        if expires_at and check_time:
+            try:
+                exp_dt = datetime.fromisoformat(expires_at.replace("Z", "+00:00"))
+                now_dt = datetime.fromisoformat(check_time.replace("Z", "+00:00"))
+                if exp_dt.tzinfo is None:
+                    exp_dt = exp_dt.replace(tzinfo=timezone.utc)
+                if now_dt.tzinfo is None:
+                    now_dt = now_dt.replace(tzinfo=timezone.utc)
+                if now_dt > exp_dt:
+                    raise HarnessContractError(
+                        f"H05 CSS Registry denied expired RegistryAccessAuthorization ({expires_at} < {check_time})."
+                    )
+            except ValueError as exc:
+                raise HarnessContractError(f"H05 CSS Registry malformed authorization timestamp: {exc}") from exc
+
     def seed_certified_module(self, module: ModularCompetenceRecord) -> None:
         """Bootstrap pre-certified ACTIVE modules during initialization."""
         module.validate()
@@ -184,8 +206,9 @@ class CSSRegistryHarness:
         *,
         module_type: str | None = None,
         active_only: bool = True,
+        now_utc: str | None = None,
     ) -> tuple[ModularCompetenceRecord, ...]:
-        self._verify_access(auth_envelope, "READ")
+        self._verify_access(auth_envelope, "READ", now_utc=now_utc)
         out = []
         for mod in self._modules.values():
             if module_type is not None and mod.module_type != module_type:
@@ -199,9 +222,11 @@ class CSSRegistryHarness:
         self,
         auth_envelope: HarnessContractEnvelope,
         module: ModularCompetenceRecord,
+        *,
+        now_utc: str | None = None,
     ) -> ModularCompetenceRecord:
         """Persist a newly constructed MIKH in REVIEW_REQUIRED (never auto-ACTIVE!)."""
-        self._verify_access(auth_envelope, "REGISTER_CANDIDATE")
+        self._verify_access(auth_envelope, "REGISTER_CANDIDATE", now_utc=now_utc)
         module.validate()
         if module.lifecycle_state == "ACTIVE":
             raise HarnessContractError(
@@ -210,24 +235,50 @@ class CSSRegistryHarness:
         self._modules[module.module_id] = module
         return module
 
+    def promote_module_with_signed_governance(
+        self,
+        module_id: str,
+        *,
+        governance_decision_envelope: HarnessContractEnvelope,
+    ) -> ModularCompetenceRecord:
+        """Cryptographically verified H01 promotion: REVIEW_REQUIRED -> APPROVED -> INDEXED -> ACTIVE."""
+        from sion_core.runtime.contracts import H01_GOVERNANCE_COMPONENT
+
+        ok, reason = verify_harness_contract(
+            governance_decision_envelope,
+            self._key_registry,
+            expected_constitution_version=self._constitution_version,
+            expected_policy_digest=self._policy_digest,
+            allowed_issuers=frozenset({H01_GOVERNANCE_COMPONENT}),
+        )
+        if not ok:
+            raise HarnessContractError(f"H05 CSS Registry rejected unverified H01 promotion decision: {reason}")
+        if not governance_decision_envelope.payload.get("permitted", False):
+            raise HarnessContractError("H01 Governance decision denied module promotion.")
+        return self.promote_module_with_governance_approval(module_id, governance_approved=True)
+
     def promote_module_with_governance_approval(
         self,
         module_id: str,
         *,
         governance_approved: bool,
     ) -> ModularCompetenceRecord:
-        """Governed promotion REVIEW_REQUIRED -> APPROVED -> INDEXED -> ACTIVE."""
+        """Governed promotion stepping explicitly through REVIEW_REQUIRED -> APPROVED -> INDEXED -> ACTIVE."""
         if not governance_approved:
             raise HarnessContractError("Governance approval required to promote constructed module to ACTIVE.")
         mod = self._modules.get(module_id)
         if mod is None:
             raise HarnessContractError(f"Unknown module_id: {module_id!r}")
-        promoted = ModularCompetenceRecord(
-            **{**asdict(mod), "lifecycle_state": "ACTIVE", "four_organ_dna": mod.four_organ_dna}
-        )
-        promoted.validate()
-        self._modules[module_id] = promoted
-        return promoted
+        current = mod
+        for next_state in ("APPROVED", "INDEXED", "ACTIVE"):
+            if current.lifecycle_state == "ACTIVE":
+                break
+            current = ModularCompetenceRecord(
+                **{**asdict(current), "lifecycle_state": next_state, "four_organ_dna": current.four_organ_dna}
+            )
+            current.validate()
+        self._modules[module_id] = current
+        return current
 
     def get_module(self, module_id: str) -> ModularCompetenceRecord | None:
         return self._modules.get(module_id)
@@ -244,8 +295,36 @@ def run_13_gate_mikh_verifier(
     sections_79: dict[str, dict[str, Any]],
     coupling_contracts: tuple[dict[str, Any], ...],
     creator_attribution: dict[str, Any],
+    lifecycle_state: str = "REVIEW_REQUIRED",
 ) -> dict[str, bool]:
-    """Canonical 13-gate structural & epistemic verifier for constructed MIKH modules (REC-05)."""
+    """Canonical 13-gate structural & epistemic verifier for constructed MIKH modules (REC-05).
+
+    Empirically evaluates ALL 13 gates (zero hardcoded literal True stubs!).
+    """
+    import json as _json
+
+    sections_blob = _json.dumps(sections_79, sort_keys=True).lower()
+    dna_blob = _json.dumps(
+        {
+            "ontology": four_organ_dna.ontology,
+            "epistemology": four_organ_dna.epistemology,
+            "procedure": four_organ_dna.procedure,
+            "reflexivity": four_organ_dna.reflexivity,
+        },
+        sort_keys=True,
+    ).lower()
+
+    # G10: Conditional execution authority must be disclaimed (S5 gate / no self-authorization)
+    g10_ok = any(
+        tok in (dna_blob + " " + sections_blob)
+        for tok in ("s5", "authorization", "disclaim", "boundary", "governance", "authority", "covenant")
+    )
+    # G11: Reject forced filler, TODO placeholders, or fabricated credentials
+    g11_bad_markers = ("todo placeholder", "fabricated credential", "lorem ipsum", "tbd filler", "fake_api_key")
+    g11_ok = not any(marker in sections_blob for marker in g11_bad_markers)
+    # G13: Newly constructed modules MUST NOT auto-promote to ACTIVE without governed admission
+    g13_ok = lifecycle_state in {"DRAFT", "REVIEW_REQUIRED", "APPROVED", "INDEXED"}
+
     return {
         "G01_competence_boundary_defined": bool(competence_boundary.strip()),
         "G02_all_79_sections_present": set(sections_79.keys()) == set(CANONICAL_79_SECTION_IDS),
@@ -258,10 +337,10 @@ def run_13_gate_mikh_verifier(
         "G09_provenance_honesty_tagged": all(
             sec.get("provenance_state") in PROVENANCE_STATES for sec in sections_79.values()
         ),
-        "G10_conditional_execution_authority_disclaimed": True,
-        "G11_no_forced_filler_or_fabricated_credentials": True,
+        "G10_conditional_execution_authority_disclaimed": g10_ok,
+        "G11_no_forced_filler_or_fabricated_credentials": g11_ok,
         "G12_creator_attribution_bound": bool(creator_attribution.get("origin_seed_id") and creator_attribution.get("creator_id")),
-        "G13_governed_admission_required_not_auto_active": True,
+        "G13_governed_admission_required_not_auto_active": g13_ok,
     }
 
 
@@ -483,7 +562,9 @@ class SeedLinkOrgan:
         anti_rejected: list[str] = []
 
         # ── Step 1: REUSE certified ACTIVE MIKH ─────────────────────────────
-        active_mikhs = self._css_registry.query_modules(registry_auth_envelope, module_type="MIKH", active_only=True)
+        active_mikhs = self._css_registry.query_modules(
+            registry_auth_envelope, module_type="MIKH", active_only=True, now_utc=now_utc
+        )
         best_mikh: tuple[float, ModularCompetenceRecord] | None = None
         for mod in active_mikhs:
             score, vetoed = self._compute_fit(mod, req_domains, req_caps, intent_tokens)
@@ -507,8 +588,12 @@ class SeedLinkOrgan:
             )
 
         # ── Step 2: COMPOSE ACTIVE MI + MKH ─────────────────────────────────
-        active_mis = self._css_registry.query_modules(registry_auth_envelope, module_type="MI", active_only=True)
-        active_mkhs = self._css_registry.query_modules(registry_auth_envelope, module_type="MKH", active_only=True)
+        active_mis = self._css_registry.query_modules(
+            registry_auth_envelope, module_type="MI", active_only=True, now_utc=now_utc
+        )
+        active_mkhs = self._css_registry.query_modules(
+            registry_auth_envelope, module_type="MKH", active_only=True, now_utc=now_utc
+        )
         best_mi: tuple[float, ModularCompetenceRecord] | None = None
         for mod in active_mis:
             score, vetoed = self._compute_fit(mod, req_domains, req_caps, intent_tokens)
@@ -545,7 +630,7 @@ class SeedLinkOrgan:
             mission_profile=profile,
             creator_attribution=creator_attribution,
         )
-        self._css_registry.register_constructed_candidate(registry_auth_envelope, constructed)
+        self._css_registry.register_constructed_candidate(registry_auth_envelope, constructed, now_utc=now_utc)
 
         return self._seal_stack(
             seedflow_envelope=seedflow_envelope,

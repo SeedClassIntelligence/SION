@@ -966,3 +966,61 @@ class PostRuntimeHandoff:
     def validate(self) -> None:
         if not self.offline_only:
             raise HarnessContractError("Law of Separation violation: S9/S10 handoff must be offline_only=True.")
+
+
+# ── Canonical SCIA-AUTH-H01 Verdicts & Intake 00-30 States ──────────────────
+
+CANONICAL_GOVERNANCE_VERDICTS = ("ALLOW", "DENY", "REQUIRES_APPROVAL", "BLOCKED_BOUNDARY")
+CANONICAL_INTAKE_CLASSIFICATIONS = (
+    "ACTIONABLE",
+    "AMBIGUOUS",
+    "CONFLICTING",
+    "FORBIDDEN",
+    "REQUIRES_LINEAGE",
+)
+
+
+def seal_organ_completion(
+    *,
+    organ: Any,
+    mission_id: str,
+    state: str,
+    status: str,
+    output_contract_id: str | None,
+    output_sig_id: str | None,
+    parent_sig_id: str,
+    constitution_version: str,
+    policy_digest: str,
+    creator_attribution: OriginalSeedCreatorAttribution,
+    now_utc: str,
+    summary: str = "",
+) -> HarnessContractEnvelope:
+    """Seal a HarnessCompletionContract using ONLY the owning organ's isolated Ed25519 signer."""
+    import secrets as _secrets
+
+    cmp_id = f"cmp_{_secrets.token_hex(6)}"
+    signer: OrganKeyPair = organ._signer
+    payload = HarnessCompletionContract(
+        completion_id=cmp_id,
+        source_harness=signer.component_id,
+        state=state,
+        status=status,
+        output_contract_id=output_contract_id,
+        output_sig_id=output_sig_id,
+        completed_at=now_utc,
+        summary=summary,
+    )
+    return seal_harness_contract(
+        contract_id=cmp_id,
+        payload_obj=payload,
+        sig_stage="SIG-TRANSITION",
+        sig_id=f"CMP:{cmp_id}",
+        parent_sig_id=parent_sig_id,
+        mission_id=mission_id,
+        target_component_id=H00_MASTER_COMPONENT,
+        constitution_version=constitution_version,
+        policy_digest=policy_digest,
+        issued_at=now_utc,
+        creator_attribution=creator_attribution,
+        signer=signer,
+    )

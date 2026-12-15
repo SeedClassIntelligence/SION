@@ -1,18 +1,24 @@
-"""Stage B10.6 (FORGE C3) — Durable SQLite WAL Persistence & Multi-Turn SessionEngine.
+"""Stage B10.6 (FORGE C3 + C11 Hardening) — Durable SQLite WAL Persistence & Multi-Turn SessionEngine.
 
 Persists and cryptographically verifies on cold read-back:
-  1. Organ Public Keys (for offline/cold-restart Ed25519 signature verification)
-  2. AppendOnlyEvidenceLedger (hash-chained + Ed25519 signed; tamper fails closed)
-  3. SessionEngine state (WAITING_FOR_USER, WAITING_FOR_APPROVAL, COMPLETED, HALTED)
-  4. CSSRegistry MI / MKH / MIKH ModularCompetenceRecord entries
-  5. S8 Memory stores (REGENERATIVE, LINEAGE, GRIOT, plus EXECUTION_GRAPH_TRACE)
+  1. Organ Public Keys (with optional external pinned trust anchor rejecting rogue DB keys)
+  2. AppendOnlyEvidenceLedger (BEGIN IMMEDIATE atomic hash-chained + Ed25519 signed + UNIQUE(prev_digest);
+     persists real B01-B09 SionConstitutionalCore defense envelopes + RuntimeSessionStateContract)
+  3. SessionEngine state (WAITING_FOR_USER, WAITING_FOR_APPROVAL, COMPLETED, HALTED) with
+     lossless SIG-0 attribution, mission_id, and optional zero-custody creator Ed25519 signatures
+  4. CSSRegistry MI / MKH / MIKH ModularCompetenceRecord entries (delta-persisted & hydrated on cold boot)
+  5. S8 Memory stores (REGENERATIVE, LINEAGE, GRIOT, EXECUTION_GRAPH_TRACE — hydrated on cold boot)
 """
 from __future__ import annotations
 
 import base64
 import json
+import os
 import secrets
 import sqlite3
+import tempfile
+import threading
+import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -21,16 +27,26 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from sion_core.crypto import OrganKeyPair, canonical_digest
-from sion_core.runtime.attribution import build_creator_attribution
-from sion_core.runtime.contracts import H00_MASTER_COMPONENT, S8_MEMORY_COMPONENT
+from sion_core.runtime.attribution import OriginalSeedCreatorAttribution, build_creator_attribution
+from sion_core.runtime.contracts import (
+    H00_MASTER_COMPONENT,
+    S8_MEMORY_COMPONENT,
+    RuntimeSessionStateContract,
+    seal_harness_contract,
+)
 from sion_core.runtime.master_harness import IntakeSubmission, MissionExecutionResult, SionOrganism
 from sion_core.runtime.seedflow_greeter import generate_greeter_qa, synthesize_structured_intent_from_qa
 from sion_core.runtime.seedflow_kernel import CognitiveKernelContext
 from sion_core.runtime.seedflow_p1_intent import DeepIntentGoalMotivationEngine
+from sion_core.runtime.seedlink import FourOrganDNA, ModularCompetenceRecord
+
+
+SCHEMA_VERSION = 2
+_TRUST_FILE_LOCK = threading.Lock()
 
 
 class StorageIntegrityError(RuntimeError):
-    """Raised when SQLite durable storage fails SHA-256 chain or Ed25519 signature verification."""
+    """Raised when SQLite durable storage fails SHA-256 chain, trust-anchor, or Ed25519 verification."""
 
 
 @dataclass(frozen=True)
@@ -64,13 +80,35 @@ class SessionRecord:
 
 
 class SionSQLiteWALStore:
-    """SQLite WAL durable backing store with Ed25519 & SHA-256 verification on read-back."""
+    """SQLite WAL durable backing store with atomic BEGIN IMMEDIATE concurrency,
+    external pinned trust-anchor verification, context manager support, and schema versioning.
+    """
 
-    def __init__(self, db_path: str | Path) -> None:
+    def __init__(
+        self,
+        db_path: str | Path,
+        *,
+        trust_anchor_path: str | Path | None = None,
+        trusted_keys: dict[str, tuple[str, str]] | None = None,
+    ) -> None:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self._conn = sqlite3.connect(str(self.db_path))
+        self.trust_anchor_path: Path | None = Path(trust_anchor_path) if trust_anchor_path is not None else None
+        # Optional in-memory pinned trust keys: {scoped_key_id: (component_id, public_key_b64)}
+        self._pinned_keys: dict[str, tuple[str, str]] | None = (
+            dict(trusted_keys) if trusted_keys is not None else None
+        )
+        self._local_lock = threading.RLock()
+
+        # isolation_level=None gives explicit BEGIN IMMEDIATE / COMMIT / ROLLBACK control!
+        self._conn = sqlite3.connect(
+            str(self.db_path),
+            timeout=30.0,
+            isolation_level=None,
+            check_same_thread=False,
+        )
         self._conn.row_factory = sqlite3.Row
+        self._conn.execute("PRAGMA busy_timeout=30000;")
         self._conn.execute("PRAGMA journal_mode=WAL;")
         self._conn.execute("PRAGMA foreign_keys=ON;")
         self._conn.execute("PRAGMA synchronous=FULL;")
@@ -78,114 +116,260 @@ class SionSQLiteWALStore:
         self.journal_mode: str = str(mode_row[0]) if mode_row else "unknown"
         self._init_schema()
 
+    def __enter__(self) -> SionSQLiteWALStore:
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self.close()
+
+    @property
+    def schema_version(self) -> int:
+        row = self._conn.execute("PRAGMA user_version;").fetchone()
+        return int(row[0]) if row else 0
+
+    def _run_immediate_tx(self, fn: Any, *, max_retries: int = 8) -> Any:
+        """Execute `fn()` inside an atomic SQLite `BEGIN IMMEDIATE ... COMMIT` transaction."""
+        with self._local_lock:
+            for attempt in range(max_retries):
+                try:
+                    self._conn.execute("BEGIN IMMEDIATE;")
+                except sqlite3.OperationalError as exc:
+                    if ("locked" in str(exc).lower() or "busy" in str(exc).lower()) and attempt < max_retries - 1:
+                        time.sleep(0.02 * (attempt + 1))
+                        continue
+                    raise
+                try:
+                    result = fn()
+                    self._conn.execute("COMMIT;")
+                    return result
+                except BaseException:
+                    try:
+                        self._conn.execute("ROLLBACK;")
+                    except sqlite3.Error:
+                        pass
+                    raise
+
     def _init_schema(self) -> None:
-        self._conn.executescript(
-            """
-            CREATE TABLE IF NOT EXISTS organ_public_keys (
-                key_id TEXT PRIMARY KEY,
-                component_id TEXT NOT NULL,
-                public_key_b64 TEXT NOT NULL
-            );
+        def _create() -> None:
+            self._conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS organ_public_keys (
+                    key_id TEXT PRIMARY KEY,
+                    component_id TEXT NOT NULL,
+                    public_key_b64 TEXT NOT NULL
+                )
+                """
+            )
+            self._conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS evidence_ledger (
+                    seq_no INTEGER PRIMARY KEY AUTOINCREMENT,
+                    prev_digest TEXT NOT NULL UNIQUE,
+                    entry_digest TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    signature_b64 TEXT NOT NULL,
+                    signing_key_id TEXT NOT NULL
+                )
+                """
+            )
+            self._conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS sessions (
+                    session_id TEXT PRIMARY KEY,
+                    mission_id TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    record_json TEXT NOT NULL,
+                    content_digest TEXT NOT NULL,
+                    signature_b64 TEXT NOT NULL,
+                    signing_key_id TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+                """
+            )
+            self._conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS css_modules (
+                    module_id TEXT PRIMARY KEY,
+                    module_type TEXT NOT NULL,
+                    lifecycle_state TEXT NOT NULL,
+                    record_json TEXT NOT NULL,
+                    content_digest TEXT NOT NULL,
+                    signature_b64 TEXT NOT NULL,
+                    signing_key_id TEXT NOT NULL
+                )
+                """
+            )
+            self._conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS s8_memory (
+                    memory_id TEXT PRIMARY KEY,
+                    store_kind TEXT NOT NULL,
+                    mission_id TEXT NOT NULL,
+                    record_json TEXT NOT NULL,
+                    content_digest TEXT NOT NULL,
+                    signature_b64 TEXT NOT NULL,
+                    signing_key_id TEXT NOT NULL,
+                    recorded_at TEXT NOT NULL
+                )
+                """
+            )
+            self._conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_s8_memory_kind_mission ON s8_memory (store_kind, mission_id)"
+            )
+            self._conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION};")
 
-            CREATE TABLE IF NOT EXISTS evidence_ledger (
-                seq_no INTEGER PRIMARY KEY AUTOINCREMENT,
-                prev_digest TEXT NOT NULL,
-                entry_digest TEXT NOT NULL,
-                payload_json TEXT NOT NULL,
-                signature_b64 TEXT NOT NULL,
-                signing_key_id TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS sessions (
-                session_id TEXT PRIMARY KEY,
-                mission_id TEXT NOT NULL,
-                status TEXT NOT NULL,
-                record_json TEXT NOT NULL,
-                content_digest TEXT NOT NULL,
-                signature_b64 TEXT NOT NULL,
-                signing_key_id TEXT NOT NULL,
-                updated_at TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS css_modules (
-                module_id TEXT PRIMARY KEY,
-                module_type TEXT NOT NULL,
-                lifecycle_state TEXT NOT NULL,
-                record_json TEXT NOT NULL,
-                content_digest TEXT NOT NULL,
-                signature_b64 TEXT NOT NULL,
-                signing_key_id TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS s8_memory (
-                memory_id TEXT PRIMARY KEY,
-                store_kind TEXT NOT NULL,
-                mission_id TEXT NOT NULL,
-                record_json TEXT NOT NULL,
-                content_digest TEXT NOT NULL,
-                signature_b64 TEXT NOT NULL,
-                signing_key_id TEXT NOT NULL,
-                recorded_at TEXT NOT NULL
-            );
-            """
-        )
-        self._conn.commit()
+        self._run_immediate_tx(_create)
 
     def close(self) -> None:
-        self._conn.close()
+        with self._local_lock:
+            self._conn.close()
 
     def _scoped_key_id(self, signer: OrganKeyPair) -> str:
         fp = canonical_digest({"component_id": signer.component_id, "pk": signer.public_key_b64})[:12]
         return f"{signer.key_id}#{fp}"
 
+    def _load_trust_anchor_map(self) -> dict[str, tuple[str, str]] | None:
+        if self._pinned_keys is not None:
+            return dict(self._pinned_keys)
+        if self.trust_anchor_path is None:
+            return None
+        with _TRUST_FILE_LOCK:
+            if not self.trust_anchor_path.is_file():
+                return {}
+            try:
+                raw = json.loads(self.trust_anchor_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise StorageIntegrityError(f"Corrupt external trust anchor file: {exc}") from exc
+            keys_obj = raw.get("trusted_keys") if isinstance(raw, dict) else None
+            if not isinstance(keys_obj, dict):
+                raise StorageIntegrityError("Malformed external trust anchor schema.")
+            out: dict[str, tuple[str, str]] = {}
+            for kid, entry in keys_obj.items():
+                if not isinstance(entry, dict) or "component_id" not in entry or "public_key_b64" not in entry:
+                    raise StorageIntegrityError(f"Malformed trust anchor entry for {kid!r}")
+                out[str(kid)] = (str(entry["component_id"]), str(entry["public_key_b64"]))
+            return out
+
+    def _pin_key_to_trust_anchor(self, scoped_id: str, component_id: str, public_key_b64: str) -> None:
+        if self._pinned_keys is not None:
+            existing = self._pinned_keys.get(scoped_id)
+            if existing is not None and existing != (component_id, public_key_b64):
+                raise StorageIntegrityError(f"Conflicting public key pin for {scoped_id!r}")
+            self._pinned_keys[scoped_id] = (component_id, public_key_b64)
+            return
+        if self.trust_anchor_path is None:
+            return
+        with _TRUST_FILE_LOCK:
+            self.trust_anchor_path.parent.mkdir(parents=True, exist_ok=True)
+            data: dict[str, Any] = {"schema_version": 1, "trusted_keys": {}}
+            if self.trust_anchor_path.is_file():
+                try:
+                    loaded = json.loads(self.trust_anchor_path.read_text(encoding="utf-8"))
+                    if isinstance(loaded, dict) and isinstance(loaded.get("trusted_keys"), dict):
+                        data = loaded
+                except (OSError, json.JSONDecodeError) as exc:
+                    raise StorageIntegrityError(f"Corrupt trust anchor file: {exc}") from exc
+            tk = data["trusted_keys"]
+            if scoped_id in tk:
+                if tk[scoped_id].get("public_key_b64") != public_key_b64 or tk[scoped_id].get("component_id") != component_id:
+                    raise StorageIntegrityError(f"Attempted trust-anchor key overwrite for {scoped_id!r}")
+                return
+            tk[scoped_id] = {"component_id": component_id, "public_key_b64": public_key_b64}
+            serialized = json.dumps(data, indent=2, sort_keys=True)
+            fd, tmp_name = tempfile.mkstemp(dir=str(self.trust_anchor_path.parent), prefix=".trust_", suffix=".tmp")
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                    fh.write(serialized)
+                    fh.flush()
+                    os.fsync(fh.fileno())
+                os.replace(tmp_name, self.trust_anchor_path)
+            except BaseException:
+                try:
+                    os.unlink(tmp_name)
+                except OSError:
+                    pass
+                raise
+
     def register_organ_key(self, signer: OrganKeyPair) -> str:
-        """Persist an organ's public verification key indexed by cryptographic fingerprint (NEVER private keys!)."""
+        """Persist an organ's public verification key (and pin to external trust anchor when configured)."""
         scoped_id = self._scoped_key_id(signer)
-        existing = self._conn.execute(
-            "SELECT public_key_b64 FROM organ_public_keys WHERE key_id = ?",
-            (scoped_id,),
-        ).fetchone()
-        if existing is None:
-            self._conn.execute(
-                "INSERT INTO organ_public_keys (key_id, component_id, public_key_b64) VALUES (?, ?, ?)",
-                (scoped_id, signer.component_id, signer.public_key_b64),
-            )
-            self._conn.commit()
+        self._pin_key_to_trust_anchor(scoped_id, signer.component_id, signer.public_key_b64)
+
+        def _insert() -> None:
+            existing = self._conn.execute(
+                "SELECT component_id, public_key_b64 FROM organ_public_keys WHERE key_id = ?",
+                (scoped_id,),
+            ).fetchone()
+            if existing is None:
+                self._conn.execute(
+                    "INSERT INTO organ_public_keys (key_id, component_id, public_key_b64) VALUES (?, ?, ?)",
+                    (scoped_id, signer.component_id, signer.public_key_b64),
+                )
+            elif existing["public_key_b64"] != signer.public_key_b64 or existing["component_id"] != signer.component_id:
+                raise StorageIntegrityError(f"Conflicting public key record in DB for {scoped_id!r}")
+
+        self._run_immediate_tx(_insert)
         return scoped_id
 
-    def _verify_ed25519(self, key_id: str, hex_digest: str, signature_b64: str) -> None:
-        row = self._conn.execute(
-            "SELECT public_key_b64 FROM organ_public_keys WHERE key_id = ?",
-            (key_id,),
-        ).fetchone()
-        if row is None:
-            raise StorageIntegrityError(f"Unknown signing_key_id in durable store: {key_id!r}")
+    def _verify_ed25519(
+        self,
+        key_id: str,
+        hex_digest: str,
+        signature_b64: str,
+        *,
+        expected_component_id: str | None = None,
+    ) -> None:
+        trust_map = self._load_trust_anchor_map()
+        if trust_map is not None:
+            # Strict external trust anchor mode: NEVER trust unpinned keys injected into SQLite!
+            pinned = trust_map.get(key_id)
+            if pinned is None:
+                raise StorageIntegrityError(
+                    f"Untrusted or unpinned signing_key_id rejected by external trust anchor: {key_id!r}"
+                )
+            comp_id, pub_b64 = pinned
+        else:
+            row = self._conn.execute(
+                "SELECT component_id, public_key_b64 FROM organ_public_keys WHERE key_id = ?",
+                (key_id,),
+            ).fetchone()
+            if row is None:
+                raise StorageIntegrityError(f"Unknown signing_key_id in durable store: {key_id!r}")
+            comp_id, pub_b64 = str(row["component_id"]), str(row["public_key_b64"])
+
+        if expected_component_id is not None and comp_id != expected_component_id:
+            raise StorageIntegrityError(
+                f"Component mismatch for key {key_id!r}: expected {expected_component_id!r}, got {comp_id!r}"
+            )
         try:
-            pub = Ed25519PublicKey.from_public_bytes(base64.b64decode(row["public_key_b64"]))
-            pub.verify(base64.b64decode(signature_b64), hex_digest.encode("ascii"))
+            pub = Ed25519PublicKey.from_public_bytes(base64.b64decode(pub_b64, validate=True))
+            pub.verify(base64.b64decode(signature_b64, validate=True), hex_digest.encode("ascii"))
         except (InvalidSignature, ValueError) as exc:
             raise StorageIntegrityError(f"Ed25519 verification failed for key {key_id!r}: {exc}") from exc
 
-    # ── Evidence Ledger (Append-Only Hash-Chained + Signed) ──────────────────
+    # ── Evidence Ledger (Atomic BEGIN IMMEDIATE Hash-Chained + Signed) ───────
 
     def append_ledger_entry(self, payload: dict[str, Any], signer: OrganKeyPair) -> str:
         scoped_key_id = self.register_organ_key(signer)
-        row = self._conn.execute(
-            "SELECT entry_digest FROM evidence_ledger ORDER BY seq_no DESC LIMIT 1"
-        ).fetchone()
-        prev_digest = str(row["entry_digest"]) if row else "0" * 64
         payload_json = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
-        entry_digest = canonical_digest({"prev_digest": prev_digest, "payload": payload})
-        sig_b64 = signer.sign_digest(entry_digest)
-        self._conn.execute(
-            """
-            INSERT INTO evidence_ledger (prev_digest, entry_digest, payload_json, signature_b64, signing_key_id)
-            VALUES (?, ?, ?, ?, ?)
-            """,
-            (prev_digest, entry_digest, payload_json, sig_b64, scoped_key_id),
-        )
-        self._conn.commit()
-        return entry_digest
+
+        def _append() -> str:
+            row = self._conn.execute(
+                "SELECT entry_digest FROM evidence_ledger ORDER BY seq_no DESC LIMIT 1"
+            ).fetchone()
+            prev_digest = str(row["entry_digest"]) if row else "0" * 64
+            entry_digest = canonical_digest({"prev_digest": prev_digest, "payload": payload})
+            sig_b64 = signer.sign_digest(entry_digest)
+            self._conn.execute(
+                """
+                INSERT INTO evidence_ledger (prev_digest, entry_digest, payload_json, signature_b64, signing_key_id)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (prev_digest, entry_digest, payload_json, sig_b64, scoped_key_id),
+            )
+            return entry_digest
+
+        return str(self._run_immediate_tx(_append))
 
     def load_and_verify_ledger(self) -> tuple[dict[str, Any], ...]:
         rows = self._conn.execute(
@@ -199,7 +383,7 @@ class SionSQLiteWALStore:
                 raise StorageIntegrityError(f"Ledger chain broken at seq_no={r['seq_no']}")
             try:
                 payload = json.loads(r["payload_json"])
-            except json.JSONDecodeError as exc:
+            except (json.JSONDecodeError, TypeError) as exc:
                 raise StorageIntegrityError(f"Corrupt ledger JSON at seq_no={r['seq_no']}: {exc}") from exc
             recomputed = canonical_digest({"prev_digest": expected_prev, "payload": payload})
             if recomputed != r["entry_digest"]:
@@ -217,31 +401,34 @@ class SionSQLiteWALStore:
         record_json = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
         digest = canonical_digest(data)
         sig_b64 = signer.sign_digest(digest)
-        self._conn.execute(
-            """
-            INSERT INTO sessions (session_id, mission_id, status, record_json, content_digest, signature_b64, signing_key_id, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(session_id) DO UPDATE SET
-                mission_id = excluded.mission_id,
-                status = excluded.status,
-                record_json = excluded.record_json,
-                content_digest = excluded.content_digest,
-                signature_b64 = excluded.signature_b64,
-                signing_key_id = excluded.signing_key_id,
-                updated_at = excluded.updated_at
-            """,
-            (
-                session.session_id,
-                session.mission_id,
-                session.status,
-                record_json,
-                digest,
-                sig_b64,
-                scoped_key_id,
-                session.updated_at,
-            ),
-        )
-        self._conn.commit()
+
+        def _upsert() -> None:
+            self._conn.execute(
+                """
+                INSERT INTO sessions (session_id, mission_id, status, record_json, content_digest, signature_b64, signing_key_id, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(session_id) DO UPDATE SET
+                    mission_id = excluded.mission_id,
+                    status = excluded.status,
+                    record_json = excluded.record_json,
+                    content_digest = excluded.content_digest,
+                    signature_b64 = excluded.signature_b64,
+                    signing_key_id = excluded.signing_key_id,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    session.session_id,
+                    session.mission_id,
+                    session.status,
+                    record_json,
+                    digest,
+                    sig_b64,
+                    scoped_key_id,
+                    session.updated_at,
+                ),
+            )
+
+        self._run_immediate_tx(_upsert)
 
     def load_and_verify_session(self, session_id: str) -> SessionRecord:
         row = self._conn.execute(
@@ -250,24 +437,37 @@ class SionSQLiteWALStore:
         ).fetchone()
         if row is None:
             raise KeyError(f"Session not found: {session_id!r}")
-        data = json.loads(row["record_json"])
+        try:
+            data = json.loads(row["record_json"])
+        except (json.JSONDecodeError, TypeError) as exc:
+            raise StorageIntegrityError(f"Corrupt session JSON for {session_id!r}: {exc}") from exc
+        if not isinstance(data, dict):
+            raise StorageIntegrityError(f"Corrupt session object for {session_id!r}")
         recomputed = canonical_digest(data)
         if recomputed != row["content_digest"]:
             raise StorageIntegrityError(f"Session digest tampered for {session_id!r}")
-        self._verify_ed25519(row["signing_key_id"], recomputed, row["signature_b64"])
-        return SessionRecord(
-            session_id=data["session_id"],
-            mission_id=data["mission_id"],
-            status=data["status"],
-            raw_input=data["raw_input"],
-            creator_attribution=data["creator_attribution"],
-            pending_questions=tuple(data["pending_questions"]),
-            qa_answers=dict(data["qa_answers"]),
-            submission_data=dict(data["submission_data"]),
-            pending_approval=data["pending_approval"],
-            result_summary=data["result_summary"],
-            updated_at=data["updated_at"],
+        self._verify_ed25519(
+            row["signing_key_id"],
+            recomputed,
+            row["signature_b64"],
+            expected_component_id=H00_MASTER_COMPONENT,
         )
+        try:
+            return SessionRecord(
+                session_id=data["session_id"],
+                mission_id=data["mission_id"],
+                status=data["status"],
+                raw_input=data["raw_input"],
+                creator_attribution=data["creator_attribution"],
+                pending_questions=tuple(data["pending_questions"]),
+                qa_answers=dict(data["qa_answers"]),
+                submission_data=dict(data["submission_data"]),
+                pending_approval=data["pending_approval"],
+                result_summary=data["result_summary"],
+                updated_at=data["updated_at"],
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            raise StorageIntegrityError(f"Corrupt session schema for {session_id!r}: {exc}") from exc
 
     def list_sessions(self) -> tuple[dict[str, Any], ...]:
         rows = self._conn.execute(
@@ -282,28 +482,31 @@ class SionSQLiteWALStore:
         record_json = json.dumps(module_dict, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
         digest = canonical_digest(module_dict)
         sig_b64 = signer.sign_digest(digest)
-        self._conn.execute(
-            """
-            INSERT INTO css_modules (module_id, module_type, lifecycle_state, record_json, content_digest, signature_b64, signing_key_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(module_id) DO UPDATE SET
-                lifecycle_state = excluded.lifecycle_state,
-                record_json = excluded.record_json,
-                content_digest = excluded.content_digest,
-                signature_b64 = excluded.signature_b64,
-                signing_key_id = excluded.signing_key_id
-            """,
-            (
-                str(module_dict["module_id"]),
-                str(module_dict["module_type"]),
-                str(module_dict["lifecycle_state"]),
-                record_json,
-                digest,
-                sig_b64,
-                scoped_key_id,
-            ),
-        )
-        self._conn.commit()
+
+        def _upsert() -> None:
+            self._conn.execute(
+                """
+                INSERT INTO css_modules (module_id, module_type, lifecycle_state, record_json, content_digest, signature_b64, signing_key_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(module_id) DO UPDATE SET
+                    lifecycle_state = excluded.lifecycle_state,
+                    record_json = excluded.record_json,
+                    content_digest = excluded.content_digest,
+                    signature_b64 = excluded.signature_b64,
+                    signing_key_id = excluded.signing_key_id
+                """,
+                (
+                    str(module_dict["module_id"]),
+                    str(module_dict["module_type"]),
+                    str(module_dict["lifecycle_state"]),
+                    record_json,
+                    digest,
+                    sig_b64,
+                    scoped_key_id,
+                ),
+            )
+
+        self._run_immediate_tx(_upsert)
 
     def load_and_verify_css_modules(self) -> tuple[dict[str, Any], ...]:
         rows = self._conn.execute(
@@ -311,7 +514,12 @@ class SionSQLiteWALStore:
         ).fetchall()
         out: list[dict[str, Any]] = []
         for r in rows:
-            data = json.loads(r["record_json"])
+            try:
+                data = json.loads(r["record_json"])
+            except (json.JSONDecodeError, TypeError) as exc:
+                raise StorageIntegrityError(f"Corrupt CSS module JSON for {r['module_id']!r}: {exc}") from exc
+            if not isinstance(data, dict):
+                raise StorageIntegrityError(f"Corrupt CSS module object: {r['module_id']!r}")
             recomputed = canonical_digest(data)
             if recomputed != r["content_digest"]:
                 raise StorageIntegrityError(f"CSS module digest tampered: {r['module_id']!r}")
@@ -335,20 +543,23 @@ class SionSQLiteWALStore:
         record_json = json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
         digest = canonical_digest(record)
         sig_b64 = signer.sign_digest(digest)
-        self._conn.execute(
-            """
-            INSERT INTO s8_memory (memory_id, store_kind, mission_id, record_json, content_digest, signature_b64, signing_key_id, recorded_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(memory_id) DO UPDATE SET
-                record_json = excluded.record_json,
-                content_digest = excluded.content_digest,
-                signature_b64 = excluded.signature_b64,
-                signing_key_id = excluded.signing_key_id,
-                recorded_at = excluded.recorded_at
-            """,
-            (memory_id, store_kind, mission_id, record_json, digest, sig_b64, scoped_key_id, recorded_at),
-        )
-        self._conn.commit()
+
+        def _upsert() -> None:
+            self._conn.execute(
+                """
+                INSERT INTO s8_memory (memory_id, store_kind, mission_id, record_json, content_digest, signature_b64, signing_key_id, recorded_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(memory_id) DO UPDATE SET
+                    record_json = excluded.record_json,
+                    content_digest = excluded.content_digest,
+                    signature_b64 = excluded.signature_b64,
+                    signing_key_id = excluded.signing_key_id,
+                    recorded_at = excluded.recorded_at
+                """,
+                (memory_id, store_kind, mission_id, record_json, digest, sig_b64, scoped_key_id, recorded_at),
+            )
+
+        self._run_immediate_tx(_upsert)
 
     def load_and_verify_memory(self, store_kind: str) -> tuple[dict[str, Any], ...]:
         rows = self._conn.execute(
@@ -358,25 +569,151 @@ class SionSQLiteWALStore:
         ).fetchall()
         out: list[dict[str, Any]] = []
         for r in rows:
-            data = json.loads(r["record_json"])
+            try:
+                data = json.loads(r["record_json"])
+            except (json.JSONDecodeError, TypeError) as exc:
+                raise StorageIntegrityError(f"Corrupt S8 memory JSON ({store_kind}) for {r['memory_id']!r}: {exc}") from exc
+            if not isinstance(data, dict):
+                raise StorageIntegrityError(f"Corrupt S8 memory object ({store_kind}): {r['memory_id']!r}")
             recomputed = canonical_digest(data)
             if recomputed != r["content_digest"]:
                 raise StorageIntegrityError(f"S8 memory ({store_kind}) tampered: {r['memory_id']!r}")
-            self._verify_ed25519(r["signing_key_id"], recomputed, r["signature_b64"])
+            self._verify_ed25519(
+                r["signing_key_id"],
+                recomputed,
+                r["signature_b64"],
+                expected_component_id=S8_MEMORY_COMPONENT,
+            )
             out.append(data)
         return tuple(out)
 
 
-class SionSessionEngine:
-    """Multi-turn durable session orchestrator supporting WAITING_FOR_USER & WAITING_FOR_APPROVAL across cold restarts."""
+def _restore_attribution(attr_dict: dict[str, Any]) -> OriginalSeedCreatorAttribution:
+    """Losslessly rebuild OriginalSeedCreatorAttribution including optional zero-custody Ed25519 signature."""
+    attr = OriginalSeedCreatorAttribution(
+        origin_seed_id=str(attr_dict["origin_seed_id"]),
+        origin_digest=str(attr_dict["origin_digest"]),
+        creator_id=str(attr_dict["creator_id"]),
+        creator_display_name=str(attr_dict["creator_display_name"]),
+        created_at=str(attr_dict["created_at"]),
+        platform_attestation_key_id=str(attr_dict["platform_attestation_key_id"]),
+        creator_signature_b64=attr_dict.get("creator_signature_b64"),
+        creator_public_key_b64=attr_dict.get("creator_public_key_b64"),
+        license_terms=attr_dict.get("license_terms"),
+    )
+    attr.validate()
+    return attr
 
-    def __init__(self, organism: SionOrganism, store: SionSQLiteWALStore) -> None:
+
+def _restore_css_module(mod_dict: dict[str, Any]) -> ModularCompetenceRecord:
+    dna_raw = mod_dict["four_organ_dna"]
+    dna = FourOrganDNA(
+        ontology=dict(dna_raw["ontology"]),
+        epistemology=dict(dna_raw["epistemology"]),
+        procedure=dict(dna_raw["procedure"]),
+        reflexivity=dict(dna_raw["reflexivity"]),
+    )
+    rec = ModularCompetenceRecord(
+        module_id=str(mod_dict["module_id"]),
+        module_type=str(mod_dict["module_type"]),
+        name=str(mod_dict["name"]),
+        competence_boundary=str(mod_dict["competence_boundary"]),
+        domains=tuple(str(d) for d in mod_dict["domains"]),
+        capabilities=tuple(str(c) for c in mod_dict["capabilities"]),
+        exclusions=tuple(str(e) for e in mod_dict.get("exclusions") or ()),
+        four_organ_dna=dna,
+        lifecycle_state=str(mod_dict["lifecycle_state"]),
+        provenance_state=str(mod_dict.get("provenance_state", "COMPETENCE_INFERRED")),
+        sections_79=dict(mod_dict["sections_79"]),
+        v2_26_index=tuple(str(s) for s in mod_dict["v2_26_index"]),
+        coupling_contracts=tuple(dict(c) for c in mod_dict["coupling_contracts"]),
+        thirteen_gate_results=dict(mod_dict["thirteen_gate_results"]),
+        creator_attribution=dict(mod_dict["creator_attribution"]),
+        content_digest=str(mod_dict["content_digest"]),
+        version=str(mod_dict.get("version", "2.0.0")),
+    )
+    rec.validate()
+    return rec
+
+
+class SionSessionEngine:
+    """Multi-turn durable session orchestrator supporting WAITING_FOR_USER & WAITING_FOR_APPROVAL
+    with automatic cold-restart organism hydration and lossless SIG-0/mission_id continuity.
+    """
+
+    def __init__(self, organism: SionOrganism, store: SionSQLiteWALStore, *, auto_hydrate: bool = True) -> None:
         self.organism = organism
         self.store = store
-        self._master_signer = organism.harness._organ_keys[H00_MASTER_COMPONENT]
-        self._memory_signer = organism.harness._organ_keys[S8_MEMORY_COMPONENT]
+        self._master_signer: OrganKeyPair = organism.harness._signer
+        self._memory_signer: OrganKeyPair = organism.harness.memory._signer
         self.store.register_organ_key(self._master_signer)
         self.store.register_organ_key(self._memory_signer)
+        self._persisted_core_ledger_offset: int = 0
+        self._persisted_css_digests: dict[str, str] = {}
+        if auto_hydrate:
+            self.hydrate_organism()
+
+    def hydrate_organism(self) -> dict[str, int]:
+        """Load and cryptographically verify persisted CSS modules and S8 Memory into the booted SionOrganism."""
+        css_rows = self.store.load_and_verify_css_modules()
+        css_restored = 0
+        for mod_dict in css_rows:
+            mid = str(mod_dict["module_id"])
+            if mid not in self.organism.harness.css_registry._modules:
+                rec = _restore_css_module(mod_dict)
+                self.organism.harness.css_registry._modules[mid] = rec
+                css_restored += 1
+            self._persisted_css_digests[mid] = canonical_digest(mod_dict)
+
+        regen_rows = self.store.load_and_verify_memory("REGENERATIVE")
+        lin_rows = self.store.load_and_verify_memory("LINEAGE")
+        griot_rows = self.store.load_and_verify_memory("GRIOT")
+        self.organism.harness.memory.hydrate_from_verified_records(
+            regenerative=regen_rows,
+            lineage=lin_rows,
+            griot=griot_rows,
+        )
+        return {
+            "css_modules_restored": css_restored,
+            "regenerative_memory_restored": len(regen_rows),
+            "lineage_records_restored": len(lin_rows),
+            "griot_records_restored": len(griot_rows),
+        }
+
+    def _emit_session_state_contract(
+        self,
+        *,
+        session_id: str,
+        mission_id: str,
+        status: str,
+        current_state: str,
+        creator_attribution: OriginalSeedCreatorAttribution,
+        now_utc: str,
+        pending_prompt: str | None = None,
+    ) -> dict[str, Any]:
+        cid = f"rsst_{secrets.token_hex(6)}"
+        env = seal_harness_contract(
+            contract_id=cid,
+            payload_obj=RuntimeSessionStateContract(
+                session_id=session_id,
+                mission_id=mission_id,
+                session_status=status,
+                current_state=current_state,
+                updated_at=now_utc,
+                pending_prompt=pending_prompt,
+            ),
+            sig_stage="SIG-TRANSITION",
+            sig_id=f"RSST:{cid}",
+            parent_sig_id=creator_attribution.origin_seed_id,
+            mission_id=mission_id,
+            target_component_id=H00_MASTER_COMPONENT,
+            constitution_version=self.organism.core.doctrine.constitution_version,
+            policy_digest=self.organism.core.doctrine.policy_digest,
+            issued_at=now_utc,
+            creator_attribution=creator_attribution,
+            signer=self._master_signer,
+        )
+        return env.to_dict()
 
     def _needs_greeter_qa(self, raw_input: str, *, force_qa: bool = False) -> bool:
         if force_qa:
@@ -399,7 +736,25 @@ class SionSessionEngine:
         *,
         now_utc: str,
     ) -> dict[str, Any]:
-        # 1. Persist AppendOnlyEvidenceLedger snapshot entry
+        # 1. Persist every new B01-B09 SionConstitutionalCore.evidence_ledger envelope!
+        core_records = self.organism.core.evidence_ledger.records()
+        new_core_records = core_records[self._persisted_core_ledger_offset :]
+        for rec_env in new_core_records:
+            self.store.append_ledger_entry(
+                {
+                    "event": "CONSTITUTIONAL_LEDGER_RECORD",
+                    "mission_id": res.mission_id,
+                    "contract_id": rec_env.contract_id,
+                    "contract_type": rec_env.contract_type,
+                    "issuer_component_id": rec_env.issuer_component_id,
+                    "envelope": asdict(rec_env),
+                    "recorded_at": now_utc,
+                },
+                self._master_signer,
+            )
+        self._persisted_core_ledger_offset = len(core_records)
+
+        # 2. Persist Mission Finalized snapshot entry
         self.store.append_ledger_entry(
             {
                 "event": "MISSION_FINALIZED",
@@ -414,25 +769,30 @@ class SionSessionEngine:
             self._master_signer,
         )
 
-        # 2. Persist CSSRegistry MI/MKH/MIKH modules (including constructed candidates)
+        # 3. Delta-persist CSSRegistry MI/MKH/MIKH modules (only newly added or updated modules!)
         for mod in self.organism.harness.css_registry._modules.values():
-            self.store.save_css_module(asdict(mod), self._master_signer)
+            mod_dict = asdict(mod)
+            mod_digest = canonical_digest(mod_dict)
+            if self._persisted_css_digests.get(mod.module_id) != mod_digest:
+                self.store.save_css_module(mod_dict, self._master_signer)
+                self._persisted_css_digests[mod.module_id] = mod_digest
 
-        # 3. Persist S8 Memory stores: REGENERATIVE, LINEAGE, GRIOT, and EXECUTION_GRAPH_TRACE
+        # 4. Persist S8 Memory stores: REGENERATIVE (only if genuinely committed!), LINEAGE, GRIOT, TRACE
         if res.s8_memory_envelope is not None:
-            self.store.save_memory_record(
-                memory_id=f"regen_{res.mission_id}",
-                store_kind="REGENERATIVE",
-                mission_id=res.mission_id,
-                record={
-                    "mission_id": res.mission_id,
-                    "memory_envelope": res.s8_memory_envelope.to_dict(),
-                    "reflection": res.s7_reflection_envelope.to_dict() if res.s7_reflection_envelope else None,
-                    "creator_attribution": res.creator_attribution.to_dict(),
-                },
-                recorded_at=now_utc,
-                signer=self._memory_signer,
-            )
+            if res.s8_memory_envelope.payload.get("committed_to_regenerative"):
+                self.store.save_memory_record(
+                    memory_id=f"regen_{res.mission_id}",
+                    store_kind="REGENERATIVE",
+                    mission_id=res.mission_id,
+                    record={
+                        "mission_id": res.mission_id,
+                        "memory_envelope": res.s8_memory_envelope.to_dict(),
+                        "reflection": res.s7_reflection_envelope.to_dict() if res.s7_reflection_envelope else None,
+                        "creator_attribution": res.creator_attribution.to_dict(),
+                    },
+                    recorded_at=now_utc,
+                    signer=self._memory_signer,
+                )
             self.store.save_memory_record(
                 memory_id=f"lin_{res.mission_id}",
                 store_kind="LINEAGE",
@@ -474,6 +834,7 @@ class SionSessionEngine:
                     "lease_id": res.s5_lease_envelope.contract_id if res.s5_lease_envelope else None,
                     "outcome_status": res.s6_outcome_envelope.payload["status"] if res.s6_outcome_envelope else None,
                     "governance_exchanges": [g.contract_type for g in res.governance_exchanges],
+                    "governance_audit_bindings": [b.contract_id for b in res.governance_audit_bindings],
                     "srt1_hooks": [h.payload["injection_point"] for h in res.srt1_injection_hooks],
                 },
                 recorded_at=now_utc,
@@ -527,12 +888,23 @@ class SionSessionEngine:
                 updated_at=now_utc,
             )
             self.store.save_session(sess, self._master_signer)
+            rsst = self._emit_session_state_contract(
+                session_id=session_id,
+                mission_id=mission_id,
+                status="WAITING_FOR_USER",
+                current_state="S0",
+                creator_attribution=attr,
+                now_utc=now_utc,
+                pending_prompt=qa_plan.questions[0].prompt if qa_plan.questions else None,
+            )
             self.store.append_ledger_entry(
                 {
                     "event": "SESSION_PAUSED_WAITING_FOR_USER",
                     "session_id": session_id,
+                    "mission_id": mission_id,
                     "origin_seed_id": attr.origin_seed_id,
                     "question_count": len(qa_plan.questions),
+                    "session_state_contract": rsst,
                     "recorded_at": now_utc,
                 },
                 self._master_signer,
@@ -561,26 +933,44 @@ class SionSessionEngine:
                 updated_at=now_utc,
             )
             self.store.save_session(sess, self._master_signer)
+            rsst = self._emit_session_state_contract(
+                session_id=session_id,
+                mission_id=mission_id,
+                status="WAITING_FOR_APPROVAL",
+                current_state="S5",
+                creator_attribution=attr,
+                now_utc=now_utc,
+                pending_prompt="Human sovereign approval required for elevated authority/risk.",
+            )
             self.store.append_ledger_entry(
                 {
                     "event": "SESSION_PAUSED_WAITING_FOR_APPROVAL",
                     "session_id": session_id,
+                    "mission_id": mission_id,
                     "origin_seed_id": attr.origin_seed_id,
                     "authority_class": submission.authority_class,
                     "risk_tier": submission.risk_tier,
+                    "session_state_contract": rsst,
                     "recorded_at": now_utc,
                 },
                 self._master_signer,
             )
             return sess, None
 
-        # Direct Execution Path
-        res = self.organism.process_mission(submission, now_utc=now_utc, lease_expires_at=lease_expires_at)
+        # Direct Execution Path — pin mission_id & SIG-0 attribution identically!
+        res = self.organism.process_mission(
+            submission,
+            now_utc=now_utc,
+            lease_expires_at=lease_expires_at,
+            mission_id=mission_id,
+            pinned_attribution=attr,
+        )
         summary = self._persist_mission_artifacts(res, now_utc=now_utc)
+        final_status = "COMPLETED" if res.status == "COMPLETED" else "HALTED"
         sess = SessionRecord(
             session_id=session_id,
             mission_id=res.mission_id,
-            status="COMPLETED" if res.status == "COMPLETED" else "HALTED",
+            status=final_status,
             raw_input=submission.raw_input,
             creator_attribution=attr.to_dict(),
             pending_questions=(),
@@ -601,15 +991,19 @@ class SionSessionEngine:
         now_utc: str = "2026-12-14T20:10:00Z",
         lease_expires_at: str = "2026-12-14T21:10:00Z",
     ) -> tuple[SessionRecord, MissionExecutionResult | None]:
-        """Resume a WAITING_FOR_USER session (including after cold restart) preserving SIG-0 attribution."""
+        """Resume a WAITING_FOR_USER session (including after cold restart) preserving EXACT SIG-0, mission_id, and creator signatures."""
         prev = self.store.load_and_verify_session(session_id)
         if prev.status != "WAITING_FOR_USER":
             raise ValueError(f"Session {session_id!r} is in state {prev.status!r}, not WAITING_FOR_USER.")
 
+        orig_attr = _restore_attribution(prev.creator_attribution)
         enriched = synthesize_structured_intent_from_qa(prev.raw_input, answers)
         sd = dict(prev.submission_data)
+        qa_tuple = tuple(f"{k}: {v}" for k, v in answers.items())
+        # Keep raw_input strictly verbatim (matches SIG-0 origin_digest!) and carry Q&A context
+        # via clarification_answers while pinning the exact original SIG-0 attribution & mission_id!
         resumed_sub = IntakeSubmission(
-            raw_input=enriched.enriched_inquiry,
+            raw_input=prev.raw_input,
             creator_id=sd["creator_id"],
             creator_display_name=sd["creator_display_name"],
             source_channel=sd.get("source_channel", "user"),
@@ -618,8 +1012,10 @@ class SionSessionEngine:
             authority_class=sd.get("authority_class", "A0"),
             risk_tier=sd.get("risk_tier", "Low"),
             constraints=tuple(sd.get("constraints") or ()),
-            clarification_answers=tuple(f"{k}: {v}" for k, v in answers.items()),
+            clarification_answers=qa_tuple + (f"StructuredIntent: {enriched.enriched_inquiry}",),
             human_approval_ref=sd.get("human_approval_ref"),
+            creator_signature_b64=sd.get("creator_signature_b64"),
+            creator_public_key_b64=sd.get("creator_public_key_b64"),
             license_terms=sd.get("license_terms"),
         )
 
@@ -629,7 +1025,7 @@ class SionSessionEngine:
                 mission_id=prev.mission_id,
                 status="WAITING_FOR_APPROVAL",
                 raw_input=prev.raw_input,
-                creator_attribution=prev.creator_attribution,
+                creator_attribution=orig_attr.to_dict(),
                 pending_questions=(),
                 qa_answers=dict(answers),
                 submission_data=asdict(resumed_sub),
@@ -645,14 +1041,20 @@ class SionSessionEngine:
             self.store.save_session(updated, self._master_signer)
             return updated, None
 
-        res = self.organism.process_mission(resumed_sub, now_utc=now_utc, lease_expires_at=lease_expires_at)
+        res = self.organism.process_mission(
+            resumed_sub,
+            now_utc=now_utc,
+            lease_expires_at=lease_expires_at,
+            mission_id=prev.mission_id,
+            pinned_attribution=orig_attr,
+        )
         summary = self._persist_mission_artifacts(res, now_utc=now_utc)
         updated = SessionRecord(
             session_id=prev.session_id,
-            mission_id=res.mission_id,
+            mission_id=prev.mission_id,
             status="COMPLETED" if res.status == "COMPLETED" else "HALTED",
             raw_input=prev.raw_input,
-            creator_attribution=prev.creator_attribution,  # Preserves original SIG-0 origin_seed_id!
+            creator_attribution=orig_attr.to_dict(),
             pending_questions=(),
             qa_answers=dict(answers),
             submission_data=asdict(resumed_sub),
@@ -673,18 +1075,31 @@ class SionSessionEngine:
         now_utc: str = "2026-12-14T20:20:00Z",
         lease_expires_at: str = "2026-12-14T21:20:00Z",
     ) -> tuple[SessionRecord, MissionExecutionResult | None]:
-        """Approve or deny a WAITING_FOR_APPROVAL session across cold restarts."""
+        """Approve or deny a WAITING_FOR_APPROVAL session across cold restarts with lossless SIG-0/mission_id."""
         prev = self.store.load_and_verify_session(session_id)
         if prev.status != "WAITING_FOR_APPROVAL":
             raise ValueError(f"Session {session_id!r} is in state {prev.status!r}, not WAITING_FOR_APPROVAL.")
 
+        orig_attr = _restore_attribution(prev.creator_attribution)
+
         if not approved:
+            rsst = self._emit_session_state_contract(
+                session_id=session_id,
+                mission_id=prev.mission_id,
+                status="HALTED",
+                current_state="S5",
+                creator_attribution=orig_attr,
+                now_utc=now_utc,
+                pending_prompt=reason or "Denied by human sovereign.",
+            )
             self.store.append_ledger_entry(
                 {
                     "event": "HUMAN_SOVEREIGN_APPROVAL_DENIED",
                     "session_id": session_id,
-                    "origin_seed_id": prev.creator_attribution["origin_seed_id"],
+                    "mission_id": prev.mission_id,
+                    "origin_seed_id": orig_attr.origin_seed_id,
                     "reason": reason or "Denied by human sovereign.",
+                    "session_state_contract": rsst,
                     "recorded_at": now_utc,
                 },
                 self._master_signer,
@@ -694,7 +1109,7 @@ class SionSessionEngine:
                 mission_id=prev.mission_id,
                 status="HALTED",
                 raw_input=prev.raw_input,
-                creator_attribution=prev.creator_attribution,
+                creator_attribution=orig_attr.to_dict(),
                 pending_questions=(),
                 qa_answers=prev.qa_answers,
                 submission_data=prev.submission_data,
@@ -721,16 +1136,24 @@ class SionSessionEngine:
             constraints=tuple(sd.get("constraints") or ()),
             clarification_answers=tuple(sd.get("clarification_answers") or ()),
             human_approval_ref=human_approval_ref,
+            creator_signature_b64=sd.get("creator_signature_b64"),
+            creator_public_key_b64=sd.get("creator_public_key_b64"),
             license_terms=sd.get("license_terms"),
         )
-        res = self.organism.process_mission(approved_sub, now_utc=now_utc, lease_expires_at=lease_expires_at)
+        res = self.organism.process_mission(
+            approved_sub,
+            now_utc=now_utc,
+            lease_expires_at=lease_expires_at,
+            mission_id=prev.mission_id,
+            pinned_attribution=orig_attr,
+        )
         summary = self._persist_mission_artifacts(res, now_utc=now_utc)
         completed = SessionRecord(
             session_id=prev.session_id,
-            mission_id=res.mission_id,
+            mission_id=prev.mission_id,
             status="COMPLETED" if res.status == "COMPLETED" else "HALTED",
             raw_input=prev.raw_input,
-            creator_attribution=prev.creator_attribution,
+            creator_attribution=orig_attr.to_dict(),
             pending_questions=(),
             qa_answers=prev.qa_answers,
             submission_data=asdict(approved_sub),
