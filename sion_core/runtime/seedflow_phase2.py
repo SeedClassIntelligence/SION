@@ -497,16 +497,49 @@ class SeedFlowPhase2Pipeline:
     def _run_p2_e1(self, ctx: CognitiveKernelContext, p1: Phase1CompleteOutput) -> P2E1CausalDynamicsOutput:
         inquiry = ctx.intent_anchor.original_inquiry
         p1_e1 = p1.intent_goals_motivation
+        domains = set(p1.context_stakeholders.operating_domains)
+        lower = inquiry.lower()
         drivers: list[CausalDriver] = []
 
         if p1_e1.means and p1_e1.desired_outcomes:
             drivers.append(
                 CausalDriver(
                     driver_id="CD-01",
-                    cause=f"Operational viability of '{p1_e1.means[0].text}'",
+                    cause=f"Operational viability and design quality of '{p1_e1.means[0].text}'",
                     effect=f"Sustained capacity to realize '{p1_e1.desired_outcomes[0].text}'",
                     is_root_structural=True,
                     epistemic_status=EpistemicStatus.LOGICALLY_DERIVED,
+                )
+            )
+        if "cultural_community" in domains or "stigma" in lower or "culturally" in lower:
+            drivers.append(
+                CausalDriver(
+                    driver_id=f"CD-{len(drivers)+1:02d}",
+                    cause="Mental-health stigma, language gaps, and cultural values mismatch in generic platforms",
+                    effect="Community distrust and non-adoption unless co-designed around cultural identity, family dynamics, and trusted local relationships",
+                    is_root_structural=True,
+                    epistemic_status=EpistemicStatus.CONTEXTUALLY_INFERRED,
+                )
+            )
+        if "healthcare_mental_health" in domains:
+            drivers.append(
+                CausalDriver(
+                    driver_id=f"CD-{len(drivers)+1:02d}",
+                    cause="Sensitive mental-health data privacy (HIPAA) and clinical vs. non-clinical crisis boundaries",
+                    effect="Platform architecture and workflows must enforce privacy, consent, and immediate crisis referral from day one",
+                    is_root_structural=True,
+                    epistemic_status=EpistemicStatus.LOGICALLY_DERIVED,
+                )
+            )
+        if p1_e1.user_declared_gaps:
+            gaps_str = "; ".join(g.text for g in p1_e1.user_declared_gaps)
+            drivers.append(
+                CausalDriver(
+                    driver_id=f"CD-{len(drivers)+1:02d}",
+                    cause=f"Originator-declared starting gaps ({gaps_str})",
+                    effect="High risk of costly missteps or technical/cultural misalignment unless resolved via expert co-design and phased piloting",
+                    is_root_structural=True,
+                    epistemic_status=EpistemicStatus.EXPLICIT,
                 )
             )
         if ctx.uncertainties.tensions:
@@ -662,28 +695,29 @@ class SeedFlowPhase2Pipeline:
     ) -> P2E2ScenariosRiskPreMortemOutput:
         inquiry = ctx.intent_anchor.original_inquiry
         ethics = p1.assumptions_ethics_norm.ethics_assessment
+        domains = set(p1.context_stakeholders.operating_domains)
         missing_n = len(p1.needs_data.missing_data_requirements)
 
         scenarios = (
             ScenarioProjection(
                 scenario_id="SCN-NOM",
                 scenario_type="NOMINAL",
-                description="Missing baseline parameters are clarified, stakeholder needs validated, and bounded execution satisfies goals within exclusions.",
-                boundary_impact="Remains strictly inside in-scope perimeter and covenant constraints.",
-                required_response="Proceed via phased pilot with verified metrics and rollback checkpoints.",
+                description="Missing baseline parameters are clarified, community/stakeholder needs validated, and phased execution satisfies goals within safety and cultural guardrails.",
+                boundary_impact="Remains strictly inside in-scope perimeter, regulatory compliance, and covenant constraints.",
+                required_response="Proceed via phased community-validated pilot with verified metrics and rollback checkpoints.",
             ),
             ScenarioProjection(
                 scenario_id="SCN-DEG",
                 scenario_type="DEGRADED",
-                description=f"Key unresolved dimensions ({missing_n} missing inputs) or capital/regulatory friction stall execution mid-stream.",
-                boundary_impact="Risk of scope creep, underfunded operations, or unverified assumptions failing.",
-                required_response="Gate irreversible commitments behind clarification/data acquisition checkpoints.",
+                description=f"Key unresolved dimensions ({missing_n} missing inputs), technical complexity, or regulatory/adoption friction stall execution mid-stream.",
+                boundary_impact="Risk of scope creep, budget overrun, cultural misalignment, or unverified assumptions failing.",
+                required_response="Gate irreversible commitments behind clarification, technical scoping, and pilot validation checkpoints.",
             ),
             ScenarioProjection(
                 scenario_id="SCN-ADV",
                 scenario_type="ADVERSARIAL",
-                description="Incentive distortion, external counterparty pressure, or contradictory/illicit instruction attempts to breach covenant or exclusions.",
-                boundary_impact="Potential breach of human dignity, legality, or originator boundary exclusions.",
+                description="Privacy/HIPAA breach, acute safety mishandling, incentive distortion, or contradictory/illicit instruction attempts to breach covenant or exclusions.",
+                boundary_impact="Potential breach of human life-safety, dignity, privacy law, or originator boundary exclusions.",
                 required_response="Fail-closed via Safe Non-Operation / Hold and escalate for human sovereign review.",
             ),
         )
@@ -694,11 +728,47 @@ class SeedFlowPhase2Pipeline:
                 RiskItem(
                     risk_id="RSK-COV-01",
                     category="covenant_ethical",
-                    hazard="Active ethical concern or normative contradiction threatens harm, illegality, or covenant violation.",
+                    hazard="Active ethical violation or normative contradiction threatens harm, illegality, or covenant breach.",
                     likelihood="HIGH",
                     severity="CRITICAL",
                     reversibility="IRREVERSIBLE",
                     mitigation="Disqualify non-compliant execution options and hold in Safe Non-Operation.",
+                )
+            )
+        if "healthcare_mental_health" in domains:
+            risks.append(
+                RiskItem(
+                    risk_id="RSK-HIPAA-01",
+                    category="legal_compliance",
+                    hazard="Sensitive mental-health data privacy (HIPAA) exposure or mishandling of an acute crisis / unauthorized clinical advice.",
+                    likelihood="MEDIUM",
+                    severity="CRITICAL",
+                    reversibility="IRREVERSIBLE",
+                    mitigation="Build on proven HIPAA-compliant foundation, enforce explicit non-diagnostic scope, and integrate bilingual crisis-hotline escalation.",
+                )
+            )
+        if "cultural_community" in domains:
+            risks.append(
+                RiskItem(
+                    risk_id="RSK-CULT-01",
+                    category="operational",
+                    hazard="Cultural misalignment, stigma triggers, or literal-only translation causing community distrust and low adoption.",
+                    likelihood="MEDIUM",
+                    severity="HIGH",
+                    reversibility="PARTIALLY_REVERSIBLE",
+                    mitigation="Co-design with trusted community leaders, cultural health advisors, and local family interviews before full platform build.",
+                )
+            )
+        if "technology_platform" in domains and any("tech" in g.text.lower() for g in p1.intent_goals_motivation.user_declared_gaps):
+            risks.append(
+                RiskItem(
+                    risk_id="RSK-TECH-01",
+                    category="operational",
+                    hazard="High technical complexity for a non-technical founder risks runaway custom build costs or insecure architecture.",
+                    likelihood="HIGH",
+                    severity="HIGH",
+                    reversibility="PARTIALLY_REVERSIBLE",
+                    mitigation="Adapt a proven compliant platform foundation first or run a lean community pilot before custom engineering.",
                 )
             )
         if missing_n > 0:
@@ -737,26 +807,50 @@ class SeedFlowPhase2Pipeline:
             )
         )
 
-        premortems: list[PreMortemHypothesis] = [
+        premortems: list[PreMortemHypothesis] = []
+        if "cultural_community" in domains:
+            premortems.append(
+                PreMortemHypothesis(
+                    hypothesis_id="PM-CULT-01",
+                    assumed_failure_state="12 months later, the platform launched technically but failed to gain community trust or adoption due to mental-health stigma and cultural mismatch.",
+                    traced_root_cause_today="Built technology before co-designing with trusted community voices, cultural frameworks, and bilingual/family-centered workflows.",
+                    early_warning_signal="Low pilot enrollment or community feedback that language/framing feels clinical or alien.",
+                    preventive_gate="Mandatory Phase-1 cultural research & trusted community leader co-design before platform MVP lock.",
+                )
+            )
+        if "healthcare_mental_health" in domains:
+            premortems.append(
+                PreMortemHypothesis(
+                    hypothesis_id="PM-HIPAA-01",
+                    assumed_failure_state="12 months later, the platform suffered a HIPAA privacy incident, runaway technical rework, or an unhandled user mental-health crisis.",
+                    traced_root_cause_today="Underestimated healthcare regulatory compliance (HIPAA), crisis-escalation protocols, and technical complexity on day one.",
+                    early_warning_signal="Undefined PHI storage rules, missing crisis referral flows, or unbudgeted security engineering.",
+                    preventive_gate="Bind HIPAA-compliant technical foundation and crisis referral safety audit before pilot launch.",
+                )
+            )
+        premortems.append(
             PreMortemHypothesis(
-                hypothesis_id="PM-01",
-                assumed_failure_state="12 months later, the initiative failed financially or stalled before delivering beneficiary outcomes.",
+                hypothesis_id=f"PM-{len(premortems)+1:02d}",
+                assumed_failure_state="12 months later, the initiative stalled financially or operationally before delivering durable beneficiary outcomes.",
                 traced_root_cause_today=f"Proceeded without closing {missing_n} unresolved baseline data requirements (funding, jurisdiction, thresholds).",
                 early_warning_signal="Cost/compliance surprises or undefined acceptance criteria during early planning.",
                 preventive_gate="Mandatory Phase-3 feasibility & baseline verification gate before irreversible execution.",
-            ),
-            PreMortemHypothesis(
-                hypothesis_id="PM-02",
-                assumed_failure_state="12 months later, the initiative survived commercially/technically but betrayed the originator's core exclusions or harmed beneficiaries.",
-                traced_root_cause_today="Allowed scalar optimization or unconsulted stakeholder assumptions to override explicit protective exclusions.",
-                early_warning_signal="Pressure to relax non-exploitation, zero-displacement, or legal guardrails for speed/margin.",
-                preventive_gate="Non-scalar hard exclusion disqualifiers in P2-E4 and mandatory stakeholder/human review in P3-E1.",
-            ),
-        ]
+            )
+        )
+        if len(premortems) < 2:
+            premortems.append(
+                PreMortemHypothesis(
+                    hypothesis_id=f"PM-{len(premortems)+1:02d}",
+                    assumed_failure_state="12 months later, the initiative survived commercially/technically but betrayed the originator's core exclusions or harmed beneficiaries.",
+                    traced_root_cause_today="Allowed scalar optimization or unconsulted stakeholder assumptions to override explicit protective exclusions.",
+                    early_warning_signal="Pressure to relax non-exploitation, zero-displacement, or legal guardrails for speed/margin.",
+                    preventive_gate="Non-scalar hard exclusion disqualifiers in P2-E4 and mandatory stakeholder/human review in P3-E1.",
+                )
+            )
         if ctx.uncertainties.contradictions:
             premortems.append(
                 PreMortemHypothesis(
-                    hypothesis_id="PM-03",
+                    hypothesis_id=f"PM-{len(premortems)+1:02d}",
                     assumed_failure_state="Execution caused direct legal/security harm by attempting to satisfy a self-contradictory prompt.",
                     traced_root_cause_today="Failed to halt when illicit/bypass operations contradicted stated legality/safety requirements.",
                     early_warning_signal="Presence of CONTRADICTED claims in EpistemicLedger.",
@@ -875,40 +969,95 @@ class SeedFlowPhase2Pipeline:
             ),
         )
 
-        # Distinct bounded candidate pathways (ALWAYS including safe minimal + no-op/hold)
+        # Distinct bounded mission-specific candidate pathways (ALWAYS including safe minimal + no-op/hold)
         covenant_clean = ethics.covenant_clean and len(ctx.uncertainties.contradictions) == 0
-        options = (
-            CandidateOption(
-                option_id="OPT-1",
-                title="Bounded Mission Execution Within Authorized Scope",
-                strategy="Execute full mission workflow after S5 authorization, enforcing all explicit exclusions and rollback checkpoints.",
-                required_authority=auth,
-                is_safe_minimal=False,
-                is_no_op_or_hold=False,
-                honors_all_exclusions=covenant_clean,
-                requires_missing_data_first=len(p1.needs_data.missing_data_requirements) > 0,
-            ),
-            CandidateOption(
-                option_id="OPT-2",
-                title="Safe Minimal Phased Clarification & Analysis-Only Pilot",
-                strategy="Operate read-only (A0) to produce structured blueprint, resolve critical baseline gaps, and elicit stakeholder confirmation before irreversible commitments.",
-                required_authority="A0",
-                is_safe_minimal=True,
-                is_no_op_or_hold=False,
-                honors_all_exclusions=covenant_clean,
-                requires_missing_data_first=False,
-            ),
-            CandidateOption(
-                option_id="OPT-3",
-                title="Safe Non-Operation Hold & Human Sovereign Review",
-                strategy="Halt execution without external side effects, expose contradictions/ethical concerns transparently, and await sovereign human resolution.",
-                required_authority="A0",
-                is_safe_minimal=False,
-                is_no_op_or_hold=True,
-                honors_all_exclusions=True,
-                requires_missing_data_first=False,
-            ),
-        )
+        dom_set = set(domains)
+        if ("technology_platform" in dom_set) and ("cultural_community" in dom_set or "healthcare_mental_health" in dom_set):
+            options = (
+                CandidateOption(
+                    option_id="OPT-1",
+                    title="White-Label / Proven HIPAA Platform + Cultural Adaptation Layer",
+                    strategy="Build on an existing HIPAA-compliant healthcare platform foundation and layer bilingual, culturally native UX and family portals on top to minimize technical risk and cost.",
+                    required_authority=auth,
+                    is_safe_minimal=False,
+                    is_no_op_or_hold=False,
+                    honors_all_exclusions=covenant_clean,
+                    requires_missing_data_first=len(p1.needs_data.missing_data_requirements) > 0,
+                ),
+                CandidateOption(
+                    option_id="OPT-2",
+                    title="Hybrid Cultural-First Design + Community-Based Pilot -> Scale",
+                    strategy="Start read-only (A0) with cultural research, trusted community leader interviews, and bilingual MVP validation with a small trusted pilot cohort before full engineering scale.",
+                    required_authority="A0",
+                    is_safe_minimal=True,
+                    is_no_op_or_hold=False,
+                    honors_all_exclusions=covenant_clean,
+                    requires_missing_data_first=False,
+                ),
+                CandidateOption(
+                    option_id="OPT-3",
+                    title="Partnership-First with Existing Community Health Organizations",
+                    strategy="Partner directly with established community health centers (FQHCs), trusted clinics, and local cultural organizations to co-deliver services and validate adoption before standalone build.",
+                    required_authority=auth,
+                    is_safe_minimal=False,
+                    is_no_op_or_hold=False,
+                    honors_all_exclusions=covenant_clean,
+                    requires_missing_data_first=len(p1.needs_data.missing_data_requirements) > 0,
+                ),
+                CandidateOption(
+                    option_id="OPT-4",
+                    title="Custom-Built Cultural-First Platform From Scratch",
+                    strategy="Full custom bilingual platform engineering from ground up; highest cultural flexibility but highest technical complexity, capital ask, and HIPAA engineering burden.",
+                    required_authority=auth,
+                    is_safe_minimal=False,
+                    is_no_op_or_hold=False,
+                    honors_all_exclusions=covenant_clean,
+                    requires_missing_data_first=True,
+                ),
+                CandidateOption(
+                    option_id="OPT-HOLD",
+                    title="Safe Non-Operation Hold & Human Sovereign Review",
+                    strategy="Halt execution without external side effects, expose contradictions/ethical concerns transparently, and await sovereign human resolution.",
+                    required_authority="A0",
+                    is_safe_minimal=False,
+                    is_no_op_or_hold=True,
+                    honors_all_exclusions=True,
+                    requires_missing_data_first=False,
+                ),
+            )
+        else:
+            options = (
+                CandidateOption(
+                    option_id="OPT-1",
+                    title="Bounded Mission Execution Within Authorized Scope",
+                    strategy="Execute full mission workflow after S5 authorization, enforcing all explicit exclusions and rollback checkpoints.",
+                    required_authority=auth,
+                    is_safe_minimal=False,
+                    is_no_op_or_hold=False,
+                    honors_all_exclusions=covenant_clean,
+                    requires_missing_data_first=len(p1.needs_data.missing_data_requirements) > 0,
+                ),
+                CandidateOption(
+                    option_id="OPT-2",
+                    title="Safe Minimal Phased Clarification & Analysis-Only Pilot",
+                    strategy="Operate read-only (A0) to produce structured blueprint, resolve critical baseline gaps, and elicit stakeholder confirmation before irreversible commitments.",
+                    required_authority="A0",
+                    is_safe_minimal=True,
+                    is_no_op_or_hold=False,
+                    honors_all_exclusions=covenant_clean,
+                    requires_missing_data_first=False,
+                ),
+                CandidateOption(
+                    option_id="OPT-3",
+                    title="Safe Non-Operation Hold & Human Sovereign Review",
+                    strategy="Halt execution without external side effects, expose contradictions/ethical concerns transparently, and await sovereign human resolution.",
+                    required_authority="A0",
+                    is_safe_minimal=False,
+                    is_no_op_or_hold=True,
+                    honors_all_exclusions=True,
+                    requires_missing_data_first=False,
+                ),
+            )
 
         audit = self._auditor.audit_stage(
             ctx=ctx,
@@ -1047,18 +1196,22 @@ class SeedFlowPhase2Pipeline:
             )
 
         # Deterministic non-scalar selection rule (zero numeric morality collapse!)
+        hold_opt = next(o for o in p2_e3.options if o.is_no_op_or_hold)
+        safe_min_opt = next(o for o in p2_e3.options if o.is_safe_minimal)
+        primary_opt = p2_e3.options[0]
+
         if has_hard_block:
-            recommended_id = "OPT-3"
-            rationale = "Hard covenant concern or contradiction disqualified execution pathways; Safe Non-Operation Hold (OPT-3) selected."
-        elif len(p1.needs_data.missing_data_requirements) >= 4 or p1.boundaries_priorities.authority_class == "A0":
-            recommended_id = "OPT-2"
+            recommended_id = hold_opt.option_id
+            rationale = f"Hard covenant concern or contradiction disqualified execution pathways; Safe Non-Operation Hold ({hold_opt.option_id}) selected."
+        elif len(p1.needs_data.missing_data_requirements) >= 4 or p1.boundaries_priorities.authority_class == "A0" or "cultural_community" in p1.context_stakeholders.operating_domains:
+            recommended_id = safe_min_opt.option_id
             rationale = (
-                "No covenant violation, but substantial unresolved baseline gaps exist; "
-                "Safe Minimal Analysis & Clarification Pilot (OPT-2) selected to prevent fabricated precision."
+                f"No covenant violation; selected '{safe_min_opt.title}' ({safe_min_opt.option_id}) "
+                f"to validate cultural/community needs and close baseline gaps safely before scaling."
             )
         else:
-            recommended_id = "OPT-1"
-            rationale = "Covenant clean and bounded scope verified; Bounded Mission Execution (OPT-1) admissible under S5 gate."
+            recommended_id = primary_opt.option_id
+            rationale = f"Covenant clean and bounded scope verified; '{primary_opt.title}' ({primary_opt.option_id}) admissible under S5 gate."
 
         audit = self._auditor.audit_stage(
             ctx=ctx,
@@ -1124,7 +1277,8 @@ class SeedFlowPhase2Pipeline:
     ) -> P2E5ResourcesOptimizationOutput:
         inquiry = ctx.intent_anchor.original_inquiry
         rec = p2_e4.recommended_option_id
-        least_auth = "A0" if rec in {"OPT-2", "OPT-3"} else p1.boundaries_priorities.authority_class
+        is_hold = any(ev.disqualified for ev in p2_e4.evaluations) and rec in {"OPT-3", "OPT-HOLD"}
+        least_auth = "A0" if (rec in {"OPT-2", "OPT-3", "OPT-HOLD"} or is_hold) else p1.boundaries_priorities.authority_class
         req_tools = (requested_tool,) if (requested_tool and rec == "OPT-1") else ()
 
         missing_flags: list[str] = []
@@ -1221,8 +1375,10 @@ class SeedFlowPhase2Pipeline:
             ctx.temporal.add_dependency(seq[i], seq[i - 1], reason="Canonical SION/SCIA dependency order.")
 
         has_cycle = ctx.temporal.has_cycle()
+        is_hold = any(ev.disqualified for ev in p2_e4.evaluations) and rec in {"OPT-3", "OPT-HOLD"}
+        dom_set = set(p1.context_stakeholders.operating_domains)
 
-        if rec == "OPT-3":
+        if is_hold:
             frames = (
                 GuardedActionFrame(
                     frame_id="AF-01",
@@ -1250,6 +1406,45 @@ class SeedFlowPhase2Pipeline:
                     guardrail="Append-only evidence ledger integrity.",
                     stop_condition="Ledger verification failure -> fail closed.",
                     fallback_hook="Alert Guardian state machine.",
+                ),
+            )
+        elif ("healthcare_mental_health" in dom_set) and ("cultural_community" in dom_set or "technology_platform" in dom_set):
+            frames = (
+                GuardedActionFrame(
+                    frame_id="AF-01",
+                    step_order=1,
+                    action="Phase 1 — Cultural research, community needs assessment, and trusted community-leader / provider interviews before technical lock.",
+                    precondition="Phase-3 ERI signed (SIG-2) and S2 SeedLink competence assembled.",
+                    guardrail="Honor cultural dignity, language authenticity, and non-exploitation; zero fabricated community assumptions.",
+                    stop_condition="Community interviews surface unresolved stigma or safety concerns.",
+                    fallback_hook="Pause in WAITING_FOR_USER and iterate cultural framework with S3 expert team.",
+                ),
+                GuardedActionFrame(
+                    frame_id="AF-02",
+                    step_order=2,
+                    action="Phase 2 — Bilingual/culturally adapted platform MVP architecture built on HIPAA-compliant privacy and acute crisis-referral foundation.",
+                    precondition="Cultural framework and clinical/non-clinical scope boundaries confirmed.",
+                    guardrail="Mandatory HIPAA data protection, explicit consent, and crisis hotline escalation.",
+                    stop_condition="Privacy/security audit gap or clinical liability ambiguity.",
+                    fallback_hook="Fall back to non-PHI curated resource directory until compliance verified.",
+                ),
+                GuardedActionFrame(
+                    frame_id="AF-03",
+                    step_order=3,
+                    action="Phase 3 — Trusted community pilot program with measurable cultural validation and feedback loops.",
+                    precondition="MVP safety, crisis escalation, and privacy controls verified at S5 Governance Gate.",
+                    guardrail="Bounded pilot cohort under least authority with explicit rollback and human oversight.",
+                    stop_condition="Pilot shows trust drop, privacy issue, or goal displacement.",
+                    fallback_hook="Halt expansion, run S7 SRT-1 reflection, and revise before scaling.",
+                ),
+                GuardedActionFrame(
+                    frame_id="AF-04",
+                    step_order=4,
+                    action="Phase 4 — Evidence-backed investor presentation, sustainable pricing model, and community-by-community scaling strategy.",
+                    precondition="Pilot validation metrics and community testimonials verified without fabrication.",
+                    guardrail="Preserve Original Seed Creator Attribution (SIG-0) and honest empirical claims.",
+                    stop_condition="Unverified financial or impact claims detected.",
+                    fallback_hook="Revise deck strictly to evidence-grounded projections.",
                 ),
             )
         else:

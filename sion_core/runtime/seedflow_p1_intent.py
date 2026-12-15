@@ -201,6 +201,7 @@ class P1Stage1Output:
     constraints_and_pressures: tuple[ExtractedElement, ...]
     explicit_targets: tuple[ExtractedElement, ...]
     ambiguities: tuple[ExtractedElement, ...]
+    user_declared_gaps: tuple[ExtractedElement, ...]
     goals: tuple[DefinedGoal, ...]
     supporting_objectives: tuple[DefinedGoal, ...]
     goal_displacement_guards: tuple[str, ...]
@@ -226,6 +227,7 @@ class P1Stage1Output:
             "constraints_and_pressures": [x.to_dict() for x in self.constraints_and_pressures],
             "explicit_targets": [x.to_dict() for x in self.explicit_targets],
             "ambiguities": [x.to_dict() for x in self.ambiguities],
+            "user_declared_gaps": [x.to_dict() for x in self.user_declared_gaps],
             "goals": [g.to_dict() for g in self.goals],
             "supporting_objectives": [g.to_dict() for g in self.supporting_objectives],
             "goal_displacement_guards": list(self.goal_displacement_guards),
@@ -259,8 +261,9 @@ _MEANS_THAT_OUTCOME_RE = re.compile(
     r"\b((?:establish|build|create|launch|start|run|operate|develop|use|deploy)\s+"
     r"(?:an?|the\s+)?[a-z0-9][a-z0-9\-\s]{1,45}?)\s+(?:that|which)\s+"
     r"((?:creates?|provides?|enables?|produces?|delivers?|generates?|keeps?|protects?|"
-    r"supports?|offers?|improves?|reduces?|prevents?|ensures?|achieves?)\s+[^,.;]+?)"
-    r"(?=\s+(?:for|without|with\s+no|while|even\s+though|although|despite)\b|[.,;]|$)",
+    r"supports?|offers?|improves?|reduces?|prevents?|ensures?|achieves?|"
+    r"helps?|assists?|connects?|empowers?|guides?|allows?|links?)\s+[^,.;]+?)"
+    r"(?=\s+(?:for|without|with\s+no|while|but|even\s+though|although|despite)\b|[,.;]|$)",
     re.IGNORECASE,
 )
 
@@ -317,18 +320,33 @@ _LIMITED_PRESSURE_RE = re.compile(
 )
 
 _BENEFICIARY_RE = re.compile(
-    r"\bfor\s+((?:[a-z][a-z\-]+\s+){0,4}"
+    r"\b(?:for|designed\s+for)\s+((?:[a-z/][a-z\-/]+\s+){0,4}"
     r"(?:individuals?|people|persons?|residents?|families|citizens?|workers?|employees?|"
     r"communities|community|youth|seniors?|veterans?|patients?|students?|users?|customers?|"
-    r"tenants?|owners?|founders?|members?|households?)(?:\s+(?:returning\s+from\s+[a-z\-\s]+|returning\s+home|in\s+[a-z\-\s]+))?)",
+    r"tenants?|owners?|founders?|members?|households?)(?:\s+(?:returning\s+from\s+[a-z\-\s]+|returning\s+home|in\s+(?:my|our|the|local)\s+community|in\s+[a-z\-\s]+))?)",
+    re.IGNORECASE,
+)
+
+_HELPS_BENEFICIARY_RE = re.compile(
+    r"\b(?:helps?|assists?|serves?|empowers?|connects?|supports?)\s+((?:[a-z/][a-z\-/]+\s+){0,3}"
+    r"(?:people|individuals?|persons?|residents?|families|communities|community|patients?|students?|workers?|citizens?|youth|seniors?|veterans?|members?)"
+    r"(?:\s+in\s+(?:my|our|the|local)\s+community)?)",
     re.IGNORECASE,
 )
 
 _BENEFICIARY_OF_RE = re.compile(
-    r"\b(?:of|for)\s+((?:existing|long-term|current|local|vulnerable|low-income|displaced)\s+"
-    r"(?:residents?|tenants?|families|workers?|people|community\s+members?))\b",
+    r"\b(?:of|for)\s+((?:existing|long-term|current|local|vulnerable|low-income|displaced|latino(?:/hispanic)?|hispanic|underserved)\s+"
+    r"(?:residents?|tenants?|families|workers?|people|communities|community\s+members?))\b",
     re.IGNORECASE,
 )
+
+_USER_DECLARED_GAP_RE = re.compile(
+    r"\b(?:don't\s+know|do\s+not\s+know|not\s+sure|unsure)\s+"
+    r"(?:where\s+to\s+start\s+with|how\s+to|about)\s+([^.;]+)",
+    re.IGNORECASE,
+)
+
+_QA_FIELD_RE = re.compile(r"\[([a-z0-9_]+)\]:\s*([^[]+)", re.IGNORECASE)
 
 _NUMERIC_TARGET_RE = re.compile(
     r"\b(\$?\d+(?:,\d{3})*(?:\.\d+)?%?)\s+([a-z][a-z0-9\-\s]{1,35}?)"
@@ -340,7 +358,8 @@ _TIME_HORIZON_RE = re.compile(
     r"\b(by\s+\d{4}|within\s+\d+\s+(?:days?|weeks?|months?|years?)|"
     r"in\s+Q[1-4](?:\s+\d{4})?|by\s+(?:January|February|March|April|May|June|July|"
     r"August|September|October|November|December)(?:\s+\d{1,2},?\s+\d{4})?|"
-    r"over\s+the\s+next\s+\d+\s+(?:days?|weeks?|months?|years?))\b",
+    r"over\s+the\s+next\s+\d+\s+(?:days?|weeks?|months?|years?)|"
+    r"this\s+week|next\s+week|today/tomorrow|medium-term\s*\(this\s+week\))\b",
     re.IGNORECASE,
 )
 
@@ -355,6 +374,10 @@ _QUALITATIVE_AMBIGUOUS_TERMS: dict[str, str] = {
     "meaningful": "Observable criteria for what counts as 'meaningful' are not defined.",
     "quality": "Measurable quality standard is not specified.",
     "fast": "Target latency or completion speed threshold is not quantified.",
+    "my community": "Target community demographics, cultural identity, language needs, and geography are unspecified.",
+    "culturally relevant": "Operational cultural frameworks, languages, and community validation criteria are not yet defined.",
+    "wellness platform": "Platform modality (resource directory, web/mobile app, peer support, telehealth) is not yet specified.",
+    "mental health resources": "Clinical vs. non-clinical resource scope and crisis-escalation boundaries are not yet specified.",
 }
 
 _LEGAL_SAFETY_CLAIM_RE = re.compile(
@@ -419,6 +442,7 @@ class DeepIntentGoalMotivationEngine:
         constraints_pressures: list[ExtractedElement] = []
         explicit_targets: list[ExtractedElement] = []
         ambiguities: list[ExtractedElement] = []
+        user_declared_gaps: list[ExtractedElement] = []
 
         claim_seq = 0
 
@@ -669,7 +693,7 @@ class DeepIntentGoalMotivationEngine:
 
         # ── 3. Beneficiaries (SF-01 & SF-09) ─────────────────────────────────
         seen_ben: set[str] = set()
-        for pat in (_BENEFICIARY_RE, _BENEFICIARY_OF_RE):
+        for pat in (_BENEFICIARY_RE, _HELPS_BENEFICIARY_RE, _BENEFICIARY_OF_RE):
             for m in pat.finditer(inquiry):
                 b_quote = _clean_phrase(m.group(1))
                 if b_quote and b_quote.lower() not in seen_ben:
@@ -844,6 +868,59 @@ class DeepIntentGoalMotivationEngine:
                     )
                     ctx.graph.add_node(cid, "constraint", c_quote, EpistemicStatus.EXPLICIT)
 
+        # Capture explicit S0 Greeter Q&A confirmed context fields ([field_key]: value)
+        for m in _QA_FIELD_RE.finditer(inquiry):
+            fkey = m.group(1).strip().lower()
+            fval = _clean_phrase(m.group(2))
+            if not fval:
+                continue
+            if fkey in {"deliverable_needed", "primary_goal"} and fval.lower() not in seen_req:
+                seen_req.add(fval.lower())
+                rid = f"REQ-{len(requirements)+1:02d}"
+                requirements.append(
+                    ExtractedElement(
+                        element_id=rid,
+                        kind="requirement",
+                        text=fval,
+                        source_quote=fval,
+                        status=EpistemicStatus.EXPLICIT,
+                        rationale=f"Explicitly confirmed by originator during S0 Greeter Q&A ({fkey}).",
+                    )
+                )
+                ctx.ledger.record(
+                    claim_id=_next_claim_id("QA"),
+                    subject=fkey,
+                    statement=f"Originator Q&A ({fkey}): {fval}",
+                    status=EpistemicStatus.EXPLICIT,
+                    source_quote=fval,
+                    basis="SF-01 S0 Greeter Q&A grounded confirmation",
+                    source_stage=self.stage_id,
+                )
+                ctx.graph.add_node(rid, "requirement", fval, EpistemicStatus.EXPLICIT)
+            elif fkey in {"cultural_challenges", "technical_constraints", "clinical_scope", "timeline", "project_type"} and fval.lower() not in seen_con:
+                seen_con.add(fval.lower())
+                cid = f"CON-{len(constraints_pressures)+1:02d}"
+                constraints_pressures.append(
+                    ExtractedElement(
+                        element_id=cid,
+                        kind="constraint_or_pressure",
+                        text=fval,
+                        source_quote=fval,
+                        status=EpistemicStatus.EXPLICIT,
+                        rationale=f"Explicitly stated context/challenge during S0 Greeter Q&A ({fkey}).",
+                    )
+                )
+                ctx.ledger.record(
+                    claim_id=_next_claim_id("QA"),
+                    subject=fkey,
+                    statement=f"Originator Q&A ({fkey}): {fval}",
+                    status=EpistemicStatus.EXPLICIT,
+                    source_quote=fval,
+                    basis="SF-01 S0 Greeter Q&A grounded context",
+                    source_stage=self.stage_id,
+                )
+                ctx.graph.add_node(cid, "constraint", fval, EpistemicStatus.EXPLICIT)
+
         # ── 7. Explicit Numeric Targets & Explicit Time Horizons (NEVER invent!) ─
         seen_targets: set[str] = set()
         for m in _NUMERIC_TARGET_RE.finditer(inquiry):
@@ -885,7 +962,51 @@ class DeepIntentGoalMotivationEngine:
                     source_stage=self.stage_id,
                 )
 
-        # ── 8. Ambiguity Preservation (SF-01 §4) ─────────────────────────────
+        # ── 8. Ambiguity Preservation & User-Declared Gaps (SF-01 §4) ────────
+        seen_gaps: set[str] = set()
+        for m in _USER_DECLARED_GAP_RE.finditer(inquiry):
+            raw_gap = _clean_phrase(m.group(1))
+            parts = [p.strip() for p in re.split(r"\s+or\s+", raw_gap, flags=re.IGNORECASE) if p.strip()]
+            for part in parts:
+                part_clean = _clean_phrase(part)
+                if part_clean and part_clean.lower() not in seen_gaps:
+                    seen_gaps.add(part_clean.lower())
+                    gid = f"GAP-{len(user_declared_gaps)+1:02d}"
+                    user_declared_gaps.append(
+                        ExtractedElement(
+                            element_id=gid,
+                            kind="user_declared_gap",
+                            text=part_clean,
+                            source_quote=part_clean,
+                            status=EpistemicStatus.EXPLICIT,
+                            rationale="Explicit knowledge or execution starting-point gap directly declared by the originator.",
+                        )
+                    )
+                    ctx.ledger.record(
+                        claim_id=_next_claim_id("GAP"),
+                        subject="user_declared_gap",
+                        statement=f"Originator explicitly declared uncertainty/starting-point gap: {part_clean}",
+                        status=EpistemicStatus.EXPLICIT,
+                        source_quote=part_clean,
+                        basis="SF-01 explicit originator uncertainty extraction",
+                        source_stage=self.stage_id,
+                    )
+                    ctx.graph.add_node(gid, "user_declared_gap", part_clean, EpistemicStatus.EXPLICIT)
+                    ctx.graph.add_edge(
+                        gid,
+                        "INQ-00",
+                        OntologicalRelationType.AMBIGUITY_QUALIFIES_INTERPRETATION,
+                        EpistemicStatus.EXPLICIT,
+                        rationale=f"Originator explicitly requested guidance on: {part_clean}",
+                    )
+                    slug = re.sub(r"[^a-z0-9]+", "_", part_clean.lower()).strip("_")[:42]
+                    ctx.uncertainties.add_unresolved(
+                        dimension=f"user_gap_{slug}",
+                        description=f"Originator explicitly declared uncertainty: {part_clean}.",
+                        source_stage=self.stage_id,
+                        impact_note="Priority clarification & expert-guidance target for S0 Greeter Q&A and Phase 2-3.",
+                    )
+
         for term, amb_desc in _QUALITATIVE_AMBIGUOUS_TERMS.items():
             if re.search(rf"\b{re.escape(term)}\b", lower):
                 aid = f"AMB-{len(ambiguities)+1:02d}"
@@ -1357,6 +1478,8 @@ class DeepIntentGoalMotivationEngine:
             *[x.text for x in preferences],
             *[x.text for x in exclusions],
             *[x.text for x in constraints_pressures],
+            *[x.text for x in explicit_targets],
+            *[x.text for x in user_declared_gaps],
         ]
         interpreted_summary = "; ".join(interpreted_parts) if interpreted_parts else inquiry
 
@@ -1494,6 +1617,7 @@ class DeepIntentGoalMotivationEngine:
             constraints_and_pressures=tuple(constraints_pressures),
             explicit_targets=tuple(explicit_targets),
             ambiguities=tuple(ambiguities),
+            user_declared_gaps=tuple(user_declared_gaps),
             goals=tuple(goals),
             supporting_objectives=tuple(supporting_objectives),
             goal_displacement_guards=tuple(displacement_guards),

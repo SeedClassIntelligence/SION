@@ -70,6 +70,11 @@
           "at": "2026-12-14T21:28:37Z",
           "exit": 0,
           "tail": "tSeedFlowPhase3AndFullWiring.test_full_15_engine_wiring_inside_sion_organism_seedflow_organ) ... ok\ntest_returning_citizens_full_3phase_pipeline_and_all_43_receipts (test_seedflow_phase3_complete.TestSeedFlowPhase3AndFullWiring.test_returning_citizens_full_3phase_pipeline_and_all_43_receipts) ... ok\n\n----------------------------------------------------------------------\nRan 76 tests in 1.446s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-15T03:30:43Z",
+          "exit": 0,
+          "tail": "pots_and_generates_contextual_greeter_qa) ... ok\ntest_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap (test_seedflow_v2_deep_maria_and_ab43.TestSeedFlowV2MariaJourneyAnd43Parity.test_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap) ... ok\n\n----------------------------------------------------------------------\nRan 79 tests in 1.501s\n\nOK\n"
         }
       ],
       "test": {
@@ -181,6 +186,11 @@
           "at": "2026-12-14T21:28:38Z",
           "exit": 0,
           "tail": "el.test_typed_ontological_graph_and_temporal_dependency_cycle_detection) ... ok\ntest_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps (tests.test_seedflow_kernel_and_p1_stage1.TestSharedCognitiveKernel.test_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 0.091s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-15T03:30:44Z",
+          "exit": 0,
+          "tail": "el.test_typed_ontological_graph_and_temporal_dependency_cycle_detection) ... ok\ntest_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps (tests.test_seedflow_kernel_and_p1_stage1.TestSharedCognitiveKernel.test_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 0.088s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0,
@@ -252,6 +262,11 @@
           "at": "2026-12-14T21:28:39Z",
           "exit": 0,
           "tail": "erminism (tests.test_seedflow_phase1_complete.TestSeedFlowPhase1Complete.test_affordable_housing_phase1_boundaries_exclusions_and_determinism) ... ok\ntest_returning_citizens_full_phase1_ucs (tests.test_seedflow_phase1_complete.TestSeedFlowPhase1Complete.test_returning_citizens_full_phase1_ucs) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.028s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-15T03:30:45Z",
+          "exit": 0,
+          "tail": "erminism (tests.test_seedflow_phase1_complete.TestSeedFlowPhase1Complete.test_affordable_housing_phase1_boundaries_exclusions_and_determinism) ... ok\ntest_returning_citizens_full_phase1_ucs (tests.test_seedflow_phase1_complete.TestSeedFlowPhase1Complete.test_returning_citizens_full_phase1_ucs) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.029s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0
@@ -289,6 +304,11 @@
           "at": "2026-12-14T21:28:39Z",
           "exit": 0,
           "tail": "terminism_on_affordable_housing (tests.test_seedflow_phase2_complete.TestSeedFlowPhase2Complete.test_phase2_determinism_on_affordable_housing) ... ok\ntest_returning_citizens_full_phase2_vrm (tests.test_seedflow_phase2_complete.TestSeedFlowPhase2Complete.test_returning_citizens_full_phase2_vrm) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.033s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-15T03:30:45Z",
+          "exit": 0,
+          "tail": "terminism_on_affordable_housing (tests.test_seedflow_phase2_complete.TestSeedFlowPhase2Complete.test_phase2_determinism_on_affordable_housing) ... ok\ntest_returning_citizens_full_phase2_vrm (tests.test_seedflow_phase2_complete.TestSeedFlowPhase2Complete.test_returning_citizens_full_phase2_vrm) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.033s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0
@@ -316,6 +336,38 @@
           "at": "2026-12-14T21:28:40Z",
           "exit": 0,
           "tail": "FlowPhase3AndFullWiring.test_full_15_engine_wiring_inside_sion_organism_seedflow_organ) ... ok\ntest_returning_citizens_full_3phase_pipeline_and_all_43_receipts (tests.test_seedflow_phase3_complete.TestSeedFlowPhase3AndFullWiring.test_returning_citizens_full_3phase_pipeline_and_all_43_receipts) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.131s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-15T03:30:46Z",
+          "exit": 0,
+          "tail": "FlowPhase3AndFullWiring.test_full_15_engine_wiring_inside_sion_organism_seedflow_organ) ... ok\ntest_returning_citizens_full_3phase_pipeline_and_all_43_receipts (tests.test_seedflow_phase3_complete.TestSeedFlowPhase3AndFullWiring.test_returning_citizens_full_3phase_pipeline_and_all_43_receipts) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.129s\n\nOK\n"
+        }
+      ],
+      "tests_added_since_bind": 0
+    },
+    "C10": {
+      "statement": "SeedFlow v2 Deep Mission-Specific Reasoning, S0 Contextual Greeter Q&A & 43-vs-15 Parity Proof: Fixes all 7 live-test blind spots (enabling means-end verbs, non-for beneficiary extraction, explicit user-declared knowledge gaps, accurate healthcare/tech/cultural domain & HIPAA/crisis safety detection, undefined-term ambiguities), replaces generic Phase 2/3 templates with mission-specific component decomposition, multi-dimensional complexity vectors, domain-tailored strategic options, causal drivers, pre-mortems, and FMEA, adds S0 contextual Greeter Q&A, and passes an automated Phase 1/2/3 head-to-head parity test comparing all 43 individual methodologies against the 15 condensed engines on Maria Rodriguez's 2-turn journey plus returning-citizens, affordable housing, and adversarial cases.",
+      "origin": "intent",
+      "evidence": "",
+      "status": "passed",
+      "test": {
+        "file": "tests/test_seedflow_v2_deep_maria_and_ab43.py",
+        "specs": [
+          "tests/test_seedflow_v2_deep_maria_and_ab43.py"
+        ],
+        "files": {
+          "tests/test_seedflow_v2_deep_maria_and_ab43.py": "91af9a1763cec9ba58d7af600bb43fe7fd49c48e169d45dfcab8c20da199e717"
+        },
+        "sha256": "91af9a1763cec9ba58d7af600bb43fe7fd49c48e169d45dfcab8c20da199e717",
+        "cmd": "python -m unittest tests/test_seedflow_v2_deep_maria_and_ab43.py -v",
+        "bound_at": "2026-12-15T03:25:52Z",
+        "build_files_at_bind": []
+      },
+      "runs": [
+        {
+          "at": "2026-12-15T03:30:47Z",
+          "exit": 0,
+          "tail": "and_generates_contextual_greeter_qa) ... ok\ntest_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap (tests.test_seedflow_v2_deep_maria_and_ab43.TestSeedFlowV2MariaJourneyAnd43Parity.test_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.071s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0

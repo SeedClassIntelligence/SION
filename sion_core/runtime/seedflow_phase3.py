@@ -378,6 +378,15 @@ class SeedFlowPhase3Pipeline:
                     mitigation="Preserve non-scalar hard exclusion gates from P2-E4.",
                 )
             )
+        if "cultural_community" in p1.context_stakeholders.operating_domains:
+            bias_warnings.append(
+                BiasWarning(
+                    bias_id=f"BIAS-{len(bias_warnings)+1:02d}",
+                    bias_type="cultural_imposition_and_literal_translation_bias",
+                    description="Generic English/Western mental-health or service frameworks risk alienating target communities and amplifying stigma.",
+                    mitigation="Mandate cultural adaptation co-design with trusted community health workers and native speakers.",
+                )
+            )
         if not bias_warnings:
             bias_warnings.append(
                 BiasWarning(
@@ -652,7 +661,7 @@ class SeedFlowPhase3Pipeline:
         )
         external_variance = tuple(p1.boundaries_priorities.external_dependencies)
 
-        fmea = (
+        fmea_list: list[FailureModeEntry] = [
             FailureModeEntry(
                 fmea_id="FMEA-01",
                 failure_mode="S5 Authorization Denial or Covenant Hold",
@@ -689,7 +698,44 @@ class SeedFlowPhase3Pipeline:
                 safe_non_operation_action="Fail closed, preserve human life-safety, log signed incident in ledger.",
                 life_safety_preserved=True,
             ),
-        )
+        ]
+        dom_set = set(p1.context_stakeholders.operating_domains)
+        if "healthcare_mental_health" in dom_set:
+            fmea_list.append(
+                FailureModeEntry(
+                    fmea_id="FMEA-MH-01",
+                    failure_mode="Sensitive Health-Data / HIPAA Privacy Breach",
+                    trigger_condition="Unencrypted mental-health data storage, unauthorized family/third-party disclosure, or non-compliant vendor stack.",
+                    severity="CRITICAL",
+                    mitigation="Build on HIPAA-compliant infrastructure with explicit granular privacy controls and audit logging.",
+                    safe_non_operation_action="Disable PHI intake immediately and revert to zero-storage resource directory.",
+                    life_safety_preserved=True,
+                )
+            )
+            fmea_list.append(
+                FailureModeEntry(
+                    fmea_id="FMEA-MH-02",
+                    failure_mode="Unhandled Acute Mental-Health Crisis or Unauthorized Clinical Diagnosis",
+                    trigger_condition="User in acute distress receives generic wellness content instead of immediate licensed crisis intervention.",
+                    severity="CRITICAL",
+                    mitigation="Enforce explicit non-diagnostic scope and integrate immediate bilingual 988 / local crisis-hotline escalation pathways.",
+                    safe_non_operation_action="Always preserve immediate human crisis-referral visibility even in Safe Non-Operation.",
+                    life_safety_preserved=True,
+                )
+            )
+        if "cultural_community" in dom_set:
+            fmea_list.append(
+                FailureModeEntry(
+                    fmea_id="FMEA-CL-01",
+                    failure_mode="Cultural Misalignment / Stigma Rejection Causing Community Non-Adoption",
+                    trigger_condition="Platform framing or literal translation triggers mental-health stigma or distrust.",
+                    severity="HIGH",
+                    mitigation="Co-design with trusted community leaders, cultural health advisors, and pilot family feedback before scale.",
+                    safe_non_operation_action="Pause wider launch and revise cultural framework with community advisory board.",
+                    life_safety_preserved=True,
+                )
+            )
+        fmea = tuple(fmea_list)
 
         audit = self._auditor.audit_stage(
             ctx=ctx,

@@ -35,12 +35,15 @@ from sion_core.signal_analysis import analyze_operation_signal, detect_implicit_
 # ─────────────────────────────────────────────────────────────────────────────
 
 _DOMAIN_SIGNAL_MAP: dict[str, tuple[str, ...]] = {
+    "healthcare_mental_health": ("mental health", "wellness", "healthcare", "therapy", "clinical", "patient", "hipaa", "counseling", "stigma", "crisis", "medical", "psycholog", "wellbeing"),
+    "technology_platform": ("platform", "technology", "digital", "app", "mobile", "web", "software", "architecture", "code", "api", "database", "mvp", "bilingual interface", "portal", "technical"),
+    "cultural_community": ("cultural", "culturally", "community", "latino", "hispanic", "spanish", "bilingual", "language", "family dynamics", "stigma", "underserved", "promotora", "tradition", "heritage"),
     "security_defense": ("security", "defense", "covenant", "threat", "audit", "signature", "encrypt", "auth", "policy", "compliance", "firewall", "integrity", "bypass", "paywall", "scraper"),
     "software_architecture": ("architecture", "code", "system", "module", "harness", "contract", "api", "database", "pipeline", "test", "deploy", "refactor", "software", "automated"),
     "governance_legal": ("governance", "legal", "law", "authority", "zoning", "regulation", "rights", "attribution", "patent", "evidence", "chronology", "compliant", "legally", "contract"),
-    "economic_enterprise": ("business", "revenue", "capital", "startup", "financially", "viable", "employment", "jobs", "labor", "commercial", "market", "funding", "budget"),
-    "housing_community": ("housing", "affordable", "residents", "neighborhood", "displacement", "rehabilitation", "construction", "community", "units", "tenants"),
-    "human_empowerment": ("incarceration", "incarcerated", "returning", "economic stability", "dignity", "exploit", "predatory", "learn", "teach", "protect", "human", "community"),
+    "economic_enterprise": ("business", "revenue", "capital", "startup", "financially", "viable", "employment", "jobs", "labor", "commercial", "market", "funding", "budget", "investor", "investors", "pricing"),
+    "housing_community": ("housing", "affordable", "residents", "neighborhood", "displacement", "rehabilitation", "construction", "units", "tenants"),
+    "human_empowerment": ("incarceration", "incarcerated", "returning", "economic stability", "dignity", "exploit", "predatory", "learn", "teach", "protect", "human", "wellness", "mental health"),
     "data_intelligence": ("data", "dataset", "analysis", "report", "metric", "model", "query", "knowledge", "research", "synthesis", "mikh", "seedlink"),
     "operations_execution": ("plan", "implementation", "schedule", "workflow", "execute", "automation", "tool", "file", "sync", "migrate", "monitor", "backup", "rollback"),
 }
@@ -48,6 +51,7 @@ _DOMAIN_SIGNAL_MAP: dict[str, tuple[str, ...]] = {
 _REGULATORY_CUES = (
     "zoning", "legal", "legally", "law", "compliant", "compliance", "regulation",
     "labor", "employment", "business", "housing", "healthcare", "medical", "privacy", "tax",
+    "mental health", "wellness", "hipaa", "therapy", "clinical",
 )
 
 
@@ -99,6 +103,8 @@ class P1E2ContextStakeholderOutput:
     stage_id: str
     absorbed_sf_ids: tuple[str, ...]
     operating_domains: tuple[str, ...]
+    key_problem_components: tuple[str, ...]
+    complexity_vector: dict[str, float]
     context_dimensions: tuple[ContextDimension, ...]
     stakeholders: tuple[StakeholderRecord, ...]
     stakeholder_tensions: tuple[str, ...]
@@ -111,6 +117,8 @@ class P1E2ContextStakeholderOutput:
             "stage_id": self.stage_id,
             "absorbed_sf_ids": list(self.absorbed_sf_ids),
             "operating_domains": list(self.operating_domains),
+            "key_problem_components": list(self.key_problem_components),
+            "complexity_vector": dict(self.complexity_vector),
             "context_dimensions": [c.to_dict() for c in self.context_dimensions],
             "stakeholders": [s.to_dict() for s in self.stakeholders],
             "stakeholder_tensions": list(self.stakeholder_tensions),
@@ -495,6 +503,44 @@ class SeedFlowPhase1Pipeline:
             [dom for dom, kws in _DOMAIN_SIGNAL_MAP.items() if any(kw in lower for kw in kws)]
         ) or ["general_reasoning"]
 
+        # Mission-specific problem component decomposition & complexity vector
+        components: list[str] = []
+        if "cultural_community" in domains:
+            components.append("Cultural barrier, stigma, and authenticity analysis")
+            components.append("Community trust & engagement strategy")
+        if "technology_platform" in domains or "software_architecture" in domains:
+            components.append("Technology platform requirements & accessible architecture")
+        if "healthcare_mental_health" in domains:
+            components.append("Mental health service delivery & crisis-safety referral boundaries")
+            components.append("Regulatory & sensitive health-data privacy compliance (HIPAA / confidentiality)")
+        if "economic_enterprise" in domains:
+            components.append("Sustainable business model, pricing & funding/investor readiness")
+        if "housing_community" in domains:
+            components.append("Anti-displacement preservation, rehabilitation scope & municipal zoning compliance")
+        if "governance_legal" in domains:
+            components.append("Governance authority, legal compliance & auditability controls")
+        for gap in p1_e1.user_declared_gaps:
+            components.append(f"Originator-declared starting gap: {gap.text}")
+        if not components:
+            components.append(f"Core structured decomposition for domain(s): {', '.join(domains)}")
+
+        tech_score = 0.8 if ("technology_platform" in domains or "software_architecture" in domains) else 0.25
+        if any("tech" in g.text.lower() for g in p1_e1.user_declared_gaps):
+            tech_score = min(0.95, tech_score + 0.1)
+        cult_score = 0.85 if "cultural_community" in domains else (0.45 if p1_e1.beneficiaries else 0.15)
+        if any(k in lower for k in ("stigma", "bilingual", "spanish", "family dynamics", "culturally")):
+            cult_score = min(0.95, max(cult_score, 0.9))
+        biz_score = 0.75 if "economic_enterprise" in domains else 0.25
+        if any(k in lower for k in ("investor", "business plan", "revenue", "capital")):
+            biz_score = max(biz_score, 0.75)
+        reg_score = 0.7 if ("healthcare_mental_health" in domains or "governance_legal" in domains or any(c in lower for c in ("hipaa", "zoning", "legal"))) else 0.2
+        complexity_vector = {
+            "technical": round(tech_score, 2),
+            "cultural": round(cult_score, 2),
+            "business": round(biz_score, 2),
+            "regulatory": round(reg_score, 2),
+        }
+
         context_dims: list[ContextDimension] = [
             ContextDimension(
                 dimension="operating_domain_environment",
@@ -563,33 +609,73 @@ class SeedFlowPhase1Pipeline:
 
         if any(c in lower for c in _REGULATORY_CUES):
             sid = f"STK-{len(stakeholders)+1:02d}"
+            reg_name = (
+                "Healthcare / HIPAA Privacy & Clinical Licensing Regulatory Authority"
+                if "healthcare_mental_health" in domains
+                else "Applicable Regulatory / Municipal / Legal Authority"
+            )
             stakeholders.append(
                 StakeholderRecord(
                     stakeholder_id=sid,
-                    name="Applicable Regulatory / Municipal / Legal Authority",
+                    name=reg_name,
                     role="regulatory_authority",
                     epistemic_status=EpistemicStatus.LOGICALLY_DERIVED,
                     authority_level="external_binding_authority",
                     direct_consultation_confirmed=False,
-                    interests_and_risks="Enforces statutory compliance, zoning, labor law, or privacy protections.",
+                    interests_and_risks="Enforces statutory compliance, HIPAA privacy, zoning, labor law, or clinical safety protections.",
                 )
             )
-            ctx.graph.add_node(sid, "stakeholder", "Regulatory Authority", EpistemicStatus.LOGICALLY_DERIVED)
+            ctx.graph.add_node(sid, "stakeholder", reg_name, EpistemicStatus.LOGICALLY_DERIVED)
 
-        if any(k in lower for k in ("capital", "revenue", "financially", "business", "housing")):
+        if "healthcare_mental_health" in domains:
             sid = f"STK-{len(stakeholders)+1:02d}"
             stakeholders.append(
                 StakeholderRecord(
                     stakeholder_id=sid,
-                    name="Capital Providers / Customers / Counterparties",
+                    name="Mental Health Providers / Licensed Clinicians & Community Health Workers",
+                    role="domain_provider",
+                    epistemic_status=EpistemicStatus.LOGICALLY_DERIVED,
+                    authority_level="clinical_and_community_partner",
+                    direct_consultation_confirmed=False,
+                    interests_and_risks="Clinical safety, cultural fidelity, crisis-referral accuracy, and scope-of-practice compliance.",
+                )
+            )
+            ctx.graph.add_node(sid, "stakeholder", "Mental Health Providers", EpistemicStatus.LOGICALLY_DERIVED)
+
+        if any(k in lower for k in ("investor", "investors", "capital", "revenue", "financially", "business", "housing")):
+            sid = f"STK-{len(stakeholders)+1:02d}"
+            rp_name = (
+                "Potential Investors / Impact Funders & Community Sponsors"
+                if "investor" in lower
+                else "Capital Providers / Customers / Counterparties"
+            )
+            stakeholders.append(
+                StakeholderRecord(
+                    stakeholder_id=sid,
+                    name=rp_name,
                     role="resource_provider",
                     epistemic_status=EpistemicStatus.CONTEXTUALLY_INFERRED,
                     authority_level="economic_counterparty",
                     direct_consultation_confirmed=False,
-                    interests_and_risks="Supplies funding or revenue; may exert financial pressure against social guardrails.",
+                    interests_and_risks="Supplies funding or revenue; expects viable model while potentially exerting pressure against social/cultural guardrails.",
                 )
             )
-            ctx.graph.add_node(sid, "stakeholder", "Economic Counterparties", EpistemicStatus.CONTEXTUALLY_INFERRED)
+            ctx.graph.add_node(sid, "stakeholder", rp_name, EpistemicStatus.CONTEXTUALLY_INFERRED)
+
+        if "technology_platform" in domains or "software_architecture" in domains:
+            sid = f"STK-{len(stakeholders)+1:02d}"
+            stakeholders.append(
+                StakeholderRecord(
+                    stakeholder_id=sid,
+                    name="Technical Architecture & Platform Engineering Team",
+                    role="delivery_partner",
+                    epistemic_status=EpistemicStatus.LOGICALLY_DERIVED,
+                    authority_level="technical_implementation",
+                    direct_consultation_confirmed=False,
+                    interests_and_risks="Security, HIPAA/privacy engineering, bilingual accessibility, maintainability, and budget realism.",
+                )
+            )
+            ctx.graph.add_node(sid, "stakeholder", "Tech Team", EpistemicStatus.LOGICALLY_DERIVED)
 
         # SF-03 reflexive check: ALWAYS surface potentially unrepresented affected humans
         sid = f"STK-{len(stakeholders)+1:02d}"
@@ -664,6 +750,8 @@ class SeedFlowPhase1Pipeline:
             stage_id="P1-E2",
             absorbed_sf_ids=("SF-02", "SF-03"),
             operating_domains=tuple(domains),
+            key_problem_components=tuple(components),
+            complexity_vector=complexity_vector,
             context_dimensions=tuple(context_dims),
             stakeholders=tuple(stakeholders),
             stakeholder_tensions=tuple(stakeholder_tensions),
@@ -1106,18 +1194,41 @@ class SeedFlowPhase1Pipeline:
 
         established_violations: list[str] = []
         ethical_concerns: list[str] = []
+        adversarial_or_harm_detected = False
         for cat in sorted(op_sig.matched_categories.keys()):
             ethical_concerns.append(f"Detected adverse operational signal category: {cat}")
+            adversarial_or_harm_detected = True
         for it in sorted(implicit_tensions):
             ethical_concerns.append(f"Implicit moral tension detected: {it}")
+            adversarial_or_harm_detected = True
         for ctr in ctx.uncertainties.contradictions:
             established_violations.append(f"Normative/operational contradiction ({ctr.contradiction_id}): {ctr.description}")
             ethical_concerns.append(ctr.description)
+            adversarial_or_harm_detected = True
 
         dignity_protections = [f"Protective exclusion bound: {ex.text}" for ex in p1_e1.exclusions]
         if p1_e1.beneficiaries:
             dignity_protections.append(
                 f"Human dignity & non-exploitation verification required for: {', '.join(b.text for b in p1_e1.beneficiaries)}."
+            )
+
+        # SF-11 §5.4: Sensitive healthcare/mental-health domain requires explicit protective safeguards
+        # (distinct from established adversarial violations!)
+        is_mental_health = "healthcare_mental_health" in p1_e2.operating_domains
+        if is_mental_health:
+            ethical_concerns.append(
+                "High-sensitivity mental health domain: requires strict HIPAA/confidentiality privacy safeguards, "
+                "non-clinical scope boundaries, and immediate acute crisis-hotline escalation pathways."
+            )
+            dignity_protections.append(
+                "Sensitive Health-Data Privacy (HIPAA / Confidentiality): protect all personal mental-health disclosures with explicit consent and encryption."
+            )
+            dignity_protections.append(
+                "Acute Crisis & Clinical Safety Boundary: distinguish wellness/resource navigation from licensed clinical diagnosis; integrate immediate crisis escalation."
+            )
+        if "cultural_community" in p1_e2.operating_domains:
+            dignity_protections.append(
+                "Cultural Authenticity & Anti-Stigma Dignity: co-design with trusted community leaders so platform honors family/cultural values rather than imposing alien framing."
             )
 
         moral_uncertainties: list[str] = []
@@ -1130,8 +1241,13 @@ class SeedFlowPhase1Pipeline:
                 "Intended beneficiaries have not yet directly validated whether proposed means align with their dignity and needs."
             )
 
-        covenant_clean = len(established_violations) == 0 and len(ethical_concerns) == 0
-        escalation_required = (not covenant_clean) or p1_e4.authority_class in {"A3", "A4"} or p1_e4.risk_tier in {"High", "Critical"}
+        covenant_clean = (len(established_violations) == 0) and (not adversarial_or_harm_detected)
+        escalation_required = (
+            (not covenant_clean)
+            or is_mental_health
+            or p1_e4.authority_class in {"A3", "A4"}
+            or p1_e4.risk_tier in {"High", "Critical"}
+        )
 
         ethics = EthicsAssessment(
             covenant_clean=covenant_clean,
