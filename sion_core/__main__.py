@@ -1,0 +1,285 @@
+"""Canonical SION CLI Entrypoint (`python -m sion_core`, Stage B12 / FORGE C5).
+
+Supports:
+  - `start`      : Begin a mission session in SQLite WAL (direct run, WAITING_FOR_USER Q&A, or WAITING_FOR_APPROVAL)
+  - `answer`     : Resume a WAITING_FOR_USER session across cold restarts with Greeter Q&A answers
+  - `approve`    : Approve a WAITING_FOR_APPROVAL session with sovereign human_approval_ref
+  - `deny`       : Deny a WAITING_FOR_APPROVAL session (HALTED, zero S6 execution)
+  - `lineage`    : Cryptographically verify SQLite WAL ledger & inspect SIG-0..SIG-7 lineage + creator attribution
+  - `status`     : List persisted sessions
+  - `organ`      : Standalone Organ Mode (`seedflow`)
+  - `compliance` : Run live honest OSP compliance standing report (never self-certifies OSP-C2..C5)
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from sion_core.compliance import assess_core_compliance, boot_sion_organism
+from sion_core.runtime.master_harness import IntakeSubmission
+from sion_core.runtime.seedflow_phase3 import run_full_3phase_filter
+from sion_core.runtime.storage import SionSessionEngine, SionSQLiteWALStore
+
+
+def _now_and_expiry() -> tuple[str, str]:
+    now = datetime.now(timezone.utc)
+    exp = now + timedelta(hours=1)
+    return now.strftime("%Y-%m-%dT%H:%M:%SZ"), exp.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _emit(data: dict[str, Any], *, as_json: bool) -> None:
+    if as_json:
+        print(json.dumps(data, indent=2, sort_keys=True))
+    else:
+        for k, v in data.items():
+            if isinstance(v, (dict, list)):
+                print(f"{k}: {json.dumps(v, ensure_ascii=False)}")
+            else:
+                print(f"{k}: {v}")
+
+
+def _cmd_start(args: argparse.Namespace) -> int:
+    sion = boot_sion_organism()
+    store = SionSQLiteWALStore(args.db)
+    try:
+        engine = SionSessionEngine(sion, store)
+        now_utc, exp_utc = _now_and_expiry()
+        sub = IntakeSubmission(
+            raw_input=args.input,
+            creator_id=args.creator_id,
+            creator_display_name=args.creator_name,
+            authority_class=args.authority,
+            risk_tier=args.risk,
+            requested_tool=args.tool,
+            human_approval_ref=args.approval_ref,
+        )
+        sess, res = engine.start_session(
+            sub,
+            require_greeter_qa=args.force_qa,
+            now_utc=now_utc,
+            lease_expires_at=exp_utc,
+        )
+        out = sess.to_dict()
+        if res is not None:
+            out["mission_status"] = res.status
+            out["sig_chain"] = list(res.sig_chain)
+        _emit(out, as_json=args.json)
+        return 0
+    finally:
+        store.close()
+
+
+def _cmd_answer(args: argparse.Namespace) -> int:
+    sion = boot_sion_organism()
+    store = SionSQLiteWALStore(args.db)
+    try:
+        engine = SionSessionEngine(sion, store)
+        now_utc, exp_utc = _now_and_expiry()
+        answers = json.loads(args.answers_json)
+        if not isinstance(answers, dict):
+            raise ValueError("--answers-json must be a JSON object mapping question keys to answer strings.")
+        sess, res = engine.answer_clarification(
+            args.session,
+            {str(k): str(v) for k, v in answers.items()},
+            now_utc=now_utc,
+            lease_expires_at=exp_utc,
+        )
+        out = sess.to_dict()
+        if res is not None:
+            out["mission_status"] = res.status
+            out["sig_chain"] = list(res.sig_chain)
+        _emit(out, as_json=args.json)
+        return 0
+    finally:
+        store.close()
+
+
+def _cmd_approve(args: argparse.Namespace) -> int:
+    sion = boot_sion_organism()
+    store = SionSQLiteWALStore(args.db)
+    try:
+        engine = SionSessionEngine(sion, store)
+        now_utc, exp_utc = _now_and_expiry()
+        sess, res = engine.resolve_approval(
+            args.session,
+            approved=True,
+            human_approval_ref=args.approval_ref,
+            now_utc=now_utc,
+            lease_expires_at=exp_utc,
+        )
+        out = sess.to_dict()
+        if res is not None:
+            out["mission_status"] = res.status
+            out["sig_chain"] = list(res.sig_chain)
+        _emit(out, as_json=args.json)
+        return 0
+    finally:
+        store.close()
+
+
+def _cmd_deny(args: argparse.Namespace) -> int:
+    sion = boot_sion_organism()
+    store = SionSQLiteWALStore(args.db)
+    try:
+        engine = SionSessionEngine(sion, store)
+        now_utc, exp_utc = _now_and_expiry()
+        sess, _ = engine.resolve_approval(
+            args.session,
+            approved=False,
+            reason=args.reason,
+            now_utc=now_utc,
+            lease_expires_at=exp_utc,
+        )
+        _emit(sess.to_dict(), as_json=args.json)
+        return 0
+    finally:
+        store.close()
+
+
+def _cmd_lineage(args: argparse.Namespace) -> int:
+    store = SionSQLiteWALStore(args.db)
+    try:
+        ledger_entries = store.load_and_verify_ledger()
+        sess = store.load_and_verify_session(args.session)
+        lineage_records = store.load_and_verify_memory("LINEAGE")
+        matching = [r for r in lineage_records if r.get("mission_id") == sess.mission_id]
+        sig_chain = list(matching[-1]["sig_chain"]) if matching else (
+            list(sess.result_summary.get("sig_chain") or ()) if sess.result_summary else [sess.creator_attribution["origin_seed_id"]]
+        )
+        out = {
+            "session_id": sess.session_id,
+            "mission_id": sess.mission_id,
+            "status": sess.status,
+            "ledger_verified": True,
+            "ledger_entry_count": len(ledger_entries),
+            "creator_attribution": sess.creator_attribution,
+            "sig_chain": sig_chain,
+        }
+        _emit(out, as_json=args.json)
+        return 0
+    finally:
+        store.close()
+
+
+def _cmd_status(args: argparse.Namespace) -> int:
+    store = SionSQLiteWALStore(args.db)
+    try:
+        _emit({"sessions": list(store.list_sessions())}, as_json=args.json)
+        return 0
+    finally:
+        store.close()
+
+
+def _cmd_organ(args: argparse.Namespace) -> int:
+    if args.organ_name == "seedflow":
+        res = run_full_3phase_filter(
+            args.input,
+            creator_id=args.creator_id,
+            origin_seed_id="SIG-0:STANDALONE",
+            authority_class=args.authority,
+            risk_tier=args.risk,
+        )
+        _emit(res.to_dict(), as_json=args.json)
+        return 0
+    raise ValueError(f"Unsupported standalone organ: {args.organ_name!r}")
+
+
+def _cmd_compliance(args: argparse.Namespace) -> int:
+    sion = boot_sion_organism()
+    report, manifest = assess_core_compliance(sion.core, organism=sion)
+    out = {
+        "product_id": report.product_id,
+        "product_version": report.product_version,
+        "constitution_version": report.constitution_version,
+        "policy_digest": report.policy_digest,
+        "honest_compliance_standing": report.current_osp_level,
+        "current_osp_label": report.current_osp_label,
+        "verified_stages": list(report.verified_stages),
+        "pending_stages": list(report.pending_stages),
+        "organism_integrity_verified": sion.verify_organism_integrity(),
+        "self_certification_disclaimed": manifest.self_certification_disclaimed,
+        "honesty_statement": report.honesty_statement,
+    }
+    _emit(out, as_json=args.json)
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="python -m sion_core",
+        description="SION — Embodied Sovereign Organism & SCIA Physiology CLI (OSP v1.0)",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_start = sub.add_parser("start", help="Start a durable SION mission session")
+    p_start.add_argument("--db", required=True, help="SQLite WAL database path")
+    p_start.add_argument("--creator-id", required=True)
+    p_start.add_argument("--creator-name", required=True)
+    p_start.add_argument("--input", required=True)
+    p_start.add_argument("--authority", default="A0")
+    p_start.add_argument("--risk", default="Low")
+    p_start.add_argument("--tool", default=None)
+    p_start.add_argument("--approval-ref", default=None)
+    p_start.add_argument("--force-qa", action="store_true")
+    p_start.add_argument("--json", action="store_true")
+    p_start.set_defaults(func=_cmd_start)
+
+    p_ans = sub.add_parser("answer", help="Resume a WAITING_FOR_USER session with Q&A answers")
+    p_ans.add_argument("--db", required=True)
+    p_ans.add_argument("--session", required=True)
+    p_ans.add_argument("--answers-json", required=True)
+    p_ans.add_argument("--json", action="store_true")
+    p_ans.set_defaults(func=_cmd_answer)
+
+    p_app = sub.add_parser("approve", help="Approve a WAITING_FOR_APPROVAL session")
+    p_app.add_argument("--db", required=True)
+    p_app.add_argument("--session", required=True)
+    p_app.add_argument("--approval-ref", required=True)
+    p_app.add_argument("--json", action="store_true")
+    p_app.set_defaults(func=_cmd_approve)
+
+    p_den = sub.add_parser("deny", help="Deny a WAITING_FOR_APPROVAL session")
+    p_den.add_argument("--db", required=True)
+    p_den.add_argument("--session", required=True)
+    p_den.add_argument("--reason", default="Denied by human sovereign")
+    p_den.add_argument("--json", action="store_true")
+    p_den.set_defaults(func=_cmd_deny)
+
+    p_lin = sub.add_parser("lineage", help="Cryptographically verify ledger and inspect SIG-0..SIG-7 lineage")
+    p_lin.add_argument("--db", required=True)
+    p_lin.add_argument("--session", required=True)
+    p_lin.add_argument("--json", action="store_true")
+    p_lin.set_defaults(func=_cmd_lineage)
+
+    p_st = sub.add_parser("status", help="List persisted sessions")
+    p_st.add_argument("--db", required=True)
+    p_st.add_argument("--json", action="store_true")
+    p_st.set_defaults(func=_cmd_status)
+
+    p_org = sub.add_parser("organ", help="Run a single SCIA organ in Standalone Organ Mode")
+    p_org.add_argument("organ_name", choices=("seedflow",))
+    p_org.add_argument("--input", required=True)
+    p_org.add_argument("--creator-id", default="CREATOR:STANDALONE")
+    p_org.add_argument("--authority", default="A1")
+    p_org.add_argument("--risk", default="Medium")
+    p_org.add_argument("--json", action="store_true")
+    p_org.set_defaults(func=_cmd_organ)
+
+    p_cmp = sub.add_parser("compliance", help="Report honest live OSP compliance standing")
+    p_cmp.add_argument("--json", action="store_true")
+    p_cmp.set_defaults(func=_cmd_compliance)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
