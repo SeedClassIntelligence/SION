@@ -85,6 +85,11 @@
           "at": "2026-12-15T03:44:28Z",
           "exit": 0,
           "tail": "pots_and_generates_contextual_greeter_qa) ... ok\ntest_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap (test_seedflow_v2_deep_maria_and_ab43.TestSeedFlowV2MariaJourneyAnd43Parity.test_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap) ... ok\n\n----------------------------------------------------------------------\nRan 85 tests in 2.222s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-15T03:46:12Z",
+          "exit": 0,
+          "tail": "pots_and_generates_contextual_greeter_qa) ... ok\ntest_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap (test_seedflow_v2_deep_maria_and_ab43.TestSeedFlowV2MariaJourneyAnd43Parity.test_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap) ... ok\n\n----------------------------------------------------------------------\nRan 88 tests in 2.349s\n\nOK\n"
         }
       ],
       "test": {
@@ -133,6 +138,11 @@
           "at": "2026-12-15T03:44:29Z",
           "exit": 0,
           "tail": "bracketed_by_signed_activation_and_completion_and_4_h01_checkpoints) ... ok\ntest_03_bounded_loop_reentry_recovery_and_runtime_failure_containment (tests.test_c2_master_governance_contracts.TestC2MasterAndGovernanceContracts.test_03_bounded_loop_reentry_recovery_and_runtime_failure_containment) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.164s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-15T03:46:13Z",
+          "exit": 0,
+          "tail": "bracketed_by_signed_activation_and_completion_and_4_h01_checkpoints) ... ok\ntest_03_bounded_loop_reentry_recovery_and_runtime_failure_containment (tests.test_c2_master_governance_contracts.TestC2MasterAndGovernanceContracts.test_03_bounded_loop_reentry_recovery_and_runtime_failure_containment) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.165s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0
@@ -161,6 +171,11 @@
           "at": "2026-12-15T03:44:30Z",
           "exit": 0,
           "tail": "_pause_and_cold_restart_resume_preserves_attribution) ... ok\ntest_03_waiting_for_approval_a3_pause_and_cold_restart_approve_and_deny (tests.test_c3_sqlite_wal_persistence_and_sessions.TestC3SQLiteWALPersistenceAndSessions.test_03_waiting_for_approval_a3_pause_and_cold_restart_approve_and_deny) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.522s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-15T03:46:14Z",
+          "exit": 0,
+          "tail": "_pause_and_cold_restart_resume_preserves_attribution) ... ok\ntest_03_waiting_for_approval_a3_pause_and_cold_restart_approve_and_deny (tests.test_c3_sqlite_wal_persistence_and_sessions.TestC3SQLiteWALPersistenceAndSessions.test_03_waiting_for_approval_a3_pause_and_cold_restart_approve_and_deny) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.563s\n\nOK\n"
         }
       ],
       "rebinds": [
@@ -180,9 +195,28 @@
       "statement": "Phase 3 (B11): When SION calls an external LLM or executes real-world tools, LLM Interface enforces Native zero-LLM default plus 8-gate Return Filter + SeedFlow P3 refinement on external models, S6 ToolInvoker/ToolChain enforces path-jailed workspace sandboxing, preemptive timeouts, idempotency keys, real rollback compensation, and DLQ, and B11 Product Enforcement Boundary enforces Safe Non-Operation.",
       "origin": "intent",
       "evidence": "",
-      "status": "open",
-      "test": null,
-      "runs": []
+      "status": "passed",
+      "test": {
+        "file": "tests/test_c4_llm_interface_toolinvoker_b11.py",
+        "specs": [
+          "tests/test_c4_llm_interface_toolinvoker_b11.py"
+        ],
+        "files": {
+          "tests/test_c4_llm_interface_toolinvoker_b11.py": "0d7afae50eb94bd15a8ac852a584c779055059d6bfda3ad30a05a0cf67607e7c"
+        },
+        "sha256": "0d7afae50eb94bd15a8ac852a584c779055059d6bfda3ad30a05a0cf67607e7c",
+        "cmd": "python -m unittest tests/test_c4_llm_interface_toolinvoker_b11.py -v",
+        "bound_at": "2026-12-15T03:45:16Z",
+        "build_files_at_bind": []
+      },
+      "runs": [
+        {
+          "at": "2026-12-15T03:46:16Z",
+          "exit": 0,
+          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.146s\n\nOK\n"
+        }
+      ],
+      "tests_added_since_bind": 0
     },
     "C5": {
       "statement": "Phase 4 (B12): When SION is invoked via its canonical CLI entrypoint (python -m sion_core), a human can run multi-turn missions across restarts with non-strippable Original Seed Creator Attribution, approve/deny A3/A4 holds, inspect verified SIG-0..SIG-7 lineage, and pass all OSP-T001..T024, Scenarios A-E, B10-B12, and 16/16 genome gates with honest compliance reporting.",
@@ -264,6 +298,11 @@
         },
         {
           "at": "2026-12-15T03:44:31Z",
+          "exit": 0,
+          "tail": "el.test_typed_ontological_graph_and_temporal_dependency_cycle_detection) ... ok\ntest_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps (tests.test_seedflow_kernel_and_p1_stage1.TestSharedCognitiveKernel.test_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 0.092s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-15T03:46:16Z",
           "exit": 0,
           "tail": "el.test_typed_ontological_graph_and_temporal_dependency_cycle_detection) ... ok\ntest_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps (tests.test_seedflow_kernel_and_p1_stage1.TestSharedCognitiveKernel.test_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 0.092s\n\nOK\n"
         }
@@ -352,6 +391,11 @@
           "at": "2026-12-15T03:44:31Z",
           "exit": 0,
           "tail": "erminism (tests.test_seedflow_phase1_complete.TestSeedFlowPhase1Complete.test_affordable_housing_phase1_boundaries_exclusions_and_determinism) ... ok\ntest_returning_citizens_full_phase1_ucs (tests.test_seedflow_phase1_complete.TestSeedFlowPhase1Complete.test_returning_citizens_full_phase1_ucs) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.027s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-15T03:46:17Z",
+          "exit": 0,
+          "tail": "erminism (tests.test_seedflow_phase1_complete.TestSeedFlowPhase1Complete.test_affordable_housing_phase1_boundaries_exclusions_and_determinism) ... ok\ntest_returning_citizens_full_phase1_ucs (tests.test_seedflow_phase1_complete.TestSeedFlowPhase1Complete.test_returning_citizens_full_phase1_ucs) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.027s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0
@@ -404,6 +448,11 @@
           "at": "2026-12-15T03:44:32Z",
           "exit": 0,
           "tail": "terminism_on_affordable_housing (tests.test_seedflow_phase2_complete.TestSeedFlowPhase2Complete.test_phase2_determinism_on_affordable_housing) ... ok\ntest_returning_citizens_full_phase2_vrm (tests.test_seedflow_phase2_complete.TestSeedFlowPhase2Complete.test_returning_citizens_full_phase2_vrm) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.034s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-15T03:46:18Z",
+          "exit": 0,
+          "tail": "terminism_on_affordable_housing (tests.test_seedflow_phase2_complete.TestSeedFlowPhase2Complete.test_phase2_determinism_on_affordable_housing) ... ok\ntest_returning_citizens_full_phase2_vrm (tests.test_seedflow_phase2_complete.TestSeedFlowPhase2Complete.test_returning_citizens_full_phase2_vrm) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.034s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0
@@ -446,6 +495,11 @@
           "at": "2026-12-15T03:44:33Z",
           "exit": 0,
           "tail": "FlowPhase3AndFullWiring.test_full_15_engine_wiring_inside_sion_organism_seedflow_organ) ... ok\ntest_returning_citizens_full_3phase_pipeline_and_all_43_receipts (tests.test_seedflow_phase3_complete.TestSeedFlowPhase3AndFullWiring.test_returning_citizens_full_3phase_pipeline_and_all_43_receipts) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.126s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-15T03:46:19Z",
+          "exit": 0,
+          "tail": "FlowPhase3AndFullWiring.test_full_15_engine_wiring_inside_sion_organism_seedflow_organ) ... ok\ntest_returning_citizens_full_3phase_pipeline_and_all_43_receipts (tests.test_seedflow_phase3_complete.TestSeedFlowPhase3AndFullWiring.test_returning_citizens_full_3phase_pipeline_and_all_43_receipts) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.132s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0
@@ -483,6 +537,11 @@
           "at": "2026-12-15T03:44:33Z",
           "exit": 0,
           "tail": "and_generates_contextual_greeter_qa) ... ok\ntest_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap (tests.test_seedflow_v2_deep_maria_and_ab43.TestSeedFlowV2MariaJourneyAnd43Parity.test_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.079s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-15T03:46:19Z",
+          "exit": 0,
+          "tail": "and_generates_contextual_greeter_qa) ... ok\ntest_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap (tests.test_seedflow_v2_deep_maria_and_ab43.TestSeedFlowV2MariaJourneyAnd43Parity.test_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.078s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0
