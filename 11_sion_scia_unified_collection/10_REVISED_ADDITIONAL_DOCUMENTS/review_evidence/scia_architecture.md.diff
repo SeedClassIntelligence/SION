@@ -1,0 +1,232 @@
+--- original/scia_architecture.md
++++ revised/scia_architecture_REVISED.md
+@@ -1,27 +1,69 @@
++# SCIA Harness, Contract and Intelligence System — Embodied Within SION
++
++**Revised from:** `scia_architecture.md`. **Edition:** 2026-12-14 r1.
++
++## Governing identity and scope of this revised edition
++
++**SCIA is the architecture. Every module, organ, component, processor, contract, harness, runtime, defensive system, memory system and execution mechanism derives its architectural place and bounded responsibility from SCIA. Everything is governed by SCIA.**
++
++SCIA retains its independent identity as Seed-Class Intelligence Architecture and protocol. It also dwells within SION as creative and governing intelligence. SION is the complete embodied intelligent entity—the body containing its operational anatomy. The feminine creates and governs; the masculine embodies, executes and manifests. These complementary principles do not divide architectural authority or make SION a competing governor.
++
++Greeter and Executor are internal SION roles. The entity has cognition, planning, governance, memory and action through its respective SCIA-derived organs; a restriction on Greeter or Executor does not deny those capabilities to the whole body. Master coordinates one-plus-eight harness participation; Governance evaluates permission; neither creates another governing architecture. Harness, organ, runtime and provider remain distinct classifications.
++
++The Original Seed supplies the originating vision and spiritual, moral and ethical foundation. SRT1 preserves living continuity and supports reflection/alignment; it is not the source of that foundation or the governor of SCIA. External tools and models participate through authorized boundaries, not as the source of SCIA or SION identity.
++
++This is a user-directed documentation revision dated 2026-12-14, revision 1. Original source files, historical editions and code remain unchanged. It does not amend a separate frozen authority file, select a canonical runtime, activate defensive functions or certify deployed behavior. Historical paths, counts, test results and readiness claims retained below are source evidence, not newly verified facts. Exact unresolved component interfaces remain explicit rather than being invented.
++
++## Harness and responsibility map within SION
++
++| Harness | Bounded responsibility |
++|---|---|
++| Master | Runtime coordination, activation, lawful transitions, contract routing, custody, failure and finalization |
++| Governance | SCIA-derived law, permission, boundaries and approval evaluation |
++| Intake | Admission, clarification, confirmed intent and Greeter interaction |
++| SeedFlow Cognitive | Mandatory three-phase cognition and all 43 methodologies, with 13/17/13 evidence |
++| Handoff / Package | Completed-cognition readiness, provenance and validated transfer |
++| CSS Registry | Governed asset discovery and eligible exposure |
++| SeedLink Assembly | Post-cognition intelligence extraction/selection/coupling and stack assembly within its documented boundaries |
++| Expert Runtime | Selected MI/MKH/MIKH, methodologies and experts; bounded consultation and synthesis |
++| Execution / Continuity | Approved action through Executor and tool mechanisms, verification, delivery, durable outcome and continuity handoffs |
++
++CSS exposes; SeedLink selects; Expert Runtime applies and synthesizes; ExecutionGraph prepares the immutable plan and retains append-only trace; Governance approves the exact plan scope; Executor dispatches through ToolInvoker/ToolChain. Actual runtime classes may implement shared infrastructure, but class reuse does not erase the nine architectural jurisdictions. No extra harness is created by the names SION, ExecutionGraph, provider, memory, reflection or regeneration.
++
++## Living continuity, evidence and growth
++
++Regular SRT1 maintains a Living Continuity State: originating/active intent with lineage, decisions, corrections, constraints, established content, unresolved work, seeds, branches and continuation points. Proposed changes are validated before state commit. Consumers pull relevant context and may receive bounded corrective notices during active work. Post-run reflection is an additional use, not SRT1’s entire role. This follows the inspected regular [SRT1 repository](https://github.com/SeedClassIntelligence/SRT1/tree/b3722b319ea5319bb33c553db4db69134cb8231f); it is not SRT1 Core.
++
++A continuity notice can inform developing cognition without authorizing a tool, altering a sealed plan or becoming a Governance verdict. Each receiving owner remains responsible for its own work. SRT1’s validated persistent continuity state is distinct from admission of reusable intelligence. Failure evidence must be preserved even though failed or unverified claims are not promoted as validated knowledge.
++
++Execution planning precedes exact-plan approval; material plan changes require a new version and approval. Active mission completion requires its actual verification/disposition, required handoffs and durable terminal record. Separately governed refinement and candidate admission may continue visibly after live completion unless the mission itself requires them as deliverables. ACES, ACES RN and ACES RM retain distinct identities pending their dedicated specifications; this revision does not redefine or merge them. Reusable candidates require substantive validation and applicable Governance permission before registry/memory admission.
++
+ # SCIA COMPLETE ARCHITECTURE — Harness, Contract, and Cognitive Skill System
+ 
+ **Authority:** William Darnell Jernigan IV — Patent USPTO #63/827,977
+ **Date:** 2026-06-25
+-**Status:** Definitive architectural reference
++**Status:** Revised architectural reference; historical implementation sketches retained separately from current ownership.
+ 
+ ---
+ 
+ ## THE BIOLOGICAL PRINCIPLE
+ 
+-SCIA is a deterministic cognitive execution organism. Every component maps to biology:
+-
+-- **Organs** = Engines (SeedFlow, SeedLink, PACE, PersonaSwarm, Output, Reflection)
++SCIA is the governing intelligence architecture. SION is the embodied organism in which its operational structures are realized. The following biological analogies describe those structures, not separate sources of authority:
++
++- **Organs** = Specialized functional systems. Historical engine names such as PACE, Output and Reflection require a documented mapping into the existing harness/organ responsibilities; they do not create new peer authorities.
+ - **Nervous system** = Harness layers (carry signals between organs, detect failure, route recovery)
+ - **Bloodstream** = Explicit Contract Layer (typed handoff packages flowing between organs)
+ - **Skeleton** = Master Harness (structural frame that holds everything in position)
+ - **Immune system** = Governance Harness (constitutional enforcement at every transition)
+-- **Skill memory** = CSS Registry (cognitive skills stored as callable, executable knowledge)
++- **Skill access** = CSS Registry exposes governed intelligence assets; selection belongs to SeedLink and their application to the appropriate cognitive owner.
+ 
+ If an organ fails, the nervous system detects it. The immune system prevents unauthorized action. The bloodstream carries provenance from origin to output. The skeleton keeps the lifecycle in order. Skill memory provides the intelligence that organs process.
+ 
+ ---
+ 
+-## ARCHITECTURAL TREE
++## HISTORICAL IMPLEMENTATION-LAYER TREE
++
++The preserved diagram below records the source’s seven-layer implementation proposal. It is not the current nine-harness jurisdiction map, which is given above. “SION stage” denotes an intake function; CSS execution/activation/evolution routines describe proposed services whose semantic work belongs to the appropriate SCIA owner. Four-phase/fallback and PACE labels require the mappings stated in this revised edition.
+ 
+ ```
+ SCIA (Seed-Class Intelligence Architecture)
+@@ -155,7 +197,7 @@
+ 
+ ### LAYER 1: MASTER HARNESS — The Skeleton
+ 
+-**What it is:** The single entry point for running a mission end-to-end.
++**What it is:** The coordination entry for a mission within SION, under SCIA. It routes the eight subordinate harnesses without absorbing their intelligence or policy responsibilities.
+ 
+ **What it is NOT:** A thin scheduler that delegates everything. The Master Harness owns the mission lifecycle state machine. Without it, there is no mission — just disconnected engines.
+ 
+@@ -191,7 +233,7 @@
+     Controlled shutdown with state preservation
+ ```
+ 
+-**Existing code that becomes the Master Harness:**
++**Historical implementation candidates for Master coordination (not selected or verified by this revision):**
+ - `harness/orchestration/orchestration_engine.py` — Currently a scheduler. Needs `run_mission()` added.
+ - `harness/orchestration/lifecycle.py` — The 19-stage lifecycle. Already complete.
+ - `harness/session_engine/session_engine.py` — Session state management. Already complete.
+@@ -310,9 +352,9 @@
+ 
+ ---
+ 
+-### LAYER 4: CSS REGISTRY — The Skill Memory
+-
+-**What it is:** The Cognitive Skills System — the unified interface where methodologies and personas become executable cognitive skills.
++### LAYER 4: CSS REGISTRY — Governed Intelligence Exposure
++
++**What it is:** The governed asset interface exposing eligible methodology, persona and other intelligence resources. An asset can describe executable cognition without the registry owning mission selection, expert reasoning, activation or automatic admission.
+ 
+ **This is the key architectural piece.** Without it, the intelligence banks are raw data files that engines look up manually. With it, every methodology is a callable skill and every persona is an activatable expertise bundle.
+ 
+@@ -330,7 +372,9 @@
+ - Every skill execution is tracked: which thought_process ran, what framework_logic produced, what solution_applications generated
+ - Epistemic metabolism is live: degraded skills are detected and flagged for evolution
+ 
+-**What it owns:**
++**Historical proposed service sketch, not an adopted ownership assignment:**
++
++The exposed resources may be executable, but `execute_skill`, persona activation, synthesis and evolution work must remain with their responsible cognitive/growth organs and permission boundaries. The illustrative API names below are preserved as reference; no callable path is approved by this listing.
+ 
+ ```
+ CSSRegistry
+@@ -404,7 +448,9 @@
+ 
+ **What it is:** A single parameterized class that wraps any cognitive engine, providing the infrastructure the engine cannot provide for itself.
+ 
+-**Why ONE class, not eight separate files:**
++**Shared infrastructure is an implementation option, not merged authority:**
++
++A parameterized class can support multiple separately governed harness ports. File/class count does not determine architectural ownership; the eight subordinate harnesses remain individually specified, validated and attributable.
+ Every stage follows the same lifecycle:
+ 1. Validate input contract
+ 2. Check governance authorization
+@@ -462,8 +508,8 @@
+ | Stage | Unique Content Validation | Why the Engine Can't Do This |
+ |---|---|---|
+ | **Intake** | Classification is decisive (ACTIONABLE/REFUSED), resolution is clear | Engine produces the classification. Harness verifies it's not ambiguous. |
+-| **SION** | IntentLock is frozen, authority_chain_position is set | Engine locks intent. Harness verifies the lock is complete before handoff. |
+-| **SeedFlow** | All 4 frames have non-empty insights. Ethical clearance is derived. No placeholder content. | Engine runs phases. Harness verifies cognitive DEPTH — did real thinking happen or just structure? |
++| **SION Greeter / Intake role** | Confirmed IntentLock and entry provenance are complete | Intake owns readiness; this is not the complete body confined to one stage. |
++| **SeedFlow** | All three required phases and all 43 methodology receipts are evidenced, not just populated frames | SeedFlow owns cognition; Handoff independently checks readiness and evidence. Historical four-frame representations are not a replacement for 13/17/13 processing. |
+ | **SeedLink** | Methodology stack is non-empty. Skills came from CSS Registry. Stack is coherent for the domain. | Engine resolves methodologies. Harness verifies the ASSEMBLY — are these skills appropriate together? |
+ | **PACE** | Team members are real personas (not family stubs). All expert needs addressed or gaps reported honestly. | Engine constructs team. Harness verifies COMPLETENESS — no silent gaps. |
+ | **PersonaSwarm** | Every contribution has substantive reasoning. No summary-only outputs. Contributions follow persona's thinking_patterns. | Engine runs consultation. Harness verifies QUALITY — did personas actually think? |
+@@ -484,12 +530,14 @@
+ 
+ ### LAYER 6: EXECUTION & CONTINUITY HARNESS — The Recovery System
+ 
+-**What it is:** State persistence, crash recovery, and post-mission feedback.
++**What it is:** Execution / Continuity governs approved action, verification, delivery, outcome persistence and continuity handoffs. Checkpoint/recovery infrastructure supports the whole lifecycle under declared owners; it does not reduce this harness to storage alone.
+ 
+ **Why it must exist (the removal test):**
+ Without it, if the system crashes mid-SeedFlow, everything is lost. The mission must restart from zero. With it, the mission resumes from the last completed stage. In a production system processing real missions, this is the difference between reliability and fragility.
+ 
+-**What it owns:**
++**Historical recovery-service sketch:**
++
++Recovery may not reduce the mandatory 43 SeedFlow methodologies, invent fallback success, revive revoked permission or promote mission patterns as validated reusable knowledge. Optional resources can vary only within explicitly authorized requirements. Feedback and durable knowledge admission remain separate. The following unexecuted sketch is source reference, not approval of its reduced-count fallback.
+ 
+ ```
+ ContinuityHarness
+@@ -546,7 +594,7 @@
+ 
+ ### LAYER 7: SUPPORT SYSTEMS — The Organs That Support Organs
+ 
+-These are complete, standalone systems that the harness layers use. They are NOT harness layers themselves — they are services.
++These are historical source-listed standalone/support systems; completeness and deployed behavior are not established by this document revision. They are NOT harness layers themselves — they are services.
+ 
+ ```
+ Security
+@@ -580,7 +628,9 @@
+ 
+ ---
+ 
+-## THE MISSION LIFECYCLE — End-to-End Flow
++## HISTORICAL MISSION PIPELINE — IMPLEMENTATION REFERENCE
++
++This source diagram does not fully show the current prepared-plan approval, action-boundary and all-43 requirements. The current SCIA-governed sequence is: Intake → SeedFlow → Handoff → SeedLink with CSS exposure → Expert Runtime → ExecutionGraph prepared plan → Governance approval → Executor/ToolInvoker/ToolChain → verification/delivery/durable record. SRT1 supplies living continuity across permitted consumers; downstream candidate refinement/admission is separately governed. Do not read the source diagram’s finalization as proof of these omitted obligations.
+ 
+ ```
+ Human submits request
+@@ -704,9 +754,9 @@
+ 
+ ---
+ 
+-## WHAT EXISTS vs WHAT NEEDS TO BE BUILT
+-
+-### EXISTS and COMPLETE (no work needed)
++## HISTORICAL BUILD INVENTORY — NOT A CURRENT ACCEPTANCE REPORT
++
++### Source-reported completion claims — current verification still required
+ 
+ | Component | Files | Status |
+ |---|---|---|
+@@ -741,7 +791,7 @@
+ | Methodology Evolution | `methodology_evolution/` (3 files) | **DONE** |
+ | Recursive Learning | `recursive_learning/` (6 files) | **DONE** |
+ 
+-### NEEDS TO BE BUILT (the harness infrastructure)
++### Source-proposed infrastructure work — not execution instructions
+ 
+ | Component | What It Does | Estimated Scope |
+ |---|---|---|
+@@ -761,7 +811,7 @@
+ | **Error classifier** (Continuity) | Classify failure types | ~100 lines, new file |
+ 
+ **Total new code: ~2,500 lines across ~10 new files**
+-**No existing files need to be rewritten — only extended**
++**The historical extension estimate is not a validated implementation plan. This documentation revision modifies no existing code.**
+ 
+ ### NEEDS CONTENT (stubs)
+ 
+@@ -773,9 +823,9 @@
+ 
+ ---
+ 
+-## WHAT DOES NOT GET BUILT (avoiding over-layering)
+-
+-These are explicitly NOT separate harness layers:
++## SHARED IMPLEMENTATION AND ARCHITECTURAL SEPARATION
++
++The following are historical implementation suggestions, not instructions to eliminate required architectural harness identities. Shared StageConfig code may support separately governed Intake/SeedFlow ports. Security and memory remain distinct functions; no extra peer harness is inferred from a service name.
+ 
+ | Rejected Pattern | Why |
+ |---|---|
+@@ -787,7 +837,7 @@
+ | Per-engine error handling | StageHarness handles errors for ALL stages via recovery_strategy config |
+ | Per-engine logging | StageHarness logs ALL stage transitions uniformly |
+ 
+-**The principle: if the code would be 90% identical to another harness, it's a StageConfig, not a new class.**
++**Current principle: shared code may reduce duplication; ownership, contracts, state rights and acceptance remain independently specified for every required harness. Class layout does not amend SCIA.**
+ 
+ ---
+ 

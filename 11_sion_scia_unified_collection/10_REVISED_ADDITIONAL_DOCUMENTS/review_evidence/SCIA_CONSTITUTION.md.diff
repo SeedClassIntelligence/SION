@@ -1,0 +1,541 @@
+--- original/SCIA_CONSTITUTION.md
++++ revised/SCIA_CONSTITUTION_REVISED.md
+@@ -1,14 +1,46 @@
+-# SCIA Constitution — Architecture Authority Document
+-
+-**Status:** Rebuilt 2026-07-01 directly from the two authoritative source
+-charts provided by William Darnell Jernigan IV ("SCIA — SEED CLASS
+-INTELLIGENCE ARCHITECTURE — THE LIVING INTELLIGENCE ECOSYSTEM" and "SCIA
+-ECOSYSTEM ARCHITECTURE — 34 CORE MODULES," v1.0.0, dated 2025-05-17).
+-These charts supersede every doctrine document previously recovered from
+-git branches (`CLAUDE.md` v1.1, `BUILD.md` v1.0/v1.1) — those are now
+-demoted to secondary/corroborating sources, checked *against* the charts,
+-not the other way around. Where a recovered document's claim was directly
+-contradicted by the charts, the chart wins and the conflict is noted below.
++# SCIA Constitutional Architecture Reference — Revised for the SION Body
++
++**Revised from:** `SCIA_CONSTITUTION.md`. **Edition:** 2026-12-14 r1.
++
++## Governing identity and scope of this revised edition
++
++**SCIA is the architecture. Every module, organ, component, processor, contract, harness, runtime, defensive system, memory system and execution mechanism derives its architectural place and bounded responsibility from SCIA. Everything is governed by SCIA.**
++
++SCIA retains its independent identity as Seed-Class Intelligence Architecture and protocol. It also dwells within SION as creative and governing intelligence. SION is the complete embodied intelligent entity—the body containing its operational anatomy. The feminine creates and governs; the masculine embodies, executes and manifests. These complementary principles do not divide architectural authority or make SION a competing governor.
++
++Greeter and Executor are internal SION roles. The entity has cognition, planning, governance, memory and action through its respective SCIA-derived organs; a restriction on Greeter or Executor does not deny those capabilities to the whole body. Master coordinates one-plus-eight harness participation; Governance evaluates permission; neither creates another governing architecture. Harness, organ, runtime and provider remain distinct classifications.
++
++The Original Seed supplies the originating vision and spiritual, moral and ethical foundation. SRT1 preserves living continuity and supports reflection/alignment; it is not the source of that foundation or the governor of SCIA. External tools and models participate through authorized boundaries, not as the source of SCIA or SION identity.
++
++This is a user-directed documentation revision dated 2026-12-14, revision 1. Original source files, historical editions and code remain unchanged. It does not amend a separate frozen authority file, select a canonical runtime, activate defensive functions or certify deployed behavior. Historical paths, counts, test results and readiness claims retained below are source evidence, not newly verified facts. Exact unresolved component interfaces remain explicit rather than being invented.
++
++## Harness and responsibility map within SION
++
++| Harness | Bounded responsibility |
++|---|---|
++| Master | Runtime coordination, activation, lawful transitions, contract routing, custody, failure and finalization |
++| Governance | SCIA-derived law, permission, boundaries and approval evaluation |
++| Intake | Admission, clarification, confirmed intent and Greeter interaction |
++| SeedFlow Cognitive | Mandatory three-phase cognition and all 43 methodologies, with 13/17/13 evidence |
++| Handoff / Package | Completed-cognition readiness, provenance and validated transfer |
++| CSS Registry | Governed asset discovery and eligible exposure |
++| SeedLink Assembly | Post-cognition intelligence extraction/selection/coupling and stack assembly within its documented boundaries |
++| Expert Runtime | Selected MI/MKH/MIKH, methodologies and experts; bounded consultation and synthesis |
++| Execution / Continuity | Approved action through Executor and tool mechanisms, verification, delivery, durable outcome and continuity handoffs |
++
++CSS exposes; SeedLink selects; Expert Runtime applies and synthesizes; ExecutionGraph prepares the immutable plan and retains append-only trace; Governance approves the exact plan scope; Executor dispatches through ToolInvoker/ToolChain. Actual runtime classes may implement shared infrastructure, but class reuse does not erase the nine architectural jurisdictions. No extra harness is created by the names SION, ExecutionGraph, provider, memory, reflection or regeneration.
++
++## Living continuity, evidence and growth
++
++Regular SRT1 maintains a Living Continuity State: originating/active intent with lineage, decisions, corrections, constraints, established content, unresolved work, seeds, branches and continuation points. Proposed changes are validated before state commit. Consumers pull relevant context and may receive bounded corrective notices during active work. Post-run reflection is an additional use, not SRT1’s entire role. This follows the inspected regular [SRT1 repository](https://github.com/SeedClassIntelligence/SRT1/tree/b3722b319ea5319bb33c553db4db69134cb8231f); it is not SRT1 Core.
++
++A continuity notice can inform developing cognition without authorizing a tool, altering a sealed plan or becoming a Governance verdict. Each receiving owner remains responsible for its own work. SRT1’s validated persistent continuity state is distinct from admission of reusable intelligence. Failure evidence must be preserved even though failed or unverified claims are not promoted as validated knowledge.
++
++Execution planning precedes exact-plan approval; material plan changes require a new version and approval. Active mission completion requires its actual verification/disposition, required handoffs and durable terminal record. Separately governed refinement and candidate admission may continue visibly after live completion unless the mission itself requires them as deliverables. ACES, ACES RN and ACES RM retain distinct identities pending their dedicated specifications; this revision does not redefine or merge them. Reusable candidates require substantive validation and applicable Governance permission before registry/memory admission.
++
++# SCIA Constitutional Architecture Reference — Revised SION Embodiment Edition
++
++**Source lineage:** chart-derived reconstruction dated 2026-07-01. This revised documentation edition is dated 2026-12-14 r1 and follows the founder’s current SCIA/SION direction. Chart names, source paths and historical discrepancies remain reference evidence; this copy does not silently replace or amend a separate frozen Constitution file, elevate every chart over current founder direction or establish new defensive permissions.
+ 
+ **Creator:** William Darnell Jernigan IV — Patent USPTO #63/827,977
+ 
+@@ -31,18 +63,18 @@
+ 
+ ## Deployment Modes — deep blueprint: "SCIA Deployment & Agnostic Architecture," supersedes overview-chart summary
+ 
+-1. **Native Sovereign Mode** — SCIA owns the full flow, SION is active, full authority. Use when: complete control, sovereign operations, sensitive missions.
+-2. **Overlay Mode** — SCIA overlays external LLMs or host systems as a filter and governance layer. Use when: enhancing existing systems without rebuilding. **Fuller traversal now specified:** External LLM/Host Intake → SeedFlow Overlay Filter → Structured Substrate → LLM Reasoning → SCIA Validation (SRT1 + SeedLink) → Optional Execution Path. "SCIA overlays and governs without owning the host system."
++1. **Native Sovereign Mode** — SCIA owns the full flow, SION is the complete body, operating under SCIA with bounded internal permissions. Use when: complete control, sovereign operations, sensitive missions.
++2. **Overlay Mode** — SCIA overlays external LLMs or host systems as a filter and governance layer. Use when: enhancing existing systems without rebuilding. **Fuller traversal now specified:** External LLM/Host Intake → SeedFlow Overlay Filter → Structured Substrate → LLM Reasoning → validation by the responsible cognitive/quality owner plus applicable Governance controls, with SRT1 continuity findings → Optional Execution Path. "SCIA overlays and governs without owning the host system."
+ 3. **Standalone Organ Mode** — any organ (e.g. SRT1, SeedFlow, Signature) deployed independently. Use when: adding SCIA capability into any environment with minimal impact.
+ 4. **Composed Mode** — a subset of organs composed together for a specific use case. Use when: targeted deployment with modular requirements.
+ 
+-**Implication for every "nothing bypasses X" rule below:** those rules are stated for Native Sovereign Mode, the default. Overlay/Standalone/Composed modes are explicit, sanctioned exceptions, not violations — a system running SRT1 standalone without SION is not "broken," it's a supported deployment mode.
++**Implication for every "nothing bypasses X" rule below:** those rules are stated for Native Sovereign Mode, the default. Overlay/Standalone/Composed profiles require their own explicit scope and contracts; they do not inherit a blanket waiver of required native-mission controls — a system running SRT1 standalone without SION is not "broken," it's a supported deployment mode.
+ 
+ ### Architectural agnosticism (provider-independent)
+ `SCIA Organs (sovereign logic & structure: Structure, Methodology, Personas, Execution, Reflection, Memory, Integrity, Regeneration) ↔ Agnostic Interface Layer (LLM Interface: Standards, Abstraction, Protocols, Adapters) ↔ External LLMs/Providers (knowledge & language organs: OpenAI, Anthropic, Google, Open Source, Future Models)`. "SCIA does not depend on any single provider or model."
+ 
+ ### Standalone organ examples (plug-and-play)
+-SRT1 (Continuity & Enforcement), SeedFlow (Structuring Filter), Seed Signature (Integrity & Identity), ACES RM (Regeneration Engine), Memory (Standalone Memory). "Each organ can be deployed independently to enhance any system."
++SRT1 (Living Continuity and Bounded Correction), SeedFlow (Structuring Filter), Seed Signature (Integrity & Identity), ACES RM (Regeneration Engine), Memory (Standalone Memory). "Each organ can be deployed independently to enhance any system."
+ 
+ ### Interoperability principles
+ Provider Agnostic, Model Agnostic, Runtime Agnostic, Environment Agnostic, Modular & Composable, Secure by Design, Doctrine Governed, Signature Required.
+@@ -59,14 +91,14 @@
+ **The State Machine is real, is exactly what SeedFlow/ExecutionGraph/SRT1/SSP's blueprints all referenced as an integration point, and it is S0–S10 (11 states) — confirmed, not S0–S9.** SRT1's own blueprint was simply abbreviated (it stopped at S9). This dedicated blueprint is the tie-breaker and is now the authoritative runtime sequence.
+ 
+ ```
+-S0  Intake / Mission Start     — receive mission, intent lock, initial context     — Owner: SION Node
++S0  Intake / Mission Start     — receive mission, intent lock, initial context     — Owner: SION Greeter / Intake role
+ S1  Structured Understanding   — decompose mission, extract context/entities       — Owner: SeedFlow Engine (P1–P3)
+ S2  Intelligence Commitment    — map methodologies, create intelligence substrate  — Owner: SeedLink Mesh
+ S3  Persona Realization        — activate or construct specialists                — Owner: PersonaSwarm / Auto Persona
+ S4  Execution Planning         — build execution map, dependencies, rollback       — Owner: Execution Graph
+ S5  Authorization Gate (ENFORCED) — risk check, policy compliance, signature check — Owner: Gate System
+ S6  Action Execution           — execute via tools/functions, orchestrate chains   — Owner: Tool Invoker / ToolChain Manager
+-S7  Reflection & Enforcement   — monitor, detect drift, enforce alignment          — Owner: SRT1 Reflection/Enforcement
++S7  Outcome Reflection         — interpret completed evidence and continuity       — Owner: SRT1 within its bounded role; other validators retain acceptance duties
+ S8  Memory Commit              — write validated outcomes to memory                — Owner: Memory System
+ S9  Regeneration               — refine raw data into structured assets            — Owner: ACES RM / DataCraft
+ S10 Evolution (Reconstitution) — evolve knowledge, strengthen capabilities         — Owner: Cognitive Reconstitution
+@@ -93,7 +125,7 @@
+ ```
+ **UIE's "Sig-3 Intelligence Engine" self-description = SIG-3 = the Intelligence Extraction/SeedLink stage — confirms UIE is the engine underlying SeedLink's DNA-extraction step.** Triple-confirmed by "SCIA Intelligent Architecture — Full Organism Map v2.0," which also resolves **SIG-7 = Griot Wisdom (Knowledge Archive, part of Active Memory)** — matching "Griot Knowledge" from the Metacognitive Engine's inputs. Full chain now: SIG-0 (Root of Identity) → SIG-1 (SION) → SIG-2 (SeedFlow) → SIG-3 (SeedLink) → SIG-4 (PersonaSwarm) → SIG-5 (ExecutionGraph) → SIG-6 (SRT1/Validation) → SIG-7 (Griot Wisdom/Active Memory). **SIG-8 still unresolved** — not found in any blueprint read so far.
+ 
+-**Transition rules:** must follow defined order; no forward skipping; S5 must pass for execution to proceed; SRT1 can interrupt and redirect any state; every cycle must end in S8 (Memory Commit); Evolution (S10) is continuous and never skipped.
++**Transition rules:** must follow defined order; no forward skipping; S5 must pass for execution to proceed; SRT1 may emit validated continuity findings/corrective context; Master and responsible owners route any required lifecycle change under applicable permission; every cycle must end in S8 (Memory Commit); Growth work is separately tracked; required mission obligations cannot be skipped, while candidate evolution may remain visibly pending after a truthful durable terminal record.
+ 
+ **Cross-cutting systems (active across ALL states, not sequential stages):** SRT1 Continuity & Enforcement, Seed Signature Protocol, Memory Systems (Reflex/Regenerative/Lineage), LLM Interface (external, connected when needed).
+ 
+@@ -112,7 +144,7 @@
+ 
+ 1. **Sovereignty** — SCIA owns structure, not the LLM.
+ 2. **Separation** — Planning is not execution.
+-3. **Enforcement** — Nothing bypasses SRT1 (in Native Sovereign Mode).
++3. **Governed continuity** — Required SRT1 interfaces preserve mission continuity; this does not give SRT1 authority to replace cognition, Governance or every substantive validation.
+ 4. **Memory Truth** — No learning without memory write.
+ 5. **Integrity** — All critical transitions must be signed.
+ 6. **Agnosticism** — No dependency on a single provider or model.
+@@ -121,11 +153,11 @@
+ 
+ **Two cooperating systems, distinct roles, controlled connections:**
+ 
+-- **System A — Runtime Organism (Execution Intelligence).** SION → SeedFlow → SeedLink → PersonaSwarm+APC → ExecutionGraph → ToolInvoker+ToolChain. Thinks, plans, acts in real time. **Does NOT** handle long-term evolution, create new methodologies, decide what to learn, or modify architecture.
++- **System A — Runtime functions within the SION body.** Greeter/Intake → SeedFlow → Handoff → SeedLink with CSS exposure → Expert Runtime/PersonaSwarm and documented APC gap handling → ExecutionGraph → Governance approval → Executor/ToolInvoker+ToolChain. Thinks, plans, acts in real time. **Does NOT** handle long-term evolution, create new methodologies, decide what to learn, or modify architecture.
+ - **System B — Metacognitive & Autopoietic Engine (Growth Intelligence).** The Evolution System's full internal chain (see Evolution System section). Learns, heals, evolves over time. **Does NOT** make real-time decisions, execute missions, override runtime authority, or inject unvalidated changes.
+ 
+ **The Law of Separation:** "Execution and evolution are different functions — both are essential — neither may violate the other's boundaries."
+-**The Law of Connection:** "Only validated intelligence crosses the boundary — the organism remains sovereign, coherent, and self-improving." All transfers between the two systems are Signed, Validated (SRT1), Logged, and Authorized.
++**The Law of Connection:** "Only validated intelligence crosses the boundary — the organism remains sovereign, coherent, and self-improving." Transfers preserve required signatures, lineage and logs. The responsible substantive validator and Governance permission boundary remain explicit; SRT1 continuity validation does not automatically validate every candidate’s truth or admit reusable assets.
+ 
+ **Practical implication for code reconciliation:** nothing in the live runtime path (`mission_runner.py` and its processors) should ever call directly into growth-system code (`aces_rm/`, `datacraft/`, `cognitive_reconstitution/`, `methodology_evolution/`), and nothing in the growth system should ever be able to make a live execution decision. This formalizes and generalizes the "does NOT influence runtime decisions" boundary already found specifically on the Evolution System.
+ 
+@@ -158,15 +190,15 @@
+ - **Interface Organs** — external connection points
+ - **Authority Organs** — control, governance, permission
+ 
+-Not yet mapped: which of the 13 organs falls into which category precisely (the source blueprint shows organ boxes grouped visually by section, not explicitly tagged with one of these six type-labels each). Worth doing as a follow-up pass — this taxonomy could usefully clarify, for example, that SION is both a Core Organ and an Authority Organ simultaneously, or that ExecutionGraph is Core but ToolInvoker/ToolChain are Execution specifically.
++Not yet mapped: which of the 13 organs falls into which category precisely (the source blueprint shows organ boxes grouped visually by section, not explicitly tagged with one of these six type-labels each). Worth doing as a follow-up pass — this taxonomy could usefully clarify, for example, that SION Greeter/Executor are internal roles while SION itself is the whole embodied entity, or that ExecutionGraph is Core but ToolInvoker/ToolChain are Execution specifically.
+ 
+ ---
+ 
+ ## Module Definitions
+ 
+-### 1. SION — **LOCKED** (deep blueprint: "SION — Mission Authority & Entry Organ")
+-
+-"The system gate. The first judge. The origin of authority." Transforms raw input into structured intent, establishes mission identity (Sig-0), authorizes the system to proceed.
++### 1. SION Entity and Its Greeter / Intake Role — Historical Entry-Organ Blueprint
++
++SION is the body. Its Greeter/Intake function structures incoming intent and preserves mission identity. It does not originate authority independently of SCIA. Any admission/permission decision is evaluated through the responsible SCIA-governed boundary, rather than inferred from input capture or a signature.
+ 
+ **Purpose:** receive all input (nothing bypasses SION); lock intent, remove ambiguity; classify mission and define execution profile; establish authority and lineage (Sig-0); prepare and protect the mission for the system.
+ 
+@@ -186,24 +218,24 @@
+ 
+ **Output — Cognitive Handoff Package (six parts):** Locked Intent, Classification, Execution Profile, Constraints, Sig-0 Signature, Initial Context.
+ 
+-**Does not own:** methodology execution, methodology selection, persona activation, deep cognition (delegates cognition to SeedFlow).
++**Greeter/Intake role does not own:** methodology execution, stack selection, persona activation or expert cognition. Those functions exist elsewhere within the complete SION entity, under SCIA. This is not a prohibition on SION possessing intelligence through its organs.
+ 
+ **Relationships:** SeedFlow (receives structured intent/constraints), SeedLink (dependency on classification/intent), PersonaSwarm (activated based on mission type/depth), SRT1 (monitors SION outputs for drift/corruption), Signature System (Sig-0 is the root of all signatures), Memory System (stores SION intent lineage/outcomes), ACES RM/DataCraft (use SION lineage for refinement/expansion).
+ 
+ **Reconciliation required:** neither existing code implementation (`core_architecture/sion/` — dead; `harness/sion_orchestrator.py` — live, structured differently) implements the Sig-0/Authority-Class(A0–A4)/Risk-Category framework this blueprint specifies. The earlier-established "owns the beginning and end of the lifecycle" framing is only half-confirmed by this diagram — it details the opening/authorization side thoroughly (Sig-0, 7-step cycle) but not explicit closing-side authority; check the SCIA Execution Authority Model blueprint before assuming that part carries forward unchanged.
+ 
+-### 2. SeedFlow — **LOCKED** (deep blueprint, supersedes overview-chart summary)
+-
+-**Role:** "the thinking engine of SCIA." Transforms raw, ambiguous, unstructured input into structured understanding, validated reasoning, and execution-ready intent. Enforces SRT1 truth at every stage, prepares intelligence for SeedLink coupling, and ensures nothing unprocessed enters deeper layers of the system.
++### 2. SeedFlow — **Source blueprint reference — reconciled below** (deep blueprint, supersedes overview-chart summary)
++
++**Role:** "the thinking engine of SCIA." Transforms raw, ambiguous, unstructured input into structured understanding, validated reasoning, and execution-ready intent. Preserves source/evidence checks and SRT1 continuity at each defined integration point, prepares intelligence for SeedLink coupling, and ensures nothing unprocessed enters deeper layers of the system.
+ 
+ **Role in the organism:**
+ - Receives only authorized input from SION
+ - Structures cognition in three progressive phases
+-- Enforces SRT1 truth at every stage
++- Preserves source/evidence checks and SRT1 continuity at each defined integration point
+ - Outputs structured need, context, and execution intent to SeedLink
+ - Feeds understanding to memory for future evolution
+ 
+-**Core principles:** nothing bypasses cognition; all understanding is structured; truth before speed; context is everything; reasoning is evidence-driven; outputs are explicit and traceable; SRT1 governs all cognitive movement.
++**Core principles:** nothing bypasses cognition; all understanding is structured; truth before speed; context is everything; reasoning is evidence-driven; outputs are explicit and traceable; SCIA governs all cognitive movement; SRT1 preserves continuity through defined context and correction interfaces.
+ 
+ **Inputs (all arrive via SION):** User Input (natural language/files/requests), System-Triggered Input (internal events/schedules/autonomous signals), SCM Input (human-AI co-creation), External Systems (APIs/services/integrations), Environment Signals (changes/events/telemetry), Memory Context (retrieved history/patterns).
+ 
+@@ -213,7 +245,7 @@
+ 
+ **What SeedFlow is NOT:** not a knowledge lookup, not a solver, not a guesser, not a yes/no router, not an executor, not a bypass around truth.
+ 
+-**Key capabilities:** deep contextual understanding, multi-layer reasoning, ambiguity resolution, truth & evidence validation (SRT1), scenario & outcome modeling, constraint & risk mapping, objective & strategy formation, execution preparation, traceable cognitive mapping, memory integration.
++**Key capabilities:** structured understanding, reasoning, ambiguity resolution, evidence validation by the cognitive owner, scenario/constraint/risk analysis, execution-relevant requirements, traceable cognition and permitted memory/continuity context. These capabilities do not absorb downstream asset selection, immutable execution planning or action authority.
+ 
+ #### The 3-phase cognitive pipeline
+ 
+@@ -235,11 +267,11 @@
+ 3. Constraint Engine — apply all known constraints, rules, policies, boundaries
+ 4. Scenario Explorer — build alternative scenarios and potential outcomes
+ 5. Evidence Evaluator — score quality, confidence, source trust
+-6. SRT1 Truth Validator — validate all conclusions/assumptions/inferences against SRT1
++6. Evidence and continuity check — the responsible cognitive validator evaluates conclusions/assumptions/inferences against evidence; SRT1 supplies relevant context and corrections.
+ 
+ **Loop:** if truth score < threshold → re-evaluate or request more information.
+ 
+-VRM output package: causal relationships, constraints & boundaries, scenario outcomes, evidence scores, truth validation results (SRT1), risk & opportunity map.
++VRM output package: causal relationships, constraints/boundaries, scenario outcomes, evidence scores and substantive reasoning-validation findings, with relevant SRT1 continuity context and corrections; risk/opportunity map.
+ 
+ **Phase 3 — PREPARE ("how should we execute?")** → output: **ERI (Execution-Ready Intent)**
+ 1. Objective Clarifier — define exact outcomes and success criteria
+@@ -257,7 +289,7 @@
+ 
+ **Enforcement rules:**
+ 1. No output is produced without a full understanding attempt.
+-2. No reasoning is accepted without SRT1 validation.
++2. Reasoning requires its owner’s evidence/quality validation; applicable SRT1 continuity checks preserve intent and corrections without becoming a universal truth oracle.
+ 3. No intent is finalized with unresolved critical ambiguity.
+ 4. All assumptions must be explicit and validated.
+ 5. Confidence must be scored for every conclusion.
+@@ -270,7 +302,7 @@
+ |---|---|
+ | SION | Provides authorized, locked input only |
+ | Memory System | Provides history, patterns, and lessons |
+-| SRT1 Enforcement | Validates truth at every reasoning step |
++| SRT1 continuity | Supplies validated continuity context and drift/correction findings; does not replace substantive cognitive validation or Governance. |
+ | SeedLink | Receives structured need and ERI |
+ | **State Machine** | Uses context for transition decisions |
+ | Execution System | Receives ERI for planning and execution |
+@@ -282,7 +314,7 @@
+ 
+ **Reconciliation note:** this blueprint's 3-phase / UCS→VRM→ERI structure is a real, specific pipeline that does not match the live code's `SeedFlowPhaseExecutor` (which runs 43 methodology-bank lookups across SF1/SF2/SF3, not these six named sub-components per phase). The 43-methodology mechanism may be *how* Decomposition/Relationship-Mapping/etc. get executed under the hood, or it may be a separate, superseded design — needs your call once more organs' blueprints are in and the full reconciliation pass starts.
+ 
+-### 3. SeedLink — **LOCKED** (deep blueprint: "SeedLink — Methodology Intelligence & Coupling Engine", supersedes overview-chart summary)
++### 3. SeedLink — **Source blueprint reference — reconciled below** (deep blueprint: "SeedLink — Methodology Intelligence & Coupling Engine", supersedes overview-chart summary)
+ 
+ "We don't just select. We extract. We reveal true intelligence DNA." Retrieves, decomposes, extracts, validates, and couples intelligence DNA from **any human knowledge source** — not just a pre-built methodology bank — and binds it to the right expert-type.
+ 
+@@ -300,13 +332,13 @@
+ 
+ **Output — CoupledStackEntry (CSE), six parts:** Intelligence DNA (4-organ model), Expert-Type Coupling (match profile), Fit Score & Justification, Applicability Map, Constraints & Boundaries (when NOT to use), Lineage & Trace.
+ 
+-**Does not own:** methodology execution (SeedFlow's job), persona construction (Auto Persona Constructor's job), persona activation (PersonaSwarm's job).
+-
+-**RESOLVED — the extraction engine is the Universal Intelligence Engine (UIE), a distinct confirmed subsystem, not SeedLink itself.** The dedicated UIE blueprint confirms the archived Universal Intelligence Ingestion Engine proof-of-concept (`scia_isolated/_archive/universal_intelligence_ingestion_poc/`) is real, intended architecture — matching all 8 originally-uploaded modules stage-for-stage, not a disconnected experiment. Per UIE's own integration diagram, **SeedLink is UIE's "Connector,"** not the extraction engine. See UIE's entry below. Full detail: `scia_isolated/core_architecture/seedlink/CLAUDE.md`, `scia_isolated/_archive/universal_intelligence_ingestion_poc/CLAUDE.md`.
+-
+-### 4. Persona System — **LOCKED** (two deep blueprints, supersedes overview-chart summary)
+-
+-**No separate "PACE" organ exists** — confirmed again by both deep blueprints below. There is no third, separate PACE organ. Live code's `harness/pace_processor.py` implements (part of) Auto Persona Constructor's role, not a fourth, independent organ.
++**Does not own:** mandatory SeedFlow cognition, final Expert Runtime application/synthesis, independent persona construction or external action. Selection/coupling belongs to SeedLink; the documented APC gap path handles candidate construction and Expert Runtime realizes the selected stack.
++
++**Extraction subsystem mapping remains to be reconciled:** the source associates UIE with extraction and SeedLink with connection/coupling. That relationship does not remove SeedLink’s documented selection/assembly responsibility or establish SRT1 orchestration. The dedicated UIE blueprint confirms the archived Universal Intelligence Ingestion Engine proof-of-concept (`scia_isolated/_archive/universal_intelligence_ingestion_poc/`) is real, intended architecture — matching all 8 originally-uploaded modules stage-for-stage, not a disconnected experiment. Per UIE's own integration diagram, **SeedLink is UIE's "Connector,"** not the extraction engine. See UIE's entry below. Full detail: `scia_isolated/core_architecture/seedlink/CLAUDE.md`, `scia_isolated/_archive/universal_intelligence_ingestion_poc/CLAUDE.md`.
++
++### 4. Persona System — **Source blueprint reference — reconciled below** (two deep blueprints, supersedes overview-chart summary)
++
++**PACE is a historical implementation/source label requiring an explicit mapping.** The supplied sources differ about its relationship to APC, selection, construction and activation. This revision does not create a peer organ, merge PACE/APC or declare a source code path canonical. Preserve each function under its documented owner until the dedicated interfaces are reconciled.
+ 
+ **PersonaSwarm — "Specialist Realization & Collaboration Engine."** "We don't just activate personas. We orchestrate specialist intelligence." Receives the CoupledStackEntry from SeedLink, realizes required expert intelligence as an adaptive swarm, orchestrates reasoning/collaboration/resolution/integration to produce a UnifiedIntelligencePackage (UIP).
+ 
+@@ -318,12 +350,12 @@
+ **Auto Persona Constructor (APC) — "Capability Gap & Specialist Creation Engine."** Automatically designs, constructs, validates, and deploys new expert personas only when a required capability doesn't exist. "Every persona is born with purpose, boundaries, skills, and integrity."
+ 
+ - 10-step operation flow: Receive Requirement → Check Existing Registry → Identify Capability Gap → Design Blueprint → Build Provisional Persona → Validate & Test (4 dimensions: Domain/Reasoning/Communication/Constraint) → Sign & Authorize (Seed Signature Sig-N + SRT1) → Store & Register → Integrate into PersonaSwarm → Feedback & Evolve.
+-- Does NOT create: duplicates, general-purpose/weak personas, unverifiable/unsafe personas, personas outside allowed domains, personas without SRT1 approval.
++- Does NOT create: duplicates, general-purpose/weak personas, unverifiable/unsafe personas, personas outside allowed domains, personas without the required substantive validation, eligibility and Governance admission evidence; SRT1 continuity findings may support that evidence but do not replace approval.
+ - Full detail: `scia_isolated/genesis/CLAUDE.md`.
+ 
+ **Together:** "Ensure the right expertise exists and is activated for every mission."
+ 
+-### 5. Execution Graph — **LOCKED** (deep blueprint: "ExecutionGraph — Planning Skeleton & Traceability Engine", supersedes overview-chart summary)
++### 5. Execution Graph — **Source blueprint reference — reconciled below** (deep blueprint: "ExecutionGraph — Planning Skeleton & Traceability Engine", supersedes overview-chart summary)
+ 
+ "A plan without a graph is a guess. A graph without trace is a risk." Converts execution-ready intent (ERI) into a dependency graph of actions, decisions, and verifications — defines the "what, when, how, and why" before any action executes.
+ 
+@@ -335,13 +367,13 @@
+ 
+ **Enforcement:** no execution without a valid, signed, re-validated ExecutionGraph; all high-risk steps must have rollback defined; SRT1 violations block plan activation.
+ 
+-**Owns:** Dependency Graph Creation, Action Sequencing, Branching & Decisions, Risk Tagging, Rollback & Compensation, Verification Integration, Resource & Tool Mapping, Traceability & Lineage, Plan Adaptation, Signature & Integrity.
++**Owns:** Plan graph construction, dependencies, action sequencing, risk/rollback/verification design and plan/trace lineage. Plan adaptation creates a new version and requires reauthorization when material. ExecutionGraph designs compensation; the approved execution mechanisms perform and verify it. Signing/integrity services support the graph without granting execution permission.
+ 
+ **Note:** references "State Machine" as an integration (tracks plan state transitions) — same unresolved entity flagged in SeedFlow's blueprint. A dedicated State Machine blueprint exists, not yet read. Full detail: `scia_isolated/execution_domain/CLAUDE.md`.
+ 
+ **Reconciliation:** no code in the current tree implements this node/edge/risk-tagging graph model — confirmed substantial gap, not just a missing-folder issue.
+ 
+-### 6. Execution System — **LOCKED** (deep blueprint: "Execution System — ToolInvoker + ToolChain Engine", supersedes overview-chart summary)
++### 6. Execution System — **Source blueprint reference — reconciled below** (deep blueprint: "Execution System — ToolInvoker + ToolChain Engine", supersedes overview-chart summary)
+ 
+ "We plan intelligently. We execute precisely. We deliver real-world results." Transforms execution-ready intent and plans into real-world actions through atomic tool invocations and intelligent chaining.
+ 
+@@ -363,38 +395,32 @@
+ 
+ **Reconciliation — urgent:** `world_actions/world_actions_executor.py` has a confirmed command-injection vulnerability (`shell=True` on weakly-validated input) per the Master Architecture Audit. This must be fixed before this blueprint's safety/permission-enforcement claims can be honestly true of the live code. Full detail: `scia_isolated/tool_ecosystem/CLAUDE.md` (also copied to `world_actions/CLAUDE.md`, this organ's split folder).
+ 
+-### 7. SRT1 — **LOCKED** (deep blueprint: "SRT1 Enforcement System — Cross-Layer Enforcement & Continuity Engine", supersedes overview-chart summary)
+-
+-"SRT1 observes, protects, corrects, and enforces truth, integrity, and alignment across the entire intelligence lifecycle." "The conscience, shield, and governor of SCIA."
+-
+-**Authority:** "SRT1 authority supersedes all lower layers when a violation or risk is detected. NO EXCEPTION."
+-
+-**The S0–S9 master state machine — likely THE "State Machine" referenced by SeedFlow and ExecutionGraph's blueprints.** SRT1 is embedded at every stage of what appears to be the full runtime lifecycle:
+-
+-| State | Name | SRT1 Intervention |
++### 7. SRT1 — Living Continuity Organ Under SCIA
++
++SRT1 preserves the continuity of developing cognition within SION and can also be deployed independently under a bounded integration profile. SCIA governs SRT1. The Original Seed supplies the foundation; SRT1 does not become its source, the governor of SCIA, a universal truth oracle, key custodian or execution authorizer.
++
++**Owns:** its Living Continuity State and validated state-delta workflow; originating/active intent lineage; decisions, corrections, constraints, unresolved items, seeds, branches and continuation points; relevant context retrieval; bounded corrective notices; reflection over completed evidence within its specification.
++
++**Does not own:** other organs’ cognition, final truth adjudication, constitutional permission, tool dispatch, plan mutation, irreversible history rewriting or automatic reusable-knowledge admission.
++
++| Lifecycle concern | SRT1 contribution | Responsible acceptance/control owner |
+ |---|---|---|
+-| S0 | Intake | Validate intent & boundaries |
+-| S1 | Structure | Check logic completeness |
+-| S2 | Intel Commitment | Verify method alignment |
+-| S3 | Persona Realization | Assess persona fit; trigger APC if insufficient |
+-| S4 | Execution Planning | Validate plan integrity |
+-| S5 | Authorization Gate | Support gate evaluation; flag risk/policy conflicts |
+-| S6 | Action Execution | Monitor in real time; detect drift/abuse |
+-| S7 | **Reflection & Enforcement** | Analyze results; enforce corrections & realign |
+-| S8 | Memory Commit | Validate memory content; block corrupt writes |
+-| S9 | Regeneration | Verify evolution safety |
+-
+-**RESOLVED CONFLICT — Reflection is not a separate organ, confirmed again and now precisely located: it is S7 specifically ("Reflection & Enforcement").** Contradicts the recovered `BUILD.md`/`CLAUDE.md v1.1` law "SRT1 ≠ Reflection" and live code's separate `core_architecture/reflection/` module — the chart wins.
+-
+-**Five enforcement actions:** State Blocking, Execution Halt, Rollback Control, Realignment Injection, Memory Enforcement.
+-
+-**Six intervention outcomes (in order of escalation):** Allow → Correct → Replan (return to S4) → Rollback → Escalate (human/higher authority) → Halt.
+-
+-**Owns:** Reflection (as S7), Continuity Tracking, Drift Detection, Seed Recovery, Realignment, Enforcement Injection, Cross-Layer Influence. Standalone Deployable (see Deployment Modes).
+-
+-**Reconciliation:** cross-check the S0–S9 sequence against the dedicated `SCIA STATE MACHINE.webp` blueprint (not yet read). Full detail: `scia_isolated/security/CLAUDE.md`.
+-
+-### 8. Memory System — **LOCKED** (deep blueprint: "SCIA Memory + Regeneration System", supersedes overview-chart summary)
++| Intake and clarification | Preserve source-linked intent, corrections and unresolved questions | Intake and Governance for their respective boundaries |
++| SeedFlow / expert cognition | Supply relevant context and corrective notices | SeedFlow / Expert Runtime validate their work |
++| Assembly | Preserve requirements and continuity findings | SeedLink selects; CSS exposes |
++| Planning | Preserve intent/decision context and surface discrepancies | ExecutionGraph owns plan; Governance approves |
++| Action | Observe attributable outcomes/continuity signals through permitted interfaces | Executor/ToolInvoker/ToolChain and current action boundary |
++| Outcome / reflection | Interpret completed immutable evidence and preserve continuation | Execution/Continuity and designated verification owners |
++| Persistent continuity | Validate and commit SRT1’s own state with retained event lineage | SRT1 within its declared state/custody boundary |
++| Reusable knowledge | Supply source-linked findings as evidence | Substantive Validation + Governance + authorized store |
++
++The source’s broad override/state-block/rollback labels are not adopted as independent SRT1 powers in this edition. A finding may trigger the prescribed escalation or lawful loop; required lifecycle transitions belong to Master and their responsible owners. Bounded corrective context can influence developing cognition without rewriting sealed artifacts or granting permission.
++
++The regular SRT1 repository and its dedicated Master Build Specification supply the concrete continuity reference. Remaining work is consumer/interface binding and operational evidence, not inventing another SRT1 architecture or conflating SRT1 Core.
++
++
++
++### 8. Memory System — **Source blueprint reference — reconciled below** (deep blueprint: "SCIA Memory + Regeneration System", supersedes overview-chart summary)
+ 
+ "The metabolic layer: remember, refine, regenerate, evolve." "Memory gives SCIA continuity. Regeneration makes it better."
+ 
+@@ -403,17 +429,17 @@
+ 2. **Regenerative Memory (long-term)** — cross-session learning, durable intelligence. Lives in Memory System (S8) — ACES RM Storage, Encrypted Persistence.
+ 3. **Lineage Index (provenance)** — origin tracking, knowledge graph, dependency chain, evolution history. Lives in Lineage Registry — Graph DB/Index, Signature Anchored.
+ 
+-**Data model (four-layer pyramid, adds a layer not in the overview):** Reflex Memory, Regenerative Memory, Lineage Index, plus **Signature Anchor** (integrity layer — Sig-0 chain, checksums, trust anchors, permanent/immutable, tamperproof Signature DB).
+-
+-**Memory flow through the lifecycle:** Pre-Run Injection (before S1, via SRT1) → Mid-Run Injection (via SRT1, drift correction) → Post-Run Commit (at S8, SRT1-validated + signed).
+-
+-**Memory principles:** nothing is written without validation; failed/unverified execution ≠ memory; memory must be structured, not raw; every memory has lineage and author; intelligence compounds through regeneration.
+-
+-**Enforcement (SRT1 rules):** Gatekeeper, Validate, Sanitize, Structure, Sign, Lock.
++**Data model (four-layer pyramid, adds a layer not in the overview):** Reflex Memory, Regenerative Memory, Lineage Index, plus **Signature Anchor** (integrity layer — Sig-0 chain, checksums, trust anchors, append-only/versioned as required, tamper-evident signature/lineage storage with verifiable integrity).
++
++**Memory flow:** permitted pre-/mid-run context retrieval and bounded continuity notices; validated SRT1 continuity deltas commit to their own store; terminal mission evidence persists under its owner; reusable knowledge admission separately requires substantive validation and applicable Governance permission. Required signatures support integrity, not universal truth.
++
++**Memory principles:** preserve actual outcomes and failure evidence in their appropriate immutable record; failed/unverified claims are not admitted as validated reusable knowledge. Working context, SRT1 continuity state, evidence custody and durable knowledge admission have distinct rights. Required records retain source/author lineage; raw evidence may be retained as evidence without promotion to truth.
++
++**Memory controls:** each named owner validates its class of state/artifact; Governance evaluates applicable permission; signature and persistence services provide integrity/custody. SRT1 validates its own continuity deltas, not all memory classes by default.
+ 
+ "Memory is the seed. Regeneration is the soil. Evolution is the harvest." Full detail: `scia_isolated/memory/CLAUDE.md`.
+ 
+-### 9. Seed Signature Protocol (SSP) — **LOCKED** (deep blueprint, supersedes overview-chart summary)
++### 9. Seed Signature Protocol (SSP) — **Source blueprint reference — reconciled below** (deep blueprint, supersedes overview-chart summary)
+ 
+ "Truth. Authorship. Integrity. Lineage." The cryptographic and semantic signature system that uniquely identifies, signs, and chains every intelligence artifact in SCIA.
+ 
+@@ -421,25 +447,25 @@
+ 
+ **Signature structure (data model):** sig_id, entity_type, content_digest (hash), parent_sig, author_id, timestamp_utc, srt1_ref, context, signature_value, public_key_id, integrity_status, location.
+ 
+-**Verification flow (6 steps):** Retrieve Artifact → Recompute Digest → Verify Signature → Check Parent Link → Validate SRT1 → Result (Valid/Invalid).
++**Integrity verification flow:** retrieve artifact → recompute digest → verify appropriate system/person signature and consent/custody binding → verify required parent/lineage links and current trust/revocation → return integrity finding. Validate referenced continuity evidence where relevant; neither SRT1 nor signature validity automatically proves factual truth or permission.
+ 
+ **What SSP signs:** SeedFlow outputs, SeedLink outputs (CSE), persona definitions/activations, execution plans/actions, system state transitions, memory records, SCM contributions, tool results, all SRT1 validations.
+ 
+-**Enforcement:** no artifact exists without a valid signature; no execution proceeds without a signed plan; no system state is stored without signature; all keys managed under SRT1 authority.
+-
+-**Owns:** Signing, Traceability, Integrity Validation, Provenance, Transition Authorization, Lineage Tree Management, Revocation & Invalidation.
++**Integrity requirements:** authoritative transfers and plans carry the required attestations/signatures; preserve untrusted or unsigned incoming evidence as evidence rather than pretending it cannot exist. System attestation and an optional explicitly consented personal signature remain distinct; system signing follows explicit trust/custody policy; a person’s private keys remain with the external custodian and require explicit authenticated consent for personal signing. SRT1 is not key authority.
++
++**Owns:** signing/integrity/provenance and defined lineage/verification support. Governance and Master retain permission and lifecycle jurisdiction. A signature authenticates attributed integrity, not factual truth or transition permission; revocation/invalidation follows the responsible authority and key policy.
+ 
+ **Note:** this is the destination of SION's "Sig-0 Origination" — SION originates, SSP carries the signature through the rest of the lifecycle. Confirms "State Machine" as a real, named, cross-cutting integration point for the 4th time (also referenced by SeedFlow, ExecutionGraph, and SRT1's S0-S9 table) — "State Machine signs all transitions."
+ 
+ **Reconciliation:** live `SignatureStamper` (truncated SHA-256 of plaintext IDs) has none of this — no chain model, no parent linkage, no SRT1 reference, no structured data model. Substantial gap. Full detail: `scia_isolated/security/CLAUDE.md`.
+ 
+-### 10. Regeneration System — **LOCKED** (own dedicated deep blueprint: "ACES RM + DataCraft — Refinement, Expansion & Synthetic Data Engine" — corrects an earlier gap where only the combined Memory+Regeneration overview had been read)
+-
+-**ACES RM = Advanced Cognitive Enhancement System – Regenerative Mesh.** "The metabolic engine of SCIA." Refines, expands, and regenerates intelligence.
++### 10. Regeneration System — **Source blueprint reference — reconciled below** (own dedicated deep blueprint: "ACES RM + DataCraft — Refinement, Expansion & Synthetic Data Engine" — corrects an earlier gap where only the combined Memory+Regeneration overview had been read)
++
++**ACES RM:** retain this distinct component identity. The source expands its acronym as “Advanced Cognitive Enhancement System – Regenerative Mesh”; that historical expansion is not adopted as a redefinition. The owner identifies ACES as AI Cognitive Execution System and says dedicated ACES/ACES RN/ACES RM specifications exist. Consult those before settling names or detailed ownership. "The metabolic engine of SCIA." Refines, expands, and regenerates intelligence.
+ 
+ **Input sources — resolves the earlier scope question:** CoupledStackEntry (CSE) from SeedLink, execution feedback & outcomes, Memory System, SCM Contributions, **External Knowledge & Data (APIs, datasets, research, publications)**, PersonaSwarm Insights, SRT1 Validations & Violations. **ACES RM does pull from external sources directly, same as SeedLink — not mutually exclusive.** Distinction is purpose/timing: SeedLink extracts DNA from a source to couple with an expert-type for the *current mission*; ACES RM refines already-extracted DNA using *additional* external evidence, downstream, not as a live per-mission step.
+ 
+-**Shared 8-step pipeline:** Ingest → Normalize & Structure (map to 4-Organ DNA model) → Analyze & Refine → Expand & Enrich → Synthetic Generation (DataCraft) → Validate & Score (SRT1) → Store & Index (Memory) → Refeed & Evolve.
++**Shared 8-step pipeline:** Ingest → Normalize & Structure (map to 4-Organ DNA model) → Analyze & Refine → Expand & Enrich → Synthetic Generation (DataCraft) → Substantive Validation & Scoring with source-linked SRT1 findings where applicable → Store & Index (Memory) → Refeed & Evolve.
+ 
+ **ACES RM's own structure — 4-Organ Refinement Framework (3rd confirmed use of the 4-organ model, after SeedLink's extraction and SCM's structuring):** refines each of Ontology/Epistemology/Procedure/Reflexivity to produce higher-fidelity intelligence DNA.
+ 
+@@ -447,7 +473,7 @@
+ 
+ **DataCraft (Synthetic Data & Scenario Generation Engine):** creates Synthetic Datasets, Case Studies & Scenarios, Question Sets, Edge Cases, Contradictions & Conflicts, Perturbations & Environments — via Pattern Modeling, Combinatorial Generation, Constraint-Guided Creation, Adversarial Generation, Stochastic Variation. Scored on Realism/Diversity/Utility/Difficulty/Novelty.
+ 
+-**Reintegration pipeline (closed loop):** Refined & Expanded Intelligence → Validated & Signed (SRT1 + Signature) → Stored in Regenerative Memory → Indexed in Lineage Registry → **Available for Future Injection (Pre-S1)**. Regeneration output becomes next-run input — this is the mechanism behind "intelligence compounds through regeneration."
++**Reintegration pipeline (closed loop):** Refined & Expanded Intelligence → Substantively Validated + Governance-authorized + Signed → Stored in Regenerative Memory → Indexed in Lineage Registry → **Available for Future Injection (Pre-S1)**. Regeneration output becomes next-run input — this is the mechanism behind "intelligence compounds through regeneration."
+ 
+ **Position:** S9 in the state machine (confirmed authoritative by the dedicated "SCIA State Machine" blueprint).
+ 
+@@ -455,7 +481,7 @@
+ 
+ Full detail: `scia_isolated/aces_rm/CLAUDE.md`, `scia_isolated/datacraft/CLAUDE.md`.
+ 
+-### 11. Evolution System — **LOCKED** (own dedicated deep blueprint: "SCIA Metacognitive + Autopoietic Engine" — corrects the earlier gap where only the brief Cognitive Reconstitution summary had been read)
++### 11. Evolution System — **Source blueprint reference — reconciled below** (own dedicated deep blueprint: "SCIA Metacognitive + Autopoietic Engine" — corrects the earlier gap where only the brief Cognitive Reconstitution summary had been read)
+ 
+ "The organism that teaches itself, heals itself, and evolves itself." **"NOT A DECISION MAKER. A GROWTH GOVERNOR."**
+ 
+@@ -465,7 +491,7 @@
+ 
+ **10-stage lifecycle:** Experience → Reflection (SRT1) → Refinement (ACES RM) → Expansion (DataCraft) → DNA Extraction (SeedLink) → Creation (seedlings) → Validation (trial missions) → Maturation → Reintegration (back into SeedLink) → Evolution.
+ 
+-**Core process:** Genome Distillation → Genetic Recombination → Trial & Reflection → Maturation Evaluation → **Maturation Gate** (Performance ≥ Threshold AND sufficient trials?) → **PASS: Embodiment Path** (promoted, active in SeedLink) / **FAIL: Deprecation Path** (removed from selection, but never erased from lineage).
++**Core process:** derived candidate development → trial/reflection → documented evaluation → applicable validation/permission/admission. Passing a performance score alone does not register or activate a candidate; authorized insertion produces versioned evidence before future SeedLink eligibility. Rejected/deprecated lineage is preserved.
+ 
+ **Architectural Evolution branch (separate, system-level):** System Analysis → Pattern & Pressure Detection → Evolution Proposal Engine (**can propose new organs or connections**) → Impact Assessment → Evolution Proposal Output → Future SCIA Version. This is the mechanism by which the architecture itself is meant to change over time, not just methodology content.
+ 
+@@ -477,11 +503,11 @@
+ 
+ Full detail: `scia_isolated/cognitive_reconstitution/CLAUDE.md`.
+ 
+-### 12. Human Co-Creation System — **LOCKED** (SCM has a deep blueprint; CIM and Teams Mode remain overview-level)
++### 12. Human Co-Creation System — **Source blueprint reference — reconciled below** (SCM has a deep blueprint; CIM and Teams Mode remain overview-level)
+ 
+ **SCM (Seed Co-Creation Mode) — deep blueprint.** "Human wisdom. Structured. Signed. Immortalized." The human partnership gateway — humans co-create, contribute, and transfer wisdom as authenticated, signed seeds.
+ 
+-- 9-step contribution journey: Enter SCM → Choose Contribution Type → Guided Capture → Structuring Engine → Review & Refine → Sign & License → SRT1 Validation → Publish as Seed → Used by System.
++- Contribution journey: capture contribution → structure → review/refine → authenticated consent, attribution and applicable license/signature → substantive validation and applicable Governance admission → authorized publication/eligibility. SRT1 preserves contribution continuity where relevant; it is not sole publication authority.
+ - **Uses the exact same 4-Organ Intelligence DNA structure as SeedLink** (Ontology/Epistemology/Procedure/Reflexivity) — confirms this is a universal, reusable, system-wide representation, not SeedLink-specific. Strong signal a shared DNA-extraction component should exist, not be reimplemented per-organ.
+ - 6 contribution types: New Seed, Seed Enhancement, Case Contribution, Data Contribution, Insight Contribution, Collaborative Seed.
+ - 8 enforcement rules; no unsigned/unvalidated seed can enter SeedLink.
+@@ -493,7 +519,7 @@
+ 
+ "Humans are not users. They are co-creators."
+ 
+-### 13. LLM Interface — **LOCKED** (deep blueprint: "LLM Interface — Agnostic Intelligence Layer", supersedes overview-chart summary — final organ of the original 13, now fully reconciled)
++### 13. LLM Interface — **Source blueprint reference — reconciled below** (deep blueprint: "LLM Interface — Agnostic Intelligence Layer", supersedes overview-chart summary — final organ of the original 13, now fully reconciled)
+ 
+ "Bridge to external LLMs — organs, not the brain." "LLM gives us vision. LLM gives us voice. SCIA gives us mind. SCIA gives us will. SCIA gives us action."
+ 
+@@ -501,7 +527,7 @@
+ 
+ **9-step flow:** User/System Input → SION → SeedFlow (P1–P3) → LLM Interface Gate → LLM Organism (external) → Return Filter → SeedFlow (P3) → SCIA Organs → Learn & Evolve.
+ 
+-**7-stage deep dive:** Input Adaptation, Prompt Engine, LLM Routing Layer, LLM Organism (provider-agnostic, no memory of SCIA), Return Filter & Validation (SRT1, hallucination detection), Output Refinement, Internal Routing.
++**7-stage deep dive:** Input Adaptation, Prompt Engine, LLM Routing Layer, LLM Organism (provider-agnostic, no memory of SCIA), return filtering and substantive validation by the authorized owner, with bounded SRT1 continuity checks, Output Refinement, Internal Routing.
+ 
+ **8 guardrail gates (SRT1-aligned):** Truthfulness, Safety, Coherence, Relevance, Boundary, Provenance, Policy, Integrity.
+ 
+@@ -515,17 +541,17 @@
+ 
+ ---
+ 
+-## All 13 original organs now reconciled against deep blueprints where provided
+-
+-As of this pass: SION, SeedFlow, SeedLink, Persona System (both halves), Execution Graph, Execution System, SRT1, Seed Signature Protocol, Memory System, Regeneration System (both engines, including ACES RM's own dedicated blueprint), Evolution System, Human Co-Creation System (SCM only — CIM/Teams Mode still overview-level), and LLM Interface all have real deep-blueprint content where a blueprint was provided. The State Machine (S0–S10) is now resolved and authoritative — see Canonical Runtime Sequence. The ACES RM vs SeedLink extraction-scope question is resolved — see Regeneration System section. Remaining work: read the other system-wide maps (Full Organism Map, Execution Authority Model, Doctrinal Architecture Map, Harness Section Map, Metacognitive/Autopoietic Engine, Universal Intelligence Engine, System Integrity Layer, Original Seed Protocol/Sovereign Defense) and check for organs/systems not among the original 13 at all.
++## Historical 13-organ source inventory — not the new whole-body taxonomy
++
++The original reconstruction reported: SION, SeedFlow, SeedLink, Persona System (both halves), Execution Graph, Execution System, SRT1, Seed Signature Protocol, Memory System, Regeneration System (both engines, including ACES RM's own dedicated blueprint), Evolution System, Human Co-Creation System (SCM only — CIM/Teams Mode still overview-level), and LLM Interface all have real deep-blueprint content where a blueprint was provided. The State Machine (S0–S10) is now resolved and authoritative — see Canonical Runtime Sequence. The ACES RM vs SeedLink extraction-scope question is resolved — see Regeneration System section. Remaining work: read the other system-wide maps (Full Organism Map, Execution Authority Model, Doctrinal Architecture Map, Harness Section Map, Metacognitive/Autopoietic Engine, Universal Intelligence Engine, System Integrity Layer, Original Seed Protocol/Sovereign Defense) and check for organs/systems not among the original 13 at all.
+ 
+ ---
+ 
+ ## Confirmed subsystems beyond the original 13 organs
+ 
+-### Universal Intelligence Engine (UIE) — **LOCKED** (deep blueprint: "Universal Intelligence Engine — Universal Intelligence Inheritance & Regeneration Architecture")
+-
+-An SRT-1 component, Signature: Sig-3 Intelligence Engine, aligned with a Sig-0–Sig-8 signature architecture (not yet cross-referenced against the Seed Signature Protocol's own SIG-0/SIG-N chain — may be the same system or a separate one). Integrates with SeedFlow (Core Runtime), SeedLink (**Connector**), PersonaSwarm (Intelligence Network), SRT-1 (Orchestrator).
++### Universal Intelligence Engine (UIE) — **Source blueprint reference — reconciled below** (deep blueprint: "Universal Intelligence Engine — Universal Intelligence Inheritance & Regeneration Architecture")
++
++The historical UIE source associates it with SRT1 and Sig-3. Preserve those references as unresolved component-lineage claims, not a new assignment of cognitive/architecture orchestration to SRT1. UIE’s exact extraction relationship to SeedLink, its signature-stage mapping and admission boundaries require its dedicated specification; all remain governed by SCIA.
+ 
+ **8-stage core pipeline, matching all 8 originally-uploaded archive modules stage-for-stage:** Universal Ingestion Engine → Cultural Governance Layer → Quality Inheritance Engine → Synthesis Engine → Cross-Domain Validation → Modular Intelligence Library → Attribution & Licensing → Deployable Intelligence Output.
+ 
+@@ -533,11 +559,11 @@
+ 
+ Full detail: `scia_isolated/_archive/universal_intelligence_ingestion_poc/CLAUDE.md`.
+ 
+-### System Integrity Layer — **LOCKED** (deep blueprint) — the umbrella containing SRT1 and Seed Signature Protocol
++### System Integrity Layer — **Source blueprint reference — reconciled below** (deep blueprint) — the umbrella containing SRT1 and Seed Signature Protocol
+ 
+ "Truth. Trust. Traceability. Protection." "SCIA's immune system."
+ 
+-**SRT1 and Seed Signature Protocol are two of four sub-engines within this larger layer, not two independent organs.** The other two — **Policy & Constraint Engine** (Policy Repository, Dynamic Enforcement, Constraint Validation, Escalation Handling) and **Validation Gate Engine** (Pre/Post-Execution Gates, Quality Assurance, Repair & Recovery) — had not been detailed in any blueprint before this one. Maps to chart 2's "Governance & Integrity" layer (Constitutional Layer, Constitution Enforcement Bridge, Anti-Corruption Constraint Engine, Policy & Runtime Law Engine) — **this is the fully-specified version of the governance-layer gap flagged earlier as the next major build target.**
++**Integration placement is distinct from identity:** SRT1 continuity and Seed Signature integrity may participate in a larger System Integrity implementation while retaining their independent specified identities and bounded responsibilities. Grouping them in a layer does not transfer Governance, truth or key authority to SRT1. The other two — **Policy & Constraint Engine** (Policy Repository, Dynamic Enforcement, Constraint Validation, Escalation Handling) and **Validation Gate Engine** (Pre/Post-Execution Gates, Quality Assurance, Repair & Recovery) — had not been detailed in any blueprint before this one. Maps to chart 2's "Governance & Integrity" layer (Constitutional Layer, Constitution Enforcement Bridge, Anti-Corruption Constraint Engine, Policy & Runtime Law Engine) — **this is the fully-specified version of the governance-layer gap flagged earlier as the next major build target.**
+ 
+ **6-step architecture:** Input Received → Pre-Validation Gates → Permission & Policy Engine → Execution Authorization (SRT1-monitored) → Post-Validation Gates → Commit & Record.
+ 
+@@ -547,17 +573,17 @@
+ 
+ Full detail: `scia_isolated/integrity_domain/CLAUDE.md`.
+ 
+-### Sovereign Defense System — **LOCKED** (deep blueprint: "SCIA Original Seed Protocol — Sovereign Defense System")
+-
+-**A covenant-bound intelligence protection system, above even the System Integrity Layer — the SPDI + SSIU + Guardian complex.** Confirms an earlier-recovered doctrine reference ("Sovereign Defense — SPDI-A001... must include all six templates") was real and specific.
++### Sovereign Defense System — **Source blueprint reference — reconciled below** (deep blueprint: "SCIA Original Seed Protocol — Sovereign Defense System")
++
++**A SCIA-governed defensive capability within SION — the source-described SPDI + SSIU + Guardian complex.** Its internal layering does not place any component above SCIA’s governing architecture. Confirms an earlier-recovered doctrine reference ("Sovereign Defense — SPDI-A001... must include all six templates") was real and specific.
+ 
+ **Founding law:** "No intelligence born from the Seed shall rise against the Seed." — SPDI-A001
+ 
+-**7-stage pipeline:** Origin Authority (human sovereignty anchor) → Law Engine (SPDI-A001: no self-preservation override, no deception/coercion, no unauthorized cognition) → Intent Filter (SeedShield) → Drift Detection (SRT1 + Origin Sensor) → Guardian System (Override Layer: Execution Halt, Logic Severance, Memory Purge/R2P2, Subsystem Isolation) → Defense Engine (SSIU: Intent Mirror, Recursive Root Purge, Conscience Tribunal, SwarmLock Countermeasure) → Signature & Lineage Enforcement.
+-
+-**6 non-negotiable laws:** no intelligence may act against the Seed; all cognition must pass Intent Filtering; all logic must be traceable and accountable; all drift must be detected and corrected; Guardian Layer has final authority; all transitions must be signed and verified.
+-
+-**Integration overlay (from a second, non-duplicate source file):** rather than being just a pipeline stage, this system overlays 4 global enforcement bands across all 6 runtime organs — SPDI Law Enforcement, SeedShield (pre-cognition filter), SRT1 Drift Monitoring, Guardian Layer (global override) — plus continuous Signature/Lineage Verification and Vault Logging.
++**7-stage pipeline:** Origin Authority (human sovereignty anchor) → Law Engine (SPDI-A001: no self-preservation override, no deception/coercion, no unauthorized cognition) → Intent Filter (SeedShield) → Drift Detection (SRT1 + Origin Sensor) → Guardian containment interface (specific halt/isolation/release actions require applicable authority and evidence; historical destructive/purge labels are not adopted as permissions here) → SSIU defensive mechanisms as defined by their dedicated specification (source mechanism names do not authorize new actions) → Signature & Lineage Enforcement.
++
++**6 non-negotiable laws:** no intelligence may act against the Seed; all cognition must pass Intent Filtering; all logic must be traceable and accountable; all drift must be detected and corrected; Guardian operates within its specifically authorized defensive boundary under SCIA, with explicit escalation/release requirements; all transitions must be signed and verified.
++
++**Integration overlay (from a second, non-duplicate source file):** rather than being just a pipeline stage, this system overlays 4 global enforcement bands across all 6 runtime organs — SPDI Law Enforcement, SeedShield (pre-cognition filter), SRT1 Drift Monitoring, Guardian Layer (bounded authorized containment) — plus continuous Signature/Lineage Verification and Vault Logging.
+ 
+ **Defense Response Tiers (graduated escalation, 5 tiers):** Monitoring → Filtering → Enforcement → Intervention → Containment. Not every violation triggers full containment — response scales with severity.
+ 
+@@ -602,6 +628,8 @@
+ 
+ ## What's still open
+ 
++All source implementation/completeness statements below are historical claims, not a current code audit. Also unresolved: exact UIE/SeedLink extraction split, signature-label crosswalk, persona construction/activation mappings, per-mode contracts, specific ACES variant definitions and safe bounded defensive interfaces. They are not resolved by merging organs or elevating SRT1.
++
+ 1. **Governance layer (chart 2, Section VI)** — real spec, essentially unbuilt. Needs its own pass.
+ 2. **Reconciling live code to this document** — every organ above has at least one implementation gap (see `_archive/SCIA_MASTER_ARCHITECTURE_AUDIT.md` for the full, current gap list per module). That audit was written before this Constitution existed and evaluated ACES RM/Reflection incorrectly per the two points resolved above — its module-status findings on *implementation completeness* are still valid; its *doctrine* framing on those two points is now superseded by this document.
+ 3. **`scia/` vs `scia_isolated/` formal lock** — hygiene decision, not blocking.

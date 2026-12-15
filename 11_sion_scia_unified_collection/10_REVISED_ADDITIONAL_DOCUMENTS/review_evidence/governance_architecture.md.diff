@@ -1,0 +1,190 @@
+--- original/governance_architecture.md
++++ revised/governance_architecture_REVISED.md
+@@ -1,9 +1,49 @@
++# SCIA Governance Architecture Within the SION Body
++
++**Revised from:** `governance_architecture.md`. **Edition:** 2026-12-14 r1.
++
++## Governing identity and scope of this revised edition
++
++**SCIA is the architecture. Every module, organ, component, processor, contract, harness, runtime, defensive system, memory system and execution mechanism derives its architectural place and bounded responsibility from SCIA. Everything is governed by SCIA.**
++
++SCIA retains its independent identity as Seed-Class Intelligence Architecture and protocol. It also dwells within SION as creative and governing intelligence. SION is the complete embodied intelligent entity—the body containing its operational anatomy. The feminine creates and governs; the masculine embodies, executes and manifests. These complementary principles do not divide architectural authority or make SION a competing governor.
++
++Greeter and Executor are internal SION roles. The entity has cognition, planning, governance, memory and action through its respective SCIA-derived organs; a restriction on Greeter or Executor does not deny those capabilities to the whole body. Master coordinates one-plus-eight harness participation; Governance evaluates permission; neither creates another governing architecture. Harness, organ, runtime and provider remain distinct classifications.
++
++The Original Seed supplies the originating vision and spiritual, moral and ethical foundation. SRT1 preserves living continuity and supports reflection/alignment; it is not the source of that foundation or the governor of SCIA. External tools and models participate through authorized boundaries, not as the source of SCIA or SION identity.
++
++This is a user-directed documentation revision dated 2026-12-14, revision 1. Original source files, historical editions and code remain unchanged. It does not amend a separate frozen authority file, select a canonical runtime, activate defensive functions or certify deployed behavior. Historical paths, counts, test results and readiness claims retained below are source evidence, not newly verified facts. Exact unresolved component interfaces remain explicit rather than being invented.
++
++## Harness and responsibility map within SION
++
++| Harness | Bounded responsibility |
++|---|---|
++| Master | Runtime coordination, activation, lawful transitions, contract routing, custody, failure and finalization |
++| Governance | SCIA-derived law, permission, boundaries and approval evaluation |
++| Intake | Admission, clarification, confirmed intent and Greeter interaction |
++| SeedFlow Cognitive | Mandatory three-phase cognition and all 43 methodologies, with 13/17/13 evidence |
++| Handoff / Package | Completed-cognition readiness, provenance and validated transfer |
++| CSS Registry | Governed asset discovery and eligible exposure |
++| SeedLink Assembly | Post-cognition intelligence extraction/selection/coupling and stack assembly within its documented boundaries |
++| Expert Runtime | Selected MI/MKH/MIKH, methodologies and experts; bounded consultation and synthesis |
++| Execution / Continuity | Approved action through Executor and tool mechanisms, verification, delivery, durable outcome and continuity handoffs |
++
++CSS exposes; SeedLink selects; Expert Runtime applies and synthesizes; ExecutionGraph prepares the immutable plan and retains append-only trace; Governance approves the exact plan scope; Executor dispatches through ToolInvoker/ToolChain. Actual runtime classes may implement shared infrastructure, but class reuse does not erase the nine architectural jurisdictions. No extra harness is created by the names SION, ExecutionGraph, provider, memory, reflection or regeneration.
++
++## Living continuity, evidence and growth
++
++Regular SRT1 maintains a Living Continuity State: originating/active intent with lineage, decisions, corrections, constraints, established content, unresolved work, seeds, branches and continuation points. Proposed changes are validated before state commit. Consumers pull relevant context and may receive bounded corrective notices during active work. Post-run reflection is an additional use, not SRT1’s entire role. This follows the inspected regular [SRT1 repository](https://github.com/SeedClassIntelligence/SRT1/tree/b3722b319ea5319bb33c553db4db69134cb8231f); it is not SRT1 Core.
++
++A continuity notice can inform developing cognition without authorizing a tool, altering a sealed plan or becoming a Governance verdict. Each receiving owner remains responsible for its own work. SRT1’s validated persistent continuity state is distinct from admission of reusable intelligence. Failure evidence must be preserved even though failed or unverified claims are not promoted as validated knowledge.
++
++Execution planning precedes exact-plan approval; material plan changes require a new version and approval. Active mission completion requires its actual verification/disposition, required handoffs and durable terminal record. Separately governed refinement and candidate admission may continue visibly after live completion unless the mission itself requires them as deliverables. ACES, ACES RN and ACES RM retain distinct identities pending their dedicated specifications; this revision does not redefine or merge them. Reusable candidates require substantive validation and applicable Governance permission before registry/memory admission.
++
+ # SCIA Governance Architecture - Corrected Authority Model
+-## 21-Module Responsibility Matrix with Locked Authority Chain
+-
+-**Date:** 2026-03-28
++## Source Module Inventory with SCIA-Governed Role Boundaries
++
++**Source date:** 2026-03-28; revised edition 2026-12-14 r1
+ **Authority:** William Darnell Jernigan IV - Patent USPTO #63/827,977
+-**Purpose:** Definitive module responsibilities eliminating all overlap
++**Purpose:** Detailed responsibility reference revised for SCIA-governed SION; unresolved dedicated component details remain explicit.
+ 
+ ---
+ 
+@@ -16,29 +56,31 @@
+         ↓
+ SeedFlow + Methodology + Expert/Solon Processing
+         ↓
+-Validation / Readiness / Permission Chain
+-        ↓
+-ExecutionGraph / ACES Flow / Tool Preparation
+-        ↓
+-SION (Permission-Bound Executor ONLY)
++Cognitive Validation / Readiness
++        ↓
++ExecutionGraph prepared plan / documented ACES flow / Tool Preparation
++        ↓
++Governance approval of the exact prepared plan
++        ↓
++SION Executor (internal authorized-action function within the complete SION body)
+         ↓
+ Approved Execution
+ ```
+ 
+-**SCIA is the governor. Nothing downstream is the brain.**
++**SCIA governs the complete architecture. Specialized organs perform cognition within SION without becoming competing system governors.**
+ 
+ ---
+ 
+ ## CORRECTED MODULE MATRIX
+ 
+-### Module 0: SION Node
++### Source Module 0: Internal SION Executor Role
+ | Field | Value |
+ |-------|-------|
+ | **Purpose** | Permission-bound execution node |
+ | **Owns** | Approved execution actions, downstream actuation, task fulfillment after authorization |
+-| **Does NOT Own** | Reasoning, governance, orchestration, self-initiation, validation, security policy |
++| **Does NOT Own** | The Executor role does not absorb SeedFlow cognition, Expert Runtime synthesis, Master coordination, Governance policy or independent permission issuance. The complete SION entity contains those separate functions. |
+ | **Authority** | LOW / subordinate |
+-| **Correction** | Remove "brain," "executive cortex," "sovereign," "master orchestrator" language. Redefine as subordinate executor only. |
++| **Identity clarification** | SION is the whole body governed by SCIA. Use Executor for this bounded action role; preserve historical code identifiers as lineage rather than globally renaming them. |
+ | **Files Affected** | `scia_integrated_orchestrator.py` (lines 7, 14-15, 23-24, 38) |
+ 
+ ### Module 1: ACES Execution Engine
+@@ -83,7 +125,7 @@
+ | **Owns** | Calling tools, preparing tool use, adapter logic for tools/services |
+ | **Does NOT Own** | Real-world execution authority, independent action selection, governance |
+ | **Authority** | Low to medium |
+-| **Correction** | ToolInvoker prepares and invokes tools; it is NOT the real-world execution authority. SION is the actor under permission. |
++| **Correction** | ToolInvoker prepares and invokes tools; it is NOT the real-world execution authority. SION manifests action through its Executor and ToolInvoker under SCIA-derived permission. |
+ 
+ ### Module 6: ToolChain Manager
+ | Field | Value |
+@@ -144,7 +186,7 @@
+ | **Purpose** | Separate data refinement product line |
+ | **Owns** | Data refinement, transformation, structured data processing |
+ | **Does NOT Own** | SCIA governance, persona reasoning, SION execution authority |
+-| **Authority** | Separate product authority |
++| **Authority** | Dedicated product/component responsibility; when participating in SION it remains governed by SCIA, not an independent override. |
+ 
+ ### Module 13: DataCraft Generator
+ | Field | Value |
+@@ -152,7 +194,7 @@
+ | **Purpose** | Synthetic or expanded data generation product line |
+ | **Owns** | Intelligent dataset expansion, synthetic generation, structured output generation |
+ | **Does NOT Own** | SCIA governance, execution authority, persona sovereignty |
+-| **Authority** | Separate product authority |
++| **Authority** | Dedicated product/component responsibility; when participating in SION it remains governed by SCIA, not an independent override. |
+ 
+ ### Module 14: SeedLink Methodology Mesh
+ | Field | Value |
+@@ -251,11 +293,13 @@
+ - **NOT the immune system or security layer**
+ 
+ ### SION
+-- Subordinate executor
+-- No self-initiation
+-- No governance
+-- No orchestration
+-- Acts ONLY on approved permission chain
++- Complete embodied intelligent entity governed by indwelling SCIA.
++- Contains its harnesses, organs, memory, defenses and execution mechanisms.
++- Greeter handles interaction and intake; Executor carries approved action.
++- Cognition, selection, planning and Governance occur through their distinct internal organs.
++- Operational autonomy remains permission-bound; the entity does not independently override SCIA.
++
++
+ 
+ ---
+ 
+@@ -263,9 +307,9 @@
+ 
+ | Overlap Pair | Risk | Resolution |
+ |-------------|------|------------|
+-| SION ↔ SCIA | Very High | SION demoted to executor. SCIA is sole governor. |
++| SION ↔ SCIA | Very High | SION is the complete body; Executor is one internal role. SCIA governs the entire realization. |
+ | ToolInvoker ↔ SION | Very High | ToolInvoker prepares; SION executes under permission. |
+-| SRT-1 ↔ Security | Very High | SRT-1 is continuity/anti-drift. Security is provenance/signing. |
++| SRT-1 ↔ Security | Very High | SRT-1 is continuity/anti-drift. Security has its own documented policy/boundary responsibilities; provenance/signing supports it without replacing it. |
+ | LLM Interface ↔ SCIA | Very High | LLM perceives/transmits. SCIA reasons. |
+ | SeedFlow ↔ SCIA | Medium | SeedFlow is SCIA's processing backbone, not independent. |
+ | Auto Persona Constructor ↔ PersonaSwarm | Medium | Constructor creates. Swarm stores/serves. |
+@@ -273,9 +317,11 @@
+ 
+ ---
+ 
+-## FILES REQUIRING LANGUAGE CORRECTION
+-
+-### CRITICAL (sovereignty language must be removed):
++## HISTORICAL CODE-LANGUAGE REVIEW LEADS — NOT EXECUTED
++
++### Historical source proposals for Executor-specific code
++
++These proposals concern the historical action-node implementation, not SION’s whole identity. No file rename or code edit is authorized or performed by this documentation revision.
+ 
+ | File | Line(s) | Current Language | Correction |
+ |------|---------|-----------------|------------|
+@@ -294,7 +340,7 @@
+ 
+ ---
+ 
+-## MODULE-TO-FILE MAPPING (Complete)
++## HISTORICAL MODULE-TO-FILE INVENTORY — CURRENT STATUS UNVERIFIED
+ 
+ | Module # | Module Name | Primary File(s) | Status |
+ |----------|------------|-----------------|--------|
+@@ -323,7 +369,9 @@
+ | NEW | State Manager | `scia_state_manager.py` | IMPLEMENTED |
+ | NEW | gRPC Service | `scia_servicer_enhanced.py` | IMPLEMENTED |
+ 
+-### Implementation Status Summary
++### Historical implementation-status summary
++
++Source totals are retained as reported and are not independently validated; some displayed counts and enumerated entries do not agree. Do not use these totals as a current acceptance verdict.
+ 
+ | Status | Count | Modules |
+ |--------|-------|---------|

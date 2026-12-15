@@ -1,0 +1,155 @@
+[
+  {
+    "key": "J-C",
+    "original_path": "C:\\Users\\SEEDN\\OneDrive\\Documents\\SEEDFLOW\\scia-reconstruction-branch\\scia_isolated\\constitution\\target_architecture\\SCIA_CONSTITUTION_TARGET_AUTHORITY.md",
+    "snapshot": "sources/J-C/SCIA_CONSTITUTION_TARGET_AUTHORITY.md",
+    "sha256_before": "6c63f0bb70526dd8b07b177b43b16cb03934069805d839d57809e1fa1caef526",
+    "sha256_snapshot": "6c63f0bb70526dd8b07b177b43b16cb03934069805d839d57809e1fa1caef526",
+    "sha256_after": "6c63f0bb70526dd8b07b177b43b16cb03934069805d839d57809e1fa1caef526",
+    "status": "declared July authority"
+  },
+  {
+    "key": "J-A",
+    "original_path": "C:\\Users\\SEEDN\\OneDrive\\Documents\\SEEDFLOW\\scia-reconstruction-branch\\scia_isolated\\constitution\\target_architecture\\SCIA_ARCHITECTURE_AUTHORITY_DOCUMENT.md",
+    "snapshot": "sources/J-A/SCIA_ARCHITECTURE_AUTHORITY_DOCUMENT.md",
+    "sha256_before": "49f7023c599f36b1063574b349600bbefc3a4635cda6bbc92a6f72db508829e6",
+    "sha256_snapshot": "49f7023c599f36b1063574b349600bbefc3a4635cda6bbc92a6f72db508829e6",
+    "sha256_after": "49f7023c599f36b1063574b349600bbefc3a4635cda6bbc92a6f72db508829e6",
+    "status": "declared July authority"
+  },
+  {
+    "key": "J-S",
+    "original_path": "C:\\Users\\SEEDN\\OneDrive\\Documents\\SEEDFLOW\\scia-reconstruction-branch\\scia_isolated\\constitution\\target_architecture\\SCIA_ARCHITECTURAL_COMPLIANCE_STANDARD.md",
+    "snapshot": "sources/J-S/SCIA_ARCHITECTURAL_COMPLIANCE_STANDARD.md",
+    "sha256_before": "ff9469d2e876f4024c6e0844c262aaad37c964a94f0807940f435fd91f263f14",
+    "sha256_snapshot": "ff9469d2e876f4024c6e0844c262aaad37c964a94f0807940f435fd91f263f14",
+    "sha256_after": "ff9469d2e876f4024c6e0844c262aaad37c964a94f0807940f435fd91f263f14",
+    "status": "declared July authority"
+  },
+  {
+    "key": "M",
+    "original_path": "C:\\Users\\SEEDN\\Documents\\SION-GitHub\\02_harnesses\\authority_specifications\\SCIA Master Harness Authority Specification.md",
+    "snapshot": "sources/M/SCIA Master Harness Authority Specification.md",
+    "sha256_before": "30901fae18c487ee44c5214b8f6d42e3555f7db5e82db66ac6d0a1244f7eed12",
+    "sha256_snapshot": "30901fae18c487ee44c5214b8f6d42e3555f7db5e82db66ac6d0a1244f7eed12",
+    "sha256_after": "30901fae18c487ee44c5214b8f6d42e3555f7db5e82db66ac6d0a1244f7eed12",
+    "status": "source specification/provenance"
+  },
+  {
+    "key": "G",
+    "original_path": "C:\\Users\\SEEDN\\Documents\\SION-GitHub\\02_harnesses\\authority_specifications\\GOVERNANCE_HARNESS_AUTHORITY_SPECIFICATION.md",
+    "snapshot": "sources/G/GOVERNANCE_HARNESS_AUTHORITY_SPECIFICATION.md",
+    "sha256_before": "e6f89af6fc537fff89340b3515171f5e9f20a94a537fd523ea2f7d9ae14a9e13",
+    "sha256_snapshot": "e6f89af6fc537fff89340b3515171f5e9f20a94a537fd523ea2f7d9ae14a9e13",
+    "sha256_after": "e6f89af6fc537fff89340b3515171f5e9f20a94a537fd523ea2f7d9ae14a9e13",
+    "status": "source specification/provenance"
+  },
+  {
+    "key": "A05",
+    "original_path": "C:\\Users\\SEEDN\\Documents\\Codex\\2026-11-17\\had-a\\outputs\\SCIA-three-conversation-records-2026-12-14\\2026-08-05_Harness-Governance-Contracts-Runtime-Ownership.md",
+    "snapshot": "sources/A05/2026-08-05_Harness-Governance-Contracts-Runtime-Ownership.md",
+    "sha256_before": "7d8eb2a7ba5dbe7163fccfb8c42fdc892d8d653001c0db12e79995d77d5bf540",
+    "sha256_snapshot": "7d8eb2a7ba5dbe7163fccfb8c42fdc892d8d653001c0db12e79995d77d5bf540",
+    "sha256_after": "7d8eb2a7ba5dbe7163fccfb8c42fdc892d8d653001c0db12e79995d77d5bf540",
+    "status": "historical assistant record, not automatic founder ratification"
+  },
+  {
+    "key": "A28",
+    "original_path": "C:\\Users\\SEEDN\\Documents\\Codex\\2026-11-17\\had-a\\outputs\\SCIA-three-conversation-records-2026-12-14\\2026-08-28_SCIA-Canonical-Contract-Registry-Pass-1.md",
+    "snapshot": "sources/A28/2026-08-28_SCIA-Canonical-Contract-Registry-Pass-1.md",
+    "sha256_before": "5d43120da6ead08eefa3879fbdab8540e9362d3ab5abbd0b52bbe4cd7d7e4c3a",
+    "sha256_snapshot": "5d43120da6ead08eefa3879fbdab8540e9362d3ab5abbd0b52bbe4cd7d7e4c3a",
+    "sha256_after": "5d43120da6ead08eefa3879fbdab8540e9362d3ab5abbd0b52bbe4cd7d7e4c3a",
+    "status": "historical assistant record, not automatic founder ratification"
+  },
+  {
+    "key": "S08",
+    "original_path": "C:\\Users\\SEEDN\\Documents\\Codex\\2026-11-17\\had-a\\outputs\\SCIA-three-conversation-records-2026-12-14\\2026-09-08_The-Nine-Harnesses-Now.md",
+    "snapshot": "sources/S08/2026-09-08_The-Nine-Harnesses-Now.md",
+    "sha256_before": "f2c9e6b6c79f3a2c91941f2bb69659be05150e6fd4b6f77c9fc4f5396695e995",
+    "sha256_snapshot": "f2c9e6b6c79f3a2c91941f2bb69659be05150e6fd4b6f77c9fc4f5396695e995",
+    "sha256_after": "f2c9e6b6c79f3a2c91941f2bb69659be05150e6fd4b6f77c9fc4f5396695e995",
+    "status": "historical assistant record, not automatic founder ratification"
+  },
+  {
+    "key": "PROVENANCE",
+    "original_path": "C:\\Users\\SEEDN\\Documents\\Codex\\2026-11-17\\had-a\\outputs\\SCIA-three-conversation-records-2026-12-14\\PROVENANCE.json",
+    "snapshot": "sources/PROVENANCE/PROVENANCE.json",
+    "sha256_before": "2f75183a2b16cc1cf9a3cbf1aaa9ce2f2ad253d313aa19378d5e9fe9b32c0def",
+    "sha256_snapshot": "2f75183a2b16cc1cf9a3cbf1aaa9ce2f2ad253d313aa19378d5e9fe9b32c0def",
+    "sha256_after": "2f75183a2b16cc1cf9a3cbf1aaa9ce2f2ad253d313aa19378d5e9fe9b32c0def",
+    "status": "source specification/provenance"
+  },
+  {
+    "key": "CANDIDATE-INTAKE",
+    "original_path": "C:\\Users\\SEEDN\\Documents\\SION-GitHub\\02_harnesses\\authority_specifications\\INTAKE_HARNESS_00-30_SERIALIZATION.md",
+    "snapshot": "sources/CANDIDATE-INTAKE/INTAKE_HARNESS_00-30_SERIALIZATION.md",
+    "sha256_before": "d400c2b463cf2e28efe84b5976521fb3dae1c2a0424a0ff8edc5ad470ddec9ea",
+    "sha256_snapshot": "d400c2b463cf2e28efe84b5976521fb3dae1c2a0424a0ff8edc5ad470ddec9ea",
+    "sha256_after": "d400c2b463cf2e28efe84b5976521fb3dae1c2a0424a0ff8edc5ad470ddec9ea",
+    "status": "candidate normalization, not promoted"
+  },
+  {
+    "key": "CANDIDATE-SEEDFLOW",
+    "original_path": "C:\\Users\\SEEDN\\Documents\\SION-GitHub\\02_harnesses\\authority_specifications\\SEEDFLOW_HARNESS_00-30_SERIALIZATION.md",
+    "snapshot": "sources/CANDIDATE-SEEDFLOW/SEEDFLOW_HARNESS_00-30_SERIALIZATION.md",
+    "sha256_before": "28a3e0449e3ba4c4ff59397e9c540596db55f6a3ac51024536e18b6fd9ba8db9",
+    "sha256_snapshot": "28a3e0449e3ba4c4ff59397e9c540596db55f6a3ac51024536e18b6fd9ba8db9",
+    "sha256_after": "28a3e0449e3ba4c4ff59397e9c540596db55f6a3ac51024536e18b6fd9ba8db9",
+    "status": "candidate normalization, not promoted"
+  },
+  {
+    "key": "CANDIDATE-HANDOFF_PACKAGE",
+    "original_path": "C:\\Users\\SEEDN\\Documents\\SION-GitHub\\02_harnesses\\authority_specifications\\HANDOFF_PACKAGE_HARNESS_00-30_SERIALIZATION.md",
+    "snapshot": "sources/CANDIDATE-HANDOFF_PACKAGE/HANDOFF_PACKAGE_HARNESS_00-30_SERIALIZATION.md",
+    "sha256_before": "d4b85aee9bb97f352ca6e93f452e54142dd2650e4223b7cc1488d9fd1d2e48b9",
+    "sha256_snapshot": "d4b85aee9bb97f352ca6e93f452e54142dd2650e4223b7cc1488d9fd1d2e48b9",
+    "sha256_after": "d4b85aee9bb97f352ca6e93f452e54142dd2650e4223b7cc1488d9fd1d2e48b9",
+    "status": "candidate normalization, not promoted"
+  },
+  {
+    "key": "CANDIDATE-CSS_REGISTRY",
+    "original_path": "C:\\Users\\SEEDN\\Documents\\SION-GitHub\\02_harnesses\\authority_specifications\\CSS_REGISTRY_HARNESS_00-30_SERIALIZATION.md",
+    "snapshot": "sources/CANDIDATE-CSS_REGISTRY/CSS_REGISTRY_HARNESS_00-30_SERIALIZATION.md",
+    "sha256_before": "e0d34334aec1a97a288494a8ae6359e53259e1980343638d34e16c9304b44c15",
+    "sha256_snapshot": "e0d34334aec1a97a288494a8ae6359e53259e1980343638d34e16c9304b44c15",
+    "sha256_after": "e0d34334aec1a97a288494a8ae6359e53259e1980343638d34e16c9304b44c15",
+    "status": "candidate normalization, not promoted"
+  },
+  {
+    "key": "CANDIDATE-SEEDLINK",
+    "original_path": "C:\\Users\\SEEDN\\Documents\\SION-GitHub\\02_harnesses\\authority_specifications\\SEEDLINK_HARNESS_00-30_SERIALIZATION.md",
+    "snapshot": "sources/CANDIDATE-SEEDLINK/SEEDLINK_HARNESS_00-30_SERIALIZATION.md",
+    "sha256_before": "28b71ad26d3a27bbae9814ee398fabcc5d05870c02e042709ce96af2249a6689",
+    "sha256_snapshot": "28b71ad26d3a27bbae9814ee398fabcc5d05870c02e042709ce96af2249a6689",
+    "sha256_after": "28b71ad26d3a27bbae9814ee398fabcc5d05870c02e042709ce96af2249a6689",
+    "status": "candidate normalization, not promoted"
+  },
+  {
+    "key": "CANDIDATE-EXPERT_RUNTIME",
+    "original_path": "C:\\Users\\SEEDN\\Documents\\SION-GitHub\\02_harnesses\\authority_specifications\\EXPERT_RUNTIME_HARNESS_00-30_SERIALIZATION.md",
+    "snapshot": "sources/CANDIDATE-EXPERT_RUNTIME/EXPERT_RUNTIME_HARNESS_00-30_SERIALIZATION.md",
+    "sha256_before": "16be14ac5a0b5a387421ab08e562b0e8f98ca0eb4aee707aa7ccd612875e42fa",
+    "sha256_snapshot": "16be14ac5a0b5a387421ab08e562b0e8f98ca0eb4aee707aa7ccd612875e42fa",
+    "sha256_after": "16be14ac5a0b5a387421ab08e562b0e8f98ca0eb4aee707aa7ccd612875e42fa",
+    "status": "candidate normalization, not promoted"
+  },
+  {
+    "key": "CANDIDATE-EXECUTION_CONTINUITY",
+    "original_path": "C:\\Users\\SEEDN\\Documents\\SION-GitHub\\02_harnesses\\authority_specifications\\EXECUTION_CONTINUITY_HARNESS_00-30_SERIALIZATION.md",
+    "snapshot": "sources/CANDIDATE-EXECUTION_CONTINUITY/EXECUTION_CONTINUITY_HARNESS_00-30_SERIALIZATION.md",
+    "sha256_before": "97bb4930324f14eecc723c92f8ede5d8081bb0ab56840a80094278b3e0b846fe",
+    "sha256_snapshot": "97bb4930324f14eecc723c92f8ede5d8081bb0ab56840a80094278b3e0b846fe",
+    "sha256_after": "97bb4930324f14eecc723c92f8ede5d8081bb0ab56840a80094278b3e0b846fe",
+    "status": "candidate normalization, not promoted"
+  },
+  {
+    "key": "CANDIDATE-GOVERNANCE",
+    "original_path": "C:\\Users\\SEEDN\\Documents\\SION-GitHub\\02_harnesses\\authority_specifications\\GOVERNANCE_HARNESS_00-30_SERIALIZATION.md",
+    "snapshot": "sources/CANDIDATE-GOVERNANCE/GOVERNANCE_HARNESS_00-30_SERIALIZATION.md",
+    "sha256_before": "0c895cc369923eb8b1640d2be6b656e9010ac7eaafa0a0df54ebbe5e37a9f428",
+    "sha256_snapshot": "0c895cc369923eb8b1640d2be6b656e9010ac7eaafa0a0df54ebbe5e37a9f428",
+    "sha256_after": "0c895cc369923eb8b1640d2be6b656e9010ac7eaafa0a0df54ebbe5e37a9f428",
+    "status": "candidate normalization, not promoted"
+  }
+]

@@ -1,0 +1,90 @@
+{
+  "records": [
+    {
+      "thread_title": "Harness Architecture Evolution",
+      "thread_id": "6a3975dc-5324-83e8-a6db-86e159694494",
+      "thread_url": "https://chatgpt.com/c/6a3975dc-5324-83e8-a6db-86e159694494",
+      "message_id": "03354820-6216-4344-952a-e6ec49b83210",
+      "date_pacific": "2026-08-05T08:54:32.401641-07:00",
+      "source_shard": "C:\\Users\\SEEDN\\Downloads\\CHAT GPT\\conversations-009.json",
+      "file": "2026-08-05_Harness-Governance-Contracts-Runtime-Ownership.md",
+      "sha256": "1718d03d8ff47bc21b2ee7380c684eb25fa54c21723f0c9a5a05139b25706e16",
+      "role": "assistant"
+    },
+    {
+      "thread_title": "Consolidate SCIA Architecture",
+      "thread_id": "6a92241d-f440-83e8-8ae8-bd1d84a912e6",
+      "thread_url": "https://chatgpt.com/c/6a92241d-f440-83e8-8ae8-bd1d84a912e6",
+      "message_id": "45c3853f-3038-4089-bd69-3c9d86fdd124",
+      "date_pacific": "2026-08-28T17:21:02.478580-07:00",
+      "source_shard": "C:\\Users\\SEEDN\\Downloads\\CHAT GPT\\conversations-010.json",
+      "file": "2026-08-28_SCIA-Canonical-Contract-Registry-Pass-1.md",
+      "sha256": "8fc11317af9d4f382ad8e6e48f511d57c438a46fc7b8cd7f58a57fdce7d00776",
+      "role": "assistant"
+    },
+    {
+      "thread_title": "Methodology Architecture Analysis",
+      "thread_id": "69cea5d0-42b8-83e8-ab24-5ee79a1928cc",
+      "thread_url": "https://chatgpt.com/c/69cea5d0-42b8-83e8-ab24-5ee79a1928cc",
+      "message_id": "c112eb89-26cc-46f4-9141-ac06fd31715f",
+      "date_pacific": "2026-09-08T10:10:51.572753-07:00",
+      "source_shard": "C:\\Users\\SEEDN\\Downloads\\CHAT GPT\\conversations-008.json",
+      "file": "2026-09-08_The-Nine-Harnesses-Now.md",
+      "sha256": "42c573683e89e8ba92834edd02d618e0ebd83715529f26928f522252a688eb34",
+      "role": "assistant"
+    }
+  ],
+  "registry": {
+    "numbered_contract_entries": [
+      "C01",
+      "C02",
+      "C03",
+      "C04",
+      "C05",
+      "C06",
+      "C07",
+      "C08",
+      "C09",
+      "C10",
+      "C11",
+      "C12",
+      "C13",
+      "C14",
+      "C15",
+      "C16",
+      "C17",
+      "C18",
+      "C19",
+      "C20",
+      "C21",
+      "C22",
+      "C23",
+      "C24",
+      "C25",
+      "C26",
+      "C27",
+      "C28",
+      "C29",
+      "C30",
+      "C31",
+      "C32",
+      "C33"
+    ],
+    "registry_section_families": [
+      "Intake",
+      "Cognitive",
+      "Handoff",
+      "Capability",
+      "Expert",
+      "Governance",
+      "Execution",
+      "Tool / Provider",
+      "Observation",
+      "Verification / Evidence",
+      "Continuity",
+      "State",
+      "Event",
+      "Memory"
+    ]
+  }
+}
