@@ -112,6 +112,21 @@ from sion_core.runtime.mco import (
     MCOObservationFinding,
     MetacognitiveOversightObserver,
 )
+from sion_core.runtime.memory_pyramid import (
+    GatekeeperRefusal,
+    LineageIndexEntry,
+    MemoryRefusal,
+    MidRunInjection,
+    PreRunInjection,
+    ReflexMemoryEntry,
+    RegenerativeMemoryRecord,
+    SanitizationViolationError,
+    SignatureAnchorEntry,
+    UnstructuredContentError,
+    UnvalidatedExecutionError,
+    ValidationFailed,
+)
+from sion_core.runtime.srt1 import SRT1, SourceEvent as SRT1SourceEvent, StateDelta as SRT1StateDelta
 from sion_core.runtime.seedflow import (
     SEEDFLOW_43_PROCESSORS,
     SeedFlowOrgan,

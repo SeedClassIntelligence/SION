@@ -937,6 +937,8 @@ class MissionReflectionRecord:
     mco_markers_reviewed: tuple[str, ...]
     reusable_candidates: tuple[dict[str, Any], ...]
     finding_outcome: str  # Preserve | Continue | Complete | Recover | Reframe | Correct | Escalate | Archive | Reject
+    srt1_stream_id: str | None = None
+    srt1_state_version: int = 0
     contract_type: str = "MissionReflectionRecord"
 
     def validate(self) -> None:
@@ -968,6 +970,8 @@ class MemoryCommitRecord:
     gates_passed: tuple[str, ...]
     rejection_reason: str | None
     lineage_sig_chain: tuple[str, ...]
+    signature_anchor_id: str | None = None
+    lineage_entry_id: str | None = None
     contract_type: str = "MemoryCommitRecord"
 
     def validate(self) -> None:

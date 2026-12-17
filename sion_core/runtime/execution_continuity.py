@@ -50,6 +50,27 @@ from sion_core.runtime.contracts import (
     verify_harness_contract,
 )
 from sion_core.runtime.mco import MCOCorrectionMarker
+from sion_core.runtime.memory_pyramid import (
+    GatekeeperRefusal,
+    LineageIndexEntry,
+    MidRunInjection,
+    PreRunInjection,
+    ReflexMemoryEntry,
+    RegenerativeMemoryRecord,
+    SignatureAnchorEntry,
+    UnstructuredContentError,
+    UnvalidatedExecutionError,
+    ValidationFailed,
+    generate_lineage_id,
+    generate_mid_run_injection_id,
+    generate_pre_run_injection_id,
+    generate_reflex_entry_id,
+    generate_regenerative_record_id,
+    sanitize_memory_payload,
+    sign_memory_anchor,
+    verify_memory_anchor,
+)
+from sion_core.runtime.srt1 import SRT1, Result as SRT1Result, SourceEvent as SRT1SourceEvent
 
 
 _AUTH_RANK = {"A0": 0, "A1": 1, "A2": 2, "A3": 3, "A4": 4}
@@ -772,11 +793,15 @@ class SionExecutorOrgan:
 
 
 class SRT1ReflectionOrgan:
-    """S7 — Ratified CB-001 Seed Reflection Tool (Mode C Mission Reflection).
+    """S7 — Ratified CB-001 Living Seed Reflection Tool (Mode C Mission Reflection + Living Continuity).
 
-    Operates in `finally` over immutable signed artifacts (SIG-0..SIG-6) + MCO
-    correction markers. Detects drift, false completion, and reusable intelligence
-    candidates (`candidate_pending_governance`). NEVER mutates banks or doctrine.
+    Embeds the real living SRT-1 Continuity State engine (SeedClassIntelligence/SRT1) inside SION:
+      - Maintains versioned Living Continuity Streams (items, relationships, lineage, seeds, branches,
+        snapshots, deterministic replay recovery, and SRT1-INV-004..039 post-state validation).
+      - Runs conservative 6-trigger push continuity (`check_push`) across all 5 injection points and Gate 8.
+      - Operates in `finally` over immutable signed artifacts (SIG-0..SIG-6) + MCO correction markers.
+      - NEVER acts as the source of moral/spiritual authority (Original Seed owns that) and NEVER
+        mutates banks or doctrine directly.
     """
 
     component_id: str = S7_SRT1_COMPONENT
@@ -788,11 +813,70 @@ class SRT1ReflectionOrgan:
         key_registry: OrganKeyRegistry,
         constitution_version: str,
         policy_digest: str,
+        srt1_db_path: str = ":memory:",
     ) -> None:
         self._signer = signer
         self._key_registry = key_registry
         self._constitution_version = constitution_version
         self._policy_digest = policy_digest
+        self._engine = SRT1(db_path=srt1_db_path, snapshot_every=5)
+
+    @property
+    def engine(self) -> SRT1:
+        return self._engine
+
+    def bind_continuity_db(self, db_path: str) -> None:
+        """Bind living SRT-1 continuity storage to a durable SQLite WAL database path."""
+        if getattr(self._engine.store, "path", None) == db_path:
+            return
+        old = self._engine
+        self._engine = SRT1(db_path=db_path, snapshot_every=5)
+        try:
+            old.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+    def close(self) -> None:
+        self._engine.close()
+
+    def create_continuity_stream(self, title: str | None = None) -> str:
+        return self._engine.create_stream(title)
+
+    def observe_continuity_event(
+        self,
+        stream_id: str,
+        content: str,
+        *,
+        source_type: str = "USER_INPUT",
+        external_source_id: str | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> SRT1Result:
+        ev = SRT1SourceEvent(
+            content=content,
+            source_type=source_type,
+            stream_id=stream_id,
+            external_source_id=external_source_id,
+            source_metadata=metadata,
+        )
+        return self._engine.observe(ev, stream_id=stream_id)
+
+    def check_push_continuity(self, stream_id: str, draft_text: str) -> dict[str, Any] | None:
+        return self._engine.check_push(stream_id, draft_text)
+
+    def get_living_state(self, stream_id: str, scope: list[str] | None = None) -> dict[str, Any]:
+        return self._engine.get_state(stream_id, scope=scope)
+
+    def get_continuity_context(self, stream_id: str, task: str, **options: Any) -> dict[str, Any]:
+        return self._engine.get_context(stream_id, task, **options)
+
+    def reclaim_continuity_target(self, stream_id: str, target: str, *, commit: bool = True) -> dict[str, Any]:
+        return self._engine.reclaim(stream_id, target, commit=commit)
+
+    def recover_continuity(self, stream_id: str) -> dict[str, Any]:
+        return self._engine.recover(stream_id)
+
+    def verify_continuity(self, stream_id: str, target: str | None = None) -> dict[str, Any]:
+        return self._engine.verify(stream_id, target=target)
 
     def evaluate_injection_hook(
         self,
@@ -808,6 +892,8 @@ class SRT1ReflectionOrgan:
         outcome_envelope: HarnessContractEnvelope | None = None,
         mission_failed_or_contained: bool = False,
         notes: str = "",
+        stream_id: str | None = None,
+        draft_text: str | None = None,
     ) -> HarnessContractEnvelope:
         """Real SRT-1 Injection Point evaluation signed by S7_SRT1_COMPONENT's own isolated key."""
         drift_reasons: list[str] = []
@@ -831,6 +917,15 @@ class SRT1ReflectionOrgan:
             drift_reasons.append(f"OUTCOME_NON_SUCCESS:{outcome_envelope.payload.get('status')}")
         if mission_failed_or_contained:
             drift_reasons.append("MISSION_FAILED_OR_CONTAINED")
+
+        # Live SRT-1 conservative push continuity check against active living stream!
+        if stream_id and draft_text:
+            try:
+                push_pkt = self._engine.check_push(stream_id, draft_text)
+                if push_pkt:
+                    drift_reasons.extend(f"SRT1_PUSH:{r}" for r in push_pkt.get("reasons", ()))
+            except KeyError:
+                pass
 
         drift_detected = bool(drift_reasons)
         if injection_point in {"POST_EXECUTION", "POST_MEMORY"}:
@@ -877,6 +972,7 @@ class SRT1ReflectionOrgan:
         raw_input: str,
         llm_output: str,
         creator_attribution: OriginalSeedCreatorAttribution,
+        stream_id: str | None = None,
     ) -> tuple[bool, str]:
         """Portable SRT-1 continuity check for external LLM responses (Gate 8 of 8-Gate Return Filter)."""
         from sion_core.runtime.seedflow_kernel import IntentAnchorGuard
@@ -896,6 +992,21 @@ class SRT1ReflectionOrgan:
             creator_attribution.validate()
         except Exception as exc:  # noqa: BLE001
             return False, f"SRT1_ATTRIBUTION_INVALID:{exc}"
+
+        # Live SRT-1 push check against active continuity stream (catches SUPERSEDED_RESURFACED & CONSTRAINT_AT_RISK!)
+        if stream_id:
+            try:
+                push_pkt = self._engine.check_push(stream_id, norm_out)
+                if push_pkt:
+                    blocking = [
+                        r
+                        for r in push_pkt.get("reasons", ())
+                        if r in {"SUPERSEDED_RESURFACED", "CONSTRAINT_AT_RISK", "REPEATED_CORRECTIONS", "INTENT_DEPARTURE"}
+                    ]
+                    if blocking:
+                        return False, f"SRT1_PUSH_CONTINUITY_VIOLATION:{','.join(blocking)}"
+            except KeyError:
+                pass
         return True, "SRT1_CONTINUITY_VERIFIED"
 
     def reflect(
@@ -907,6 +1018,7 @@ class SRT1ReflectionOrgan:
         mco_markers: tuple[MCOCorrectionMarker, ...],
         creator_attribution: OriginalSeedCreatorAttribution,
         now_utc: str,
+        stream_id: str | None = None,
     ) -> HarnessContractEnvelope:
         drift_findings: list[dict[str, Any]] = []
         false_completion_reasons: list[str] = []
@@ -942,6 +1054,31 @@ class SRT1ReflectionOrgan:
                         }
                     )
 
+        # 4. Record mission reflection trace into living SRT-1 continuity stream & verify replay integrity!
+        living_version = 0
+        if stream_id:
+            try:
+                out_status = outcome_envelope.payload.get("status") if outcome_envelope is not None else "NO_EXECUTION"
+                reasoning_line = (
+                    f"REASONING: Mission {mission_id} reflected at S7 with outcome={out_status}, "
+                    f"drift_count={len(drift_findings)}, false_completion={bool(false_completion_reasons)} "
+                    f"| | attribution_preserved={not bool(drift_findings)} | handoff_to_s8_memory"
+                )
+                self.observe_continuity_event(
+                    stream_id,
+                    reasoning_line,
+                    source_type="SYSTEM_EVENT",
+                    external_source_id=f"s7_reflect:{mission_id}",
+                )
+                ver = self._engine.verify(stream_id)
+                living_version = int(ver.get("state_version", 0))
+                if not ver.get("ok"):
+                    drift_findings.append(
+                        {"stage": "S7_SRT1", "drift_code": f"SRT1_REPLAY_INTEGRITY:{';'.join(ver.get('problems', ()))}"}
+                    )
+            except KeyError:
+                pass
+
         false_comp = bool(false_completion_reasons)
         intent_ok = not bool(drift_findings) and not false_comp
 
@@ -969,6 +1106,8 @@ class SRT1ReflectionOrgan:
             mco_markers_reviewed=tuple(m.marker_id for m in mco_markers),
             reusable_candidates=tuple(reusable_candidates),
             finding_outcome=finding_outcome,
+            srt1_stream_id=stream_id,
+            srt1_state_version=living_version,
         )
         return seal_harness_contract(
             contract_id=reflection_id,
@@ -986,11 +1125,18 @@ class SRT1ReflectionOrgan:
         )
 
 
-# ── S8: Memory Organ (Reflex · Regenerative · Lineage · Griot Wisdom) ──────
+# ── S8: Memory Organ (4-Layer Memory Pyramid + 6-Gate Enforcement + Griot) ─
 
 
 class MemorySystemOrgan:
-    """S8 — Validated, MergeLease-gated Memory System (SIG-7) + Offline S9/S10 Handoff."""
+    """S8 — Validated, MergeLease-gated 4-Layer Memory Pyramid (SIG-7) + Offline S9/S10 Handoff.
+
+    4 Layers:
+      1. Reflex Memory        — volatile in-memory working awareness (never auto-persisted)
+      2. Regenerative Memory  — long-term validated cross-session intelligence
+      3. Lineage Index        — immutable provenance & evolution graph
+      4. Signature Anchor     — permanent Ed25519 cryptographic integrity anchor (NEVER sha256-only)
+    """
 
     component_id: str = S8_MEMORY_COMPONENT
 
@@ -1003,8 +1149,12 @@ class MemorySystemOrgan:
         self._core = core
         self._signer = signer
         self._reflex_memory: list[dict[str, Any]] = []
+        self._reflex_entries: dict[str, ReflexMemoryEntry] = {}
         self._regenerative_memory: list[dict[str, Any]] = []
+        self._regenerative_records: list[RegenerativeMemoryRecord] = []
         self._lineage_index: dict[str, tuple[str, ...]] = {}
+        self._lineage_entries: list[LineageIndexEntry] = []
+        self._signature_anchors: list[SignatureAnchorEntry] = []
         self._griot_wisdom_archive: list[dict[str, Any]] = []
         self._offline_handoff_queue: list[HarnessContractEnvelope] = []
 
@@ -1016,14 +1166,225 @@ class MemorySystemOrgan:
     def regenerative_memory(self) -> tuple[dict[str, Any], ...]:
         return tuple(self._regenerative_memory)
 
+    @property
+    def lineage_entries(self) -> tuple[LineageIndexEntry, ...]:
+        return tuple(self._lineage_entries)
+
+    @property
+    def signature_anchors(self) -> tuple[SignatureAnchorEntry, ...]:
+        return tuple(self._signature_anchors)
+
+    # ── Layer 1: Reflex Memory (Volatile Short-Term) ─────────────────────────
+
+    def store_reflex(
+        self,
+        session_id: str,
+        content: Any,
+        context_type: str = "working_memory",
+        tags: list[str] | None = None,
+    ) -> ReflexMemoryEntry:
+        entry = ReflexMemoryEntry(
+            entry_id=generate_reflex_entry_id(),
+            session_id=session_id,
+            context_type=context_type,
+            content=content,
+            tags=list(tags or []),
+        )
+        if len(self._reflex_entries) >= 5000:
+            oldest_keys = list(self._reflex_entries.keys())[:1000]
+            for k in oldest_keys:
+                self._reflex_entries.pop(k, None)
+        self._reflex_entries[entry.entry_id] = entry
+        return entry
+
+    def get_reflex(self, session_id: str) -> list[ReflexMemoryEntry]:
+        return [e for e in self._reflex_entries.values() if e.session_id == session_id]
+
+    def clear_reflex(self, session_id: str | None = None) -> int:
+        if session_id is None:
+            count = len(self._reflex_entries)
+            self._reflex_entries.clear()
+            return count
+        to_remove = [eid for eid, e in self._reflex_entries.items() if e.session_id == session_id]
+        for eid in to_remove:
+            self._reflex_entries.pop(eid, None)
+        return len(to_remove)
+
+    # ── Lifecycle A: Pre-Run Injection (Before S1) ───────────────────────────
+
+    def pre_run_injection(
+        self,
+        session_id: str,
+        *,
+        query: str = "",
+        domains: tuple[str, ...] = (),
+        constraints: tuple[str, ...] | list[str] = (),
+        limit: int = 10,
+    ) -> PreRunInjection:
+        retrieved_reflex = [e.to_dict() for e in self.get_reflex(session_id)]
+        retrieved_regen: list[dict[str, Any]] = []
+        seen_ids: set[str] = set()
+        query_terms = {w.lower() for w in query.split() if len(w) >= 4}
+        dom_set = {d.lower() for d in domains}
+
+        for rec in self._regenerative_memory:
+            rec_id = str(rec.get("commit_id") or rec.get("record_id") or rec.get("mission_id") or "")
+            rec_domains = {str(d).lower() for d in (rec.get("domains") or ())}
+            haystack = str(rec).lower()
+            domain_hit = bool(dom_set and (dom_set & rec_domains))
+            query_hit = bool(query_terms and any(t in haystack for t in query_terms))
+            if (domain_hit or query_hit) and rec_id not in seen_ids:
+                retrieved_regen.append(dict(rec))
+                seen_ids.add(rec_id)
+                if len(retrieved_regen) >= limit:
+                    break
+
+        return PreRunInjection(
+            injection_id=generate_pre_run_injection_id(),
+            session_id=session_id,
+            retrieved_reflex=retrieved_reflex,
+            retrieved_regenerative=retrieved_regen,
+            constraints_enforced=[str(c) for c in constraints],
+            context_assembled=True,
+        )
+
+    # ── Lifecycle B: Mid-Run Injection (Via SRT-1) ───────────────────────────
+
+    def mid_run_injection(
+        self,
+        session_id: str,
+        *,
+        drift_detected: bool = False,
+        lessons: list[str] | None = None,
+    ) -> MidRunInjection:
+        clean_lessons = [str(x) for x in (lessons or ()) if str(x).strip()]
+        return MidRunInjection(
+            injection_id=generate_mid_run_injection_id(),
+            session_id=session_id,
+            drift_detected=bool(drift_detected),
+            lessons_injected=clean_lessons if drift_detected else [],
+            course_corrected=bool(drift_detected and clean_lessons),
+        )
+
+    # ── 6-Gate Ordered Pyramid Commit (Gatekeeper->Validate->Sanitize->Structure->Sign->Lock) ──
+
+    def commit_pyramid_record(
+        self,
+        *,
+        session_id: str,
+        content: dict[str, Any],
+        author: str,
+        validated: bool,
+        pattern_tags: list[str] | tuple[str, ...] | None = None,
+        origin: str = "mission_execution",
+        related_ids: list[str] | tuple[str, ...] | None = None,
+        sig_chain: tuple[str, ...] | list[str] = (),
+        now_utc: str | None = None,
+    ) -> tuple[RegenerativeMemoryRecord, LineageIndexEntry, SignatureAnchorEntry, tuple[str, ...]]:
+        """Execute all 6 ordered SRT-1 Memory Pyramid gates and anchor Layer 4 with real Ed25519."""
+        gates: list[str] = []
+
+        # Gate 1: Gatekeeper — anonymous writes refused
+        if not str(session_id or "").strip() or not str(author or "").strip():
+            raise GatekeeperRefusal("S8 Memory Pyramid Gate 1 refused anonymous write (missing session_id or author).")
+        gates.append("gatekeeper")
+
+        # Memory Principle 2: unverified execution != memory
+        if not validated:
+            raise UnvalidatedExecutionError(
+                f"S8 Memory Pyramid refused unvalidated commit for session {session_id!r}."
+            )
+
+        # Gate 2: Validate — empty content refused
+        if content is None or (isinstance(content, (dict, list, str)) and len(content) == 0):
+            raise ValidationFailed("S8 Memory Pyramid Gate 2 refused empty content.")
+        gates.append("validate")
+
+        # Gate 4/3 structural boundary: reject raw unstructured strings before sanitization
+        if isinstance(content, str) or not isinstance(content, dict):
+            raise UnstructuredContentError("S8 Memory Pyramid Gate 4 refused raw unstructured content (dict required).")
+
+        # Gate 3: Sanitize — remove None/empty noise & block null-byte injection
+        sanitized = sanitize_memory_payload(content)
+        if not sanitized:
+            raise ValidationFailed("S8 Memory Pyramid Gate 3 sanitized content down to empty payload.")
+        gates.append("sanitize")
+
+        # Gate 4: Structure — encode canonical RegenerativeMemoryRecord + LineageIndexEntry
+        structured = dict(sanitized)
+        gates.append("structure")
+
+        rec = RegenerativeMemoryRecord(
+            record_id=generate_regenerative_record_id(),
+            session_id=str(session_id),
+            content=structured,
+            author=str(author),
+            validated=True,
+            pattern_tags=[str(t) for t in (pattern_tags or ())],
+            created_at=now_utc or "",
+        )
+        if not rec.created_at:
+            rec = RegenerativeMemoryRecord(
+                record_id=rec.record_id,
+                session_id=rec.session_id,
+                content=rec.content,
+                author=rec.author,
+                validated=rec.validated,
+                pattern_tags=rec.pattern_tags,
+            )
+
+        lineage_entry = LineageIndexEntry(
+            lineage_id=generate_lineage_id(),
+            subject_id=rec.record_id,
+            origin=origin,
+            related_ids=[str(x) for x in (related_ids or ())],
+            evolution_history=[f"committed by {author} at {rec.created_at}"],
+            author=str(author),
+            sig_chain=[str(s) for s in sig_chain],
+            created_at=rec.created_at,
+        )
+
+        # Gate 5: Sign — real Ed25519 Layer 4 SignatureAnchorEntry using S8_MEMORY_COMPONENT signer
+        anchor = sign_memory_anchor(
+            record=rec,
+            author=str(author),
+            signer=self._signer,
+            sig_chain=sig_chain,
+            now_utc=rec.created_at,
+        )
+        gates.append("sign")
+
+        # Gate 6: Lock — append-only immutable lock into Layers 2, 3, and 4
+        self._regenerative_records.append(rec)
+        self._lineage_entries.append(lineage_entry)
+        self._signature_anchors.append(anchor)
+        gates.append("lock")
+
+        return rec, lineage_entry, anchor, tuple(gates)
+
+    def verify_signature_anchor(self, anchor: SignatureAnchorEntry) -> bool:
+        """Verify Ed25519 signature of a Layer 4 SignatureAnchorEntry."""
+        return verify_memory_anchor(anchor)
+
+    def pyramid_status(self) -> dict[str, int]:
+        return {
+            "reflex_entries": len(self._reflex_entries),
+            "regenerative_records": len(self._regenerative_memory),
+            "lineage_entries": len(self._lineage_entries),
+            "signature_anchors": len(self._signature_anchors),
+            "griot_records": len(self._griot_wisdom_archive),
+        }
+
     def hydrate_from_verified_records(
         self,
         *,
         regenerative: tuple[dict[str, Any], ...] = (),
         lineage: tuple[dict[str, Any], ...] = (),
         griot: tuple[dict[str, Any], ...] = (),
+        lineage_entries: tuple[dict[str, Any], ...] = (),
+        signature_anchors: tuple[dict[str, Any], ...] = (),
     ) -> None:
-        """Restore cryptographically verified S8 memory records on cold organism startup."""
+        """Restore cryptographically verified S8 memory pyramid records on cold organism startup."""
         existing_regen_ids = {r.get("mission_id") for r in self._regenerative_memory}
         for rec in regenerative:
             if rec.get("mission_id") not in existing_regen_ids:
@@ -1034,6 +1395,18 @@ class MemorySystemOrgan:
             chain = rec.get("sig_chain")
             if mid and isinstance(chain, list):
                 self._lineage_index[str(mid)] = tuple(str(x) for x in chain)
+        existing_le_ids = {e.lineage_id for e in self._lineage_entries}
+        for le_dict in lineage_entries:
+            lid = str(le_dict.get("lineage_id") or "")
+            if lid and lid not in existing_le_ids:
+                self._lineage_entries.append(LineageIndexEntry.from_dict(le_dict))
+                existing_le_ids.add(lid)
+        existing_anc_ids = {a.anchor_id for a in self._signature_anchors}
+        for anc_dict in signature_anchors:
+            aid = str(anc_dict.get("anchor_id") or "")
+            if aid and aid not in existing_anc_ids:
+                self._signature_anchors.append(SignatureAnchorEntry.from_dict(anc_dict))
+                existing_anc_ids.add(aid)
         existing_griot_ids = {r.get("mission_id") for r in self._griot_wisdom_archive}
         for rec in griot:
             if rec.get("mission_id") not in existing_griot_ids:
@@ -1106,8 +1479,19 @@ class MemorySystemOrgan:
         )
         gates_passed: list[str] = ["GATEKEEPER_SRT1_VERIFIED"]
 
-        # Bounded reflex snapshot (ring-buffer cap 5000) for session awareness
-        reflex_id = f"rfx_{secrets.token_hex(6)}"
+        # Layer 1: Bounded volatile reflex snapshot (ring-buffer cap 5000) for session awareness
+        reflex_entry = self.store_reflex(
+            session_id=mission_id,
+            content={
+                "mission_id": mission_id,
+                "outcome_status": outcome_envelope.payload.get("status") if outcome_envelope else "NO_EXECUTION",
+                "creator_attribution": creator_attribution.to_dict(),
+                "recorded_at": now_utc,
+            },
+            context_type="mission_snapshot",
+            tags=[str(d) for d in domains],
+        )
+        reflex_id = reflex_entry.entry_id
         if len(self._reflex_memory) >= 5000:
             del self._reflex_memory[:1000]
         self._reflex_memory.append(
@@ -1180,9 +1564,31 @@ class MemorySystemOrgan:
         commit_id = f"mem_{secrets.token_hex(8)}"
         sig_7_id = f"SIG-7:{commit_id}"
         full_chain = sig_chain + (sig_7_id,)
+
+        # Commit through the real 4-Layer Memory Pyramid (Layers 2, 3, and Ed25519 Layer 4 Signature Anchor!)
+        _pyr_rec, pyr_lineage, pyr_anchor, _pyr_gates = self.commit_pyramid_record(
+            session_id=mission_id,
+            content={
+                "commit_id": commit_id,
+                "sig_id": sig_7_id,
+                "merge_lease_id": merge_lease_env.contract_id,
+                **structured_payload,
+            },
+            author=creator_attribution.creator_id,
+            validated=True,
+            pattern_tags=list(domains),
+            origin=creator_attribution.origin_seed_id,
+            related_ids=[outcome_envelope.contract_id, reflection_envelope.contract_id],
+            sig_chain=full_chain,
+            now_utc=now_utc,
+        )
+
         self._regenerative_memory.append(
             {
                 "commit_id": commit_id,
+                "record_id": _pyr_rec.record_id,
+                "lineage_id": pyr_lineage.lineage_id,
+                "signature_anchor_id": pyr_anchor.anchor_id,
                 "sig_id": sig_7_id,
                 "merge_lease_id": merge_lease_env.contract_id,
                 **structured_payload,
@@ -1197,6 +1603,7 @@ class MemorySystemOrgan:
                 "origin_seed_id": creator_attribution.origin_seed_id,
                 "creator_id": creator_attribution.creator_id,
                 "sig_id": sig_7_id,
+                "signature_anchor_id": pyr_anchor.anchor_id,
             }
         )
 
@@ -1210,6 +1617,8 @@ class MemorySystemOrgan:
             gates_passed=tuple(gates_passed),
             rejection_reason=None,
             lineage_sig_chain=full_chain,
+            signature_anchor_id=pyr_anchor.anchor_id,
+            lineage_entry_id=pyr_lineage.lineage_id,
         )
         commit_env = seal_harness_contract(
             contract_id=commit_id,

@@ -112,6 +112,7 @@ class SionSQLiteWALStore:
             dict(trusted_keys) if trusted_keys is not None else None
         )
         self._local_lock = threading.RLock()
+        self._on_close_callbacks: list[Any] = []
 
         # isolation_level=None gives explicit BEGIN IMMEDIATE / COMMIT / ROLLBACK control!
         self._conn = sqlite3.connect(
@@ -233,8 +234,18 @@ class SionSQLiteWALStore:
 
         self._run_immediate_tx(_create)
 
+    def register_close_callback(self, cb: Any) -> None:
+        with self._local_lock:
+            self._on_close_callbacks.append(cb)
+
     def close(self) -> None:
         with self._local_lock:
+            for cb in self._on_close_callbacks:
+                try:
+                    cb()
+                except Exception:  # noqa: BLE001
+                    pass
+            self._on_close_callbacks.clear()
             self._conn.close()
 
     def _scoped_key_id(self, signer: OrganKeyPair) -> str:
@@ -702,6 +713,11 @@ class SionSessionEngine:
         self.store.register_organ_key(self._memory_signer)
         self._persisted_core_ledger_offset: int = 0
         self._persisted_css_digests: dict[str, str] = {}
+        # Bind living SRT-1 continuity database right alongside file-backed SQLite WAL store
+        if str(store.db_path) != ":memory:":
+            srt1_db_path = f"{store.db_path}.srt1.db"
+            organism.harness.srt1.bind_continuity_db(srt1_db_path)
+            store.register_close_callback(organism.harness.srt1.close)
         if auto_hydrate:
             self.hydrate_organism()
 
@@ -736,10 +752,14 @@ class SionSessionEngine:
         regen_rows = self.store.load_and_verify_memory("REGENERATIVE")
         lin_rows = self.store.load_and_verify_memory("LINEAGE")
         griot_rows = self.store.load_and_verify_memory("GRIOT")
+        lineage_entry_rows = self.store.load_and_verify_memory("LINEAGE_ENTRY")
+        sig_anchor_rows = self.store.load_and_verify_memory("SIGNATURE_ANCHOR")
         self.organism.harness.memory.hydrate_from_verified_records(
             regenerative=regen_rows,
             lineage=lin_rows,
             griot=griot_rows,
+            lineage_entries=lineage_entry_rows,
+            signature_anchors=sig_anchor_rows,
         )
 
         # Restore persisted security state (mutating shared sets in place so Guardian sees them!)
@@ -773,6 +793,8 @@ class SionSessionEngine:
             "css_modules_restored": css_restored,
             "regenerative_memory_restored": len(regen_rows),
             "lineage_records_restored": len(lin_rows),
+            "lineage_entries_restored": len(lineage_entry_rows),
+            "signature_anchors_restored": len(sig_anchor_rows),
             "griot_records_restored": len(griot_rows),
             "contained_components_restored": contained_restored,
             "revoked_leases_restored": revoked_restored,
@@ -901,6 +923,37 @@ class SionSessionEngine:
                     recorded_at=now_utc,
                     signer=self._memory_signer,
                 )
+                # Persist Layer 3 LineageIndexEntry & Layer 4 Ed25519 SignatureAnchorEntry!
+                anchor_id = res.s8_memory_envelope.payload.get("signature_anchor_id")
+                lineage_eid = res.s8_memory_envelope.payload.get("lineage_entry_id")
+                if lineage_eid:
+                    le_obj = next(
+                        (e for e in reversed(self.organism.harness.memory.lineage_entries) if e.lineage_id == lineage_eid),
+                        None,
+                    )
+                    if le_obj is not None:
+                        self.store.save_memory_record(
+                            memory_id=f"le_{le_obj.lineage_id}",
+                            store_kind="LINEAGE_ENTRY",
+                            mission_id=res.mission_id,
+                            record=le_obj.to_dict(),
+                            recorded_at=now_utc,
+                            signer=self._memory_signer,
+                        )
+                if anchor_id:
+                    anc_obj = next(
+                        (a for a in reversed(self.organism.harness.memory.signature_anchors) if a.anchor_id == anchor_id),
+                        None,
+                    )
+                    if anc_obj is not None:
+                        self.store.save_memory_record(
+                            memory_id=f"anc_{anc_obj.anchor_id}",
+                            store_kind="SIGNATURE_ANCHOR",
+                            mission_id=res.mission_id,
+                            record=anc_obj.to_dict(),
+                            recorded_at=now_utc,
+                            signer=self._memory_signer,
+                        )
             self.store.save_memory_record(
                 memory_id=f"lin_{res.mission_id}",
                 store_kind="LINEAGE",

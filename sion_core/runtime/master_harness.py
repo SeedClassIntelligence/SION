@@ -861,6 +861,11 @@ class MissionExecutionResult:
     governance_notices: tuple[HarnessContractEnvelope, ...] = ()
     c16_eligibility_records: tuple[dict[str, Any], ...] = ()
     execution_trace: dict[str, Any] | None = None
+    srt1_stream_id: str | None = None
+    srt1_state_version: int = 0
+    pre_run_injection: dict[str, Any] | None = None
+    mid_run_injections: tuple[dict[str, Any], ...] = ()
+    signature_anchor_id: str | None = None
 
 
 # ── H00: Master Meta-Harness (Internal Coordination Anatomy of SION) ────────
@@ -1651,6 +1656,35 @@ class MasterHarness:
         user_response = ""
         domains: tuple[str, ...] = ("general_reasoning",)
         active_constitutional_exc: BaseException | None = None
+        srt1_stream_id: str | None = None
+        pre_run_inj_dict: dict[str, Any] | None = None
+        mid_run_injections: list[dict[str, Any]] = []
+
+        # ── Living SRT-1 Continuity Stream + Memory Pyramid Lifecycle A (Pre-Run Injection) ──
+        srt1_stream_id = self.srt1.create_continuity_stream(title=mission_id)
+        s0_locked = str(s0_env.payload["locked_intent"]).replace("\n", " ").strip()
+        s0_lines = [f"INTENT: {s0_locked}"]
+        for con in submission.constraints:
+            c_txt = str(con).replace("\n", " ").strip()
+            if c_txt:
+                s0_lines.append(f"CONSTRAINT: {c_txt}")
+        self.srt1.observe_continuity_event(
+            srt1_stream_id,
+            "\n".join(s0_lines),
+            source_type="USER_INPUT",
+            external_source_id=f"s0_intent:{mission_id}",
+        )
+        self.memory.store_reflex(
+            session_id=mission_id,
+            content={"locked_intent": s0_locked, "srt1_stream_id": srt1_stream_id},
+            context_type="s0_intake",
+            tags=list(submission.constraints),
+        )
+        pre_run_inj_dict = self.memory.pre_run_injection(
+            mission_id,
+            query=s0_locked,
+            constraints=submission.constraints,
+        ).to_dict()
 
         try:
             if entry_hard_blocked:
@@ -1695,18 +1729,27 @@ class MasterHarness:
                 )
 
                 # SRT-1 Injection Point #1: PRE_STRUCTURE (Real evaluation & signature by S7 SRT1ReflectionOrgan)
-                srt1_hooks.append(
-                    self.srt1.evaluate_injection_hook(
-                        mission_id=mission_id,
-                        injection_point="PRE_STRUCTURE",
-                        active_state="S1",
-                        parent_sig_id=s0_env.sig_id,
-                        creator_attribution=attribution,
-                        now_utc=now_utc,
-                        current_envelope=s0_env,
-                        mco_markers=self.mco.markers_for_mission(mission_id),
-                    )
+                h1 = self.srt1.evaluate_injection_hook(
+                    mission_id=mission_id,
+                    injection_point="PRE_STRUCTURE",
+                    active_state="S1",
+                    parent_sig_id=s0_env.sig_id,
+                    creator_attribution=attribution,
+                    now_utc=now_utc,
+                    current_envelope=s0_env,
+                    mco_markers=self.mco.markers_for_mission(mission_id),
+                    stream_id=srt1_stream_id,
+                    draft_text=s0_locked,
                 )
+                srt1_hooks.append(h1)
+                if h1.payload.get("drift_detected"):
+                    mid_run_injections.append(
+                        self.memory.mid_run_injection(
+                            mission_id,
+                            drift_detected=True,
+                            lessons=[str(h1.payload.get("notes") or "")],
+                        ).to_dict()
+                    )
 
                 # ── S1: SeedFlow (43 Deterministic Processors, ZERO LLM) ────
                 visited.append("S1")
@@ -2001,18 +2044,32 @@ class MasterHarness:
                     )
 
                     # SRT-1 Injection Point #2: PRE_EXECUTION (Real evaluation & signature by S7 SRT1ReflectionOrgan)
-                    srt1_hooks.append(
-                        self.srt1.evaluate_injection_hook(
-                            mission_id=mission_id,
-                            injection_point="PRE_EXECUTION",
-                            active_state="S5",
-                            parent_sig_id=s4_env.sig_id,
-                            creator_attribution=attribution,
-                            now_utc=now_utc,
-                            current_envelope=s4_env,
-                            mco_markers=self.mco.markers_for_mission(mission_id),
-                        )
+                    plan_draft = " ".join(
+                        str(n.get("description", ""))
+                        for n in s4_env.payload.get("nodes", ())
+                        if n.get("node_type") == "ACTION"
                     )
+                    h2 = self.srt1.evaluate_injection_hook(
+                        mission_id=mission_id,
+                        injection_point="PRE_EXECUTION",
+                        active_state="S5",
+                        parent_sig_id=s4_env.sig_id,
+                        creator_attribution=attribution,
+                        now_utc=now_utc,
+                        current_envelope=s4_env,
+                        mco_markers=self.mco.markers_for_mission(mission_id),
+                        stream_id=srt1_stream_id,
+                        draft_text=plan_draft,
+                    )
+                    srt1_hooks.append(h2)
+                    if h2.payload.get("drift_detected"):
+                        mid_run_injections.append(
+                            self.memory.mid_run_injection(
+                                mission_id,
+                                drift_detected=True,
+                                lessons=[str(h2.payload.get("notes") or "")],
+                            ).to_dict()
+                        )
 
                     # ── S5: AUTHORIZATION GATE (ENFORCED — Isolated H01 Governance + B01-B09 + Lease) ─
                     visited.append("S5")
@@ -2118,18 +2175,27 @@ class MasterHarness:
                         )
 
                         # SRT-1 Injection Point #3: MID_EXECUTION (Real evaluation & signature by S7 SRT1ReflectionOrgan)
-                        srt1_hooks.append(
-                            self.srt1.evaluate_injection_hook(
-                                mission_id=mission_id,
-                                injection_point="MID_EXECUTION",
-                                active_state="S6",
-                                parent_sig_id=s4_env.sig_id,
-                                creator_attribution=attribution,
-                                now_utc=now_utc,
-                                current_envelope=s4_env,
-                                mco_markers=self.mco.markers_for_mission(mission_id),
-                            )
+                        h3 = self.srt1.evaluate_injection_hook(
+                            mission_id=mission_id,
+                            injection_point="MID_EXECUTION",
+                            active_state="S6",
+                            parent_sig_id=s4_env.sig_id,
+                            creator_attribution=attribution,
+                            now_utc=now_utc,
+                            current_envelope=s4_env,
+                            mco_markers=self.mco.markers_for_mission(mission_id),
+                            stream_id=srt1_stream_id,
+                            draft_text=plan_draft,
                         )
+                        srt1_hooks.append(h3)
+                        if h3.payload.get("drift_detected"):
+                            mid_run_injections.append(
+                                self.memory.mid_run_injection(
+                                    mission_id,
+                                    drift_detected=True,
+                                    lessons=[str(h3.payload.get("notes") or "")],
+                                ).to_dict()
+                            )
 
                         # ── S6: SION Executor -> ToolInvoker -> Verified Delivery ─
                         visited.append("S6")
@@ -2233,19 +2299,28 @@ class MasterHarness:
                         )
                     )
                 # SRT-1 Injection Point #4: POST_EXECUTION (Real evaluation & signature by S7 SRT1ReflectionOrgan)
-                srt1_hooks.append(
-                    self.srt1.evaluate_injection_hook(
-                        mission_id=mission_id,
-                        injection_point="POST_EXECUTION",
-                        active_state="S7",
-                        parent_sig_id=sig_chain[-1],
-                        creator_attribution=attribution,
-                        now_utc=now_utc,
-                        outcome_envelope=s6_outcome_env,
-                        mco_markers=self.mco.markers_for_mission(mission_id),
-                        mission_failed_or_contained=(mission_status not in {"COMPLETED", "BLOCKED_AT_ENTRY", "BLOCKED_AT_S5"}),
-                    )
+                h4 = self.srt1.evaluate_injection_hook(
+                    mission_id=mission_id,
+                    injection_point="POST_EXECUTION",
+                    active_state="S7",
+                    parent_sig_id=sig_chain[-1],
+                    creator_attribution=attribution,
+                    now_utc=now_utc,
+                    outcome_envelope=s6_outcome_env,
+                    mco_markers=self.mco.markers_for_mission(mission_id),
+                    mission_failed_or_contained=(mission_status not in {"COMPLETED", "BLOCKED_AT_ENTRY", "BLOCKED_AT_S5"}),
+                    stream_id=srt1_stream_id,
+                    draft_text=str(s6_outcome_env.payload.get("user_response") or "") if s6_outcome_env else None,
                 )
+                srt1_hooks.append(h4)
+                if h4.payload.get("drift_detected"):
+                    mid_run_injections.append(
+                        self.memory.mid_run_injection(
+                            mission_id,
+                            drift_detected=True,
+                            lessons=[str(h4.payload.get("notes") or "")],
+                        ).to_dict()
+                    )
                 visited.append("S7")
                 s7_act = self._seal_activation(
                     mission_id=mission_id,
@@ -2264,6 +2339,7 @@ class MasterHarness:
                     mco_markers=self.mco.markers_for_mission(mission_id),
                     creator_attribution=attribution,
                     now_utc=now_utc,
+                    stream_id=srt1_stream_id,
                 )
                 completions.append(
                     self._seal_completion(
@@ -2385,20 +2461,20 @@ class MasterHarness:
                     metrics={"committed_to_regenerative": s8_memory_env.payload["committed_to_regenerative"]},
                 )
                 # SRT-1 Injection Point #5: POST_MEMORY (Real evaluation & signature by S7 SRT1ReflectionOrgan)
-                srt1_hooks.append(
-                    self.srt1.evaluate_injection_hook(
-                        mission_id=mission_id,
-                        injection_point="POST_MEMORY",
-                        active_state="S8",
-                        parent_sig_id=s8_memory_env.sig_id,
-                        creator_attribution=attribution,
-                        now_utc=now_utc,
-                        current_envelope=s8_memory_env,
-                        outcome_envelope=s6_outcome_env,
-                        mco_markers=self.mco.markers_for_mission(mission_id),
-                        mission_failed_or_contained=(mission_status == "FAILED_CONTAINED"),
-                    )
+                h5 = self.srt1.evaluate_injection_hook(
+                    mission_id=mission_id,
+                    injection_point="POST_MEMORY",
+                    active_state="S8",
+                    parent_sig_id=s8_memory_env.sig_id,
+                    creator_attribution=attribution,
+                    now_utc=now_utc,
+                    current_envelope=s8_memory_env,
+                    outcome_envelope=s6_outcome_env,
+                    mco_markers=self.mco.markers_for_mission(mission_id),
+                    mission_failed_or_contained=(mission_status == "FAILED_CONTAINED"),
+                    stream_id=srt1_stream_id,
                 )
+                srt1_hooks.append(h5)
             except Exception:  # noqa: BLE001
                 if active_constitutional_exc is None:
                     raise
@@ -2466,6 +2542,15 @@ class MasterHarness:
             else (),
             execution_trace=dict(s6_outcome_env.payload["execution_trace"])
             if (s6_outcome_env is not None and isinstance(s6_outcome_env.payload.get("execution_trace"), dict))
+            else None,
+            srt1_stream_id=srt1_stream_id,
+            srt1_state_version=int(s7_reflection_env.payload.get("srt1_state_version") or 0)
+            if s7_reflection_env is not None
+            else 0,
+            pre_run_injection=pre_run_inj_dict,
+            mid_run_injections=tuple(mid_run_injections),
+            signature_anchor_id=s8_memory_env.payload.get("signature_anchor_id")
+            if s8_memory_env is not None
             else None,
         )
 
@@ -2536,6 +2621,16 @@ class SionOrganism:
     def plug_seedflow_processor(self, processor: Any) -> SeedFlowSocket:
         """Plug an independent deterministic SeedFlow implementation into SION's H03 socket."""
         return self.harness.plug_seedflow_processor(processor)
+
+    def close(self) -> None:
+        """Release living SRT-1 database handles cleanly."""
+        self.harness.srt1.close()
+
+    def __enter__(self) -> "SionOrganism":
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self.close()
 
     def verify_organism_integrity(self) -> bool:
         return self.core.verify_defense_complex_integrity() and self.harness.verify_runtime_spine_integrity()
