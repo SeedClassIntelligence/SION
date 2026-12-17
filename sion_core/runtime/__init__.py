@@ -76,8 +76,11 @@ from sion_core.runtime.expert_runtime import (
     BIONETIKS_37_ROSTER,
     BionetiksAgentSpec,
     BionetiksEmploymentAdapter,
+    ConsultationTurn,
+    ExpertConsultationSession,
     ExpertRuntimeOrgan,
 )
+from sion_core.runtime.interactive_loop import SionInteractiveLoop
 from sion_core.runtime.execution_engine import (
     B11ProductEnforcementBoundary,
     ExecutionLifecycleState,
@@ -156,6 +159,7 @@ from sion_core.runtime.seedlink import (
     MODULE_LIFECYCLE_STATES,
     PROVENANCE_STATES,
     AutoMIKHConstructor,
+    CSSContextPacket,
     CSSRegistryHarness,
     FourOrganDNA,
     ModularCompetenceRecord,

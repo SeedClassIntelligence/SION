@@ -177,8 +177,9 @@ class ExpertRuntimeOrgan:
         *,
         creator_attribution: OriginalSeedCreatorAttribution,
         now_utc: str,
+        employ_bionetiks: bool = True,
     ) -> HarnessContractEnvelope:
-        """Realize SeedLink's MIKH stack via SION Expert Team + BIONETIKS -> SIG-4 UIP."""
+        """Realize SeedLink's MIKH stack via SION Expert Team (+ optional external read-only BIONETIKS) -> SIG-4 UIP."""
         ok_sl, reason_sl = verify_harness_contract(
             seedlink_envelope,
             self._key_registry,
@@ -200,13 +201,20 @@ class ExpertRuntimeOrgan:
         requested_tool = profile.get("requested_tool")
         ethical_flags = tuple(profile.get("ethical_flags") or ())
 
-        council = self._bionetiks.convene_council(required_domains=domains)
+        council: tuple[BionetiksAgentSpec, ...] = (
+            self._bionetiks.convene_council(required_domains=domains) if employ_bionetiks else ()
+        )
         mikh_ids = tuple(entry["module_id"] for entry in sl_payload["coupled_entries"])
 
         # Deterministic 6-step collaborative synthesis (Share -> Challenge -> Refine -> Synthesize -> Validate -> Decide)
+        challenge_step = (
+            f"CHALLENGE: Pulse convened {len(council)} read-only BIONETIKS agents ({', '.join(a.codename for a in council)}) to stress-test assumptions."
+            if council
+            else "CHALLENGE: SION internal H07 Expert Team stress-tested assumptions self-contained (external BIONETIKS not employed)."
+        )
         reasoning_paths = (
             f"SHARE: Loaded {len(mikh_ids)} validated competence module(s) ({sl_payload['resolution_mode']}) for domains {list(domains)}.",
-            f"CHALLENGE: Pulse convened {len(council)} read-only BIONETIKS agents ({', '.join(a.codename for a in council)}) to stress-test assumptions.",
+            challenge_step,
             f"REFINE: Applied least-authority posture ({authority_class}/{risk_tier}) and preserved SIG-0 attribution ({creator_attribution.origin_seed_id}).",
             "SYNTHESIZE: Bound MI cognitive criteria to MKH operational action frames via coupling contracts.",
             f"VALIDATE: Verified zero ethical suppression (ethical_flags={len(ethical_flags)}); escalated conflicts={list(ethical_flags)}.",
@@ -300,3 +308,167 @@ class ExpertRuntimeOrgan:
             creator_attribution=creator_attribution,
             signer=self._signer,
         )
+
+    def start_consultation(
+        self,
+        *,
+        seedlink_envelope: HarnessContractEnvelope,
+        seedflow_envelope: HarnessContractEnvelope,
+        creator_attribution: OriginalSeedCreatorAttribution,
+        srt1_organ: Any | None = None,
+        srt1_stream_id: str | None = None,
+        employ_bionetiks: bool = True,
+    ) -> "ExpertConsultationSession":
+        """Open a multi-turn, read-only specialist consultation grounded in verified S2/S1 contracts."""
+        ok_sl, reason_sl = verify_harness_contract(
+            seedlink_envelope,
+            self._key_registry,
+            expected_constitution_version=self._constitution_version,
+            expected_policy_digest=self._policy_digest,
+            expected_attribution=creator_attribution,
+            allowed_issuers=frozenset({H06_SEEDLINK_COMPONENT}),
+            expected_contract_type="SeedLinkExecutionStack",
+        )
+        if not ok_sl:
+            raise HarnessContractError(f"H07 Consultation rejected unverified S2 stack: {reason_sl}")
+        domains = tuple(
+            seedflow_envelope.payload.get("mission_intelligence_profile", {}).get("required_domains")
+            or ("general_reasoning",)
+        )
+        council = self._bionetiks.convene_council(required_domains=domains) if employ_bionetiks else ()
+        return ExpertConsultationSession(
+            mission_id=seedlink_envelope.mission_id,
+            seedlink_payload=dict(seedlink_envelope.payload),
+            seedflow_payload=dict(seedflow_envelope.payload),
+            creator_attribution=creator_attribution,
+            council=council,
+            srt1_organ=srt1_organ,
+            srt1_stream_id=srt1_stream_id,
+        )
+
+
+@dataclass(frozen=True)
+class ConsultationTurn:
+    """One auditable turn inside an H07 multi-turn specialist consultation (zero tool execution)."""
+
+    turn_number: int
+    question: str
+    origin_seed_id: str
+    mikh_module_ids: tuple[str, ...]
+    specialist_perspectives: tuple[dict[str, str], ...]
+    synthesis: str
+    srt1_continuity_alert: bool = False
+    srt1_alert_reasons: tuple[str, ...] = ()
+    tools_executed: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "turn_number": self.turn_number,
+            "question": self.question,
+            "origin_seed_id": self.origin_seed_id,
+            "mikh_module_ids": list(self.mikh_module_ids),
+            "specialist_perspectives": [dict(p) for p in self.specialist_perspectives],
+            "synthesis": self.synthesis,
+            "srt1_continuity_alert": self.srt1_continuity_alert,
+            "srt1_alert_reasons": list(self.srt1_alert_reasons),
+            "tools_executed": self.tools_executed,
+        }
+
+
+class ExpertConsultationSession:
+    """Multi-turn interactive H07 specialist consultation (read/reason only — never bypasses S5/S6)."""
+
+    def __init__(
+        self,
+        *,
+        mission_id: str,
+        seedlink_payload: dict[str, Any],
+        seedflow_payload: dict[str, Any],
+        creator_attribution: OriginalSeedCreatorAttribution,
+        council: tuple[BionetiksAgentSpec, ...],
+        srt1_organ: Any | None = None,
+        srt1_stream_id: str | None = None,
+    ) -> None:
+        self.mission_id = mission_id
+        self._sl = seedlink_payload
+        self._sf = seedflow_payload
+        self._attr = creator_attribution
+        self._council = council
+        self._srt1 = srt1_organ
+        self._srt1_stream_id = srt1_stream_id
+        self._turns: list[ConsultationTurn] = []
+
+    @property
+    def turns(self) -> tuple[ConsultationTurn, ...]:
+        return tuple(self._turns)
+
+    def ask(self, question: str) -> ConsultationTurn:
+        clean_q = (question or "").strip()
+        if not clean_q:
+            raise ValueError("Consultation question must be non-empty.")
+
+        turn_num = len(self._turns) + 1
+        mikh_ids = tuple(str(e["module_id"]) for e in (self._sl.get("coupled_entries") or ()))
+
+        # Live SRT-1 push continuity check (catches CONSTRAINT_AT_RISK / SUPERSEDED_RESURFACED!)
+        alert = False
+        alert_reasons: list[str] = []
+        if self._srt1 is not None and self._srt1_stream_id:
+            pkt = self._srt1.check_push_continuity(self._srt1_stream_id, clean_q)
+            if pkt:
+                alert = True
+                alert_reasons = [str(r) for r in pkt.get("reasons", ())]
+
+        perspectives: list[dict[str, str]] = []
+        if self._council:
+            for agent in self._council:
+                perspectives.append(
+                    {
+                        "agent_id": agent.agent_id,
+                        "codename": agent.codename,
+                        "organ_category": agent.organ_category,
+                        "guidance": (
+                            f"[{agent.codename} / {agent.role}] Evaluated turn {turn_num} against "
+                            f"modules {', '.join(mikh_ids) or 'native'} for: {clean_q[:160]}"
+                        ),
+                    }
+                )
+        else:
+            perspectives.append(
+                {
+                    "agent_id": "SION-H07-INTERNAL",
+                    "codename": "SION Expert Team",
+                    "organ_category": "Internal Physiology",
+                    "guidance": (
+                        f"[SION Expert Team] Evaluated turn {turn_num} self-contained against "
+                        f"modules {', '.join(mikh_ids) or 'native'} for: {clean_q[:160]}"
+                    ),
+                }
+            )
+
+        if alert:
+            synthesis = (
+                f"[CONSULTATION TURN {turn_num} — SRT-1 CONTINUITY ALERT: {', '.join(alert_reasons)}] "
+                f"Follow-up conflicts with governing continuity state; no action authorized. "
+                f"(Origin: {self._attr.origin_seed_id})"
+            )
+        else:
+            synthesis = (
+                f"[CONSULTATION TURN {turn_num}] Synthesized {len(perspectives)} specialist perspective(s) "
+                f"across {', '.join(mikh_ids) or 'native competence'} for '{clean_q[:120]}' "
+                f"(read-only consultation; execution requires S4/S5 lease; Origin: {self._attr.origin_seed_id})."
+            )
+
+        turn = ConsultationTurn(
+            turn_number=turn_num,
+            question=clean_q,
+            origin_seed_id=self._attr.origin_seed_id,
+            mikh_module_ids=mikh_ids,
+            specialist_perspectives=tuple(perspectives),
+            synthesis=synthesis,
+            srt1_continuity_alert=alert,
+            srt1_alert_reasons=tuple(alert_reasons),
+            tools_executed=False,
+        )
+        self._turns.append(turn)
+        return turn

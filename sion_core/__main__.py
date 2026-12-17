@@ -236,6 +236,23 @@ def _cmd_compliance(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_interactive(args: argparse.Namespace) -> int:
+    from sion_core.runtime.interactive_loop import SionInteractiveLoop
+
+    sion = boot_sion_organism()
+    if getattr(args, "world_tools", False):
+        sion.enable_world_tools()
+    with SionSQLiteWALStore(args.db, trust_anchor_path=args.trust_anchor) as store:
+        engine = SionSessionEngine(sion, store)
+        loop = SionInteractiveLoop(
+            session_engine=engine,
+            creator_id=args.creator_id,
+            creator_display_name=args.creator_name,
+        )
+        loop.run()
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m sion_core",
@@ -307,6 +324,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_cmp = sub.add_parser("compliance", help="Report honest live OSP compliance standing")
     p_cmp.add_argument("--json", action="store_true")
     p_cmp.set_defaults(func=_cmd_compliance)
+
+    p_int = sub.add_parser("interactive", help="Start SION's live interactive multi-turn session loop")
+    p_int.add_argument("--db", required=True, help="SQLite WAL database path")
+    p_int.add_argument("--trust-anchor", default=None, help="Optional external pinned trust-anchor JSON path")
+    p_int.add_argument("--creator-id", default="CREATOR:CLI")
+    p_int.add_argument("--creator-name", default="SION CLI User")
+    p_int.add_argument("--world-tools", action="store_true", help="Register hardened sandboxed workspace tools")
+    p_int.set_defaults(func=_cmd_interactive)
 
     return parser
 

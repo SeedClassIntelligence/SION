@@ -129,6 +129,21 @@ class ModularCompetenceRecord:
                 raise HarnessContractError("MIKH must pass all 13 mandatory verification gates.")
 
 
+@dataclass(frozen=True)
+class CSSContextPacket:
+    """Bounded, source-attributed native MI / MKH / MIKH context packet from H05 CSS Registry."""
+
+    query: str
+    domains: tuple[str, ...]
+    mi_modules: tuple[dict[str, Any], ...]
+    mkh_modules: tuple[dict[str, Any], ...]
+    mikh_modules: tuple[dict[str, Any], ...]
+    excluded_module_ids: tuple[str, ...]
+    rendered_text: str
+    rendered_char_count: int
+    max_chars: int
+
+
 class CSSRegistryHarness:
     """H05 — Dual-tier canonical intelligence catalog (Foundational Atomic + Composed MI/MKH/MIKH).
 
@@ -303,6 +318,224 @@ class CSSRegistryHarness:
     @property
     def all_modules(self) -> tuple[ModularCompetenceRecord, ...]:
         return tuple(self._modules.values())
+
+    def build_retrieval_map(
+        self,
+        auth_envelope: HarnessContractEnvelope,
+        *,
+        now_utc: str | None = None,
+    ) -> dict[str, Any]:
+        """Build a native MI / MKH / MIKH cross-module Retrieval Map (zero full-archive re-reads)."""
+        self._verify_access(auth_envelope, "READ", now_utc=now_utc)
+        by_type: dict[str, list[str]] = {"MI": [], "MKH": [], "MIKH": []}
+        by_domain: dict[str, list[str]] = {}
+        by_capability: dict[str, list[str]] = {}
+        by_lifecycle: dict[str, list[str]] = {}
+        exclusions_map: dict[str, list[str]] = {}
+
+        for mod in sorted(self._modules.values(), key=lambda m: m.module_id):
+            by_type.setdefault(mod.module_type, []).append(mod.module_id)
+            by_lifecycle.setdefault(mod.lifecycle_state, []).append(mod.module_id)
+            for dom in mod.domains:
+                by_domain.setdefault(dom, []).append(mod.module_id)
+            for cap in mod.capabilities:
+                by_capability.setdefault(cap, []).append(mod.module_id)
+            if mod.exclusions:
+                exclusions_map[mod.module_id] = list(mod.exclusions)
+
+        return {
+            "total_modules": len(self._modules),
+            "by_type": by_type,
+            "by_domain": by_domain,
+            "by_capability": by_capability,
+            "by_lifecycle": by_lifecycle,
+            "exclusions_map": exclusions_map,
+            "atomic_reservoirs": dict(self._atomic_bank_index),
+        }
+
+    def build_context_packet(
+        self,
+        auth_envelope: HarnessContractEnvelope,
+        *,
+        query: str,
+        domains: tuple[str, ...] = (),
+        max_chars: int = 6000,
+        active_only: bool = True,
+        now_utc: str | None = None,
+    ) -> CSSContextPacket:
+        """Assemble a bounded, anti-correlation-filtered native MI / MKH / MIKH Context Packet."""
+        self._verify_access(auth_envelope, "READ", now_utc=now_utc)
+        budget = max(256, int(max_chars))
+        q_lower = (query or "").lower()
+        q_tokens = {t for t in q_lower.replace("_", " ").split() if len(t) >= 3}
+        dom_set = {d.lower() for d in domains}
+
+        ranked: list[tuple[float, ModularCompetenceRecord]] = []
+        excluded_ids: list[str] = []
+
+        for mod in self._modules.values():
+            if active_only and mod.lifecycle_state != "ACTIVE":
+                continue
+            # Anti-correlation veto check
+            vetoed = False
+            for excl in mod.exclusions:
+                excl_norm = excl.lower().strip()
+                excl_toks = {t for t in excl_norm.replace("_", " ").split() if len(t) > 3}
+                if (excl_norm and excl_norm in q_lower) or (excl_toks and excl_toks.issubset(q_tokens)):
+                    vetoed = True
+                    break
+            if vetoed:
+                excluded_ids.append(mod.module_id)
+                continue
+
+            mod_doms = {d.lower() for d in mod.domains}
+            mod_caps = {c.lower() for c in mod.capabilities}
+            haystack = f"{mod.module_id} {mod.name} {mod.competence_boundary} {' '.join(mod.domains)} {' '.join(mod.capabilities)}".lower()
+            dom_score = len(dom_set & mod_doms) / max(1, len(dom_set)) if dom_set else 0.0
+            tok_hits = sum(1 for tok in q_tokens if tok in haystack) if q_tokens else 0
+            tok_score = tok_hits / max(1, len(q_tokens)) if q_tokens else 0.0
+            cap_hits = sum(1 for c in mod_caps if c.replace("_", " ") in q_lower)
+            score = round(0.50 * dom_score + 0.35 * tok_score + 0.15 * min(1.0, cap_hits * 0.5), 4)
+            if score > 0.0 or (not q_tokens and not dom_set):
+                ranked.append((score, mod))
+
+        ranked.sort(key=lambda pair: (-pair[0], pair[1].module_type != "MIKH", pair[1].module_id))
+
+        mi_list: list[dict[str, Any]] = []
+        mkh_list: list[dict[str, Any]] = []
+        mikh_list: list[dict[str, Any]] = []
+        lines: list[str] = [f"CSS CONTEXT PACKET | query={query!r} | domains={list(domains)}"]
+        used_chars = len(lines[0]) + 1
+
+        for score, mod in ranked:
+            summary_obj = {
+                "module_id": mod.module_id,
+                "module_type": mod.module_type,
+                "name": mod.name,
+                "competence_boundary": mod.competence_boundary,
+                "domains": list(mod.domains),
+                "capabilities": list(mod.capabilities),
+                "score": score,
+                "lifecycle_state": mod.lifecycle_state,
+                "content_digest": mod.content_digest,
+            }
+            line = (
+                f"[{mod.module_type}] {mod.module_id} ({mod.name}, score={score:.2f}): "
+                f"{mod.competence_boundary} | caps={','.join(mod.capabilities[:5])}"
+            )
+            if used_chars + len(line) + 1 > budget:
+                break
+            lines.append(line)
+            used_chars += len(line) + 1
+            if mod.module_type == "MI":
+                mi_list.append(summary_obj)
+            elif mod.module_type == "MKH":
+                mkh_list.append(summary_obj)
+            else:
+                mikh_list.append(summary_obj)
+
+        rendered = "\n".join(lines)[:budget]
+        return CSSContextPacket(
+            query=query,
+            domains=tuple(domains),
+            mi_modules=tuple(mi_list),
+            mkh_modules=tuple(mkh_list),
+            mikh_modules=tuple(mikh_list),
+            excluded_module_ids=tuple(sorted(excluded_ids)),
+            rendered_text=rendered,
+            rendered_char_count=len(rendered),
+            max_chars=budget,
+        )
+
+    def import_factory_module(
+        self,
+        auth_envelope: HarnessContractEnvelope,
+        module_payload: dict[str, Any],
+        *,
+        creator_attribution: OriginalSeedCreatorAttribution,
+        now_utc: str | None = None,
+    ) -> ModularCompetenceRecord:
+        """Governed import of an external SCIA-MIKH-Factory MI/MKH/MIKH artifact.
+
+        ALWAYS lands in REVIEW_REQUIRED (never honors hostile lifecycle_state='ACTIVE' in input!).
+        """
+        self._verify_access(auth_envelope, "REGISTER_CANDIDATE", now_utc=now_utc)
+        if not isinstance(module_payload, dict):
+            raise HarnessContractError("Factory module payload must be a JSON object.")
+
+        mod_id = str(module_payload.get("module_id") or "").strip()
+        mod_type = str(module_payload.get("module_type") or "").strip().upper()
+        name = str(module_payload.get("name") or mod_id).strip()
+        boundary = str(module_payload.get("competence_boundary") or "").strip()
+        if not mod_id or mod_type not in {"MI", "MKH", "MIKH"} or not boundary:
+            raise HarnessContractError("Factory import requires valid module_id, module_type (MI/MKH/MIKH), and competence_boundary.")
+
+        dna_raw = module_payload.get("four_organ_dna") or {}
+        dna = FourOrganDNA(
+            ontology=dict(dna_raw.get("ontology") or {}),
+            epistemology=dict(dna_raw.get("epistemology") or {}),
+            procedure=dict(dna_raw.get("procedure") or {}),
+            reflexivity=dict(dna_raw.get("reflexivity") or {}),
+        )
+        dna.validate()
+
+        domains = tuple(str(d) for d in (module_payload.get("domains") or ("general_reasoning",)))
+        capabilities = tuple(str(c) for c in (module_payload.get("capabilities") or ("analyze",)))
+        exclusions = tuple(str(e) for e in (module_payload.get("exclusions") or ()))
+        coupling = tuple(dict(c) for c in (module_payload.get("coupling_contracts") or ({"mi_to_mkh": "governed"},)))
+        attr_dict = creator_attribution.to_dict()
+
+        sections_79: dict[str, dict[str, Any]] = dict(module_payload.get("sections_79") or {})
+        v2_index: tuple[str, ...] = tuple(str(s) for s in (module_payload.get("v2_26_index") or ()))
+        gates: dict[str, bool] = {}
+        if mod_type == "MIKH":
+            if not sections_79:
+                raise HarnessContractError("Imported MIKH requires full 79 canonical sections.")
+            if not v2_index:
+                v2_index = CANONICAL_V2_26_SECTION_IDS
+            gates = run_13_gate_mikh_verifier(
+                competence_boundary=boundary,
+                four_organ_dna=dna,
+                sections_79=sections_79,
+                coupling_contracts=coupling,
+                creator_attribution=attr_dict,
+                lifecycle_state="REVIEW_REQUIRED",
+            )
+            if not all(gates.values()):
+                raise HarnessContractError(f"Imported MIKH failed 13-gate verification: {gates}")
+
+        digest = canonical_digest(
+            {
+                "module_id": mod_id,
+                "module_type": mod_type,
+                "name": name,
+                "competence_boundary": boundary,
+                "domains": list(domains),
+                "capabilities": list(capabilities),
+                "dna": asdict(dna),
+                "origin_seed_id": creator_attribution.origin_seed_id,
+            }
+        )
+        rec = ModularCompetenceRecord(
+            module_id=mod_id,
+            module_type=mod_type,
+            name=name,
+            competence_boundary=boundary,
+            domains=domains,
+            capabilities=capabilities,
+            exclusions=exclusions,
+            four_organ_dna=dna,
+            lifecycle_state="REVIEW_REQUIRED",  # Strict governed admission: NEVER auto-ACTIVE!
+            provenance_state=str(module_payload.get("provenance_state") or "SOURCE_GROUNDED"),
+            sections_79=sections_79,
+            v2_26_index=v2_index,
+            coupling_contracts=coupling,
+            thirteen_gate_results=gates,
+            creator_attribution=attr_dict,
+            content_digest=digest,
+            version=str(module_payload.get("version") or "1.0.0"),
+        )
+        return self.register_constructed_candidate(auth_envelope, rec, now_utc=now_utc)
 
 
 def run_13_gate_mikh_verifier(
