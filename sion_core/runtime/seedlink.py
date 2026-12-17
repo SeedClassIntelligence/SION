@@ -184,16 +184,16 @@ class CSSRegistryHarness:
             try:
                 exp_dt = datetime.fromisoformat(expires_at.replace("Z", "+00:00"))
                 now_dt = datetime.fromisoformat(check_time.replace("Z", "+00:00"))
-                if exp_dt.tzinfo is None:
-                    exp_dt = exp_dt.replace(tzinfo=timezone.utc)
-                if now_dt.tzinfo is None:
-                    now_dt = now_dt.replace(tzinfo=timezone.utc)
-                if now_dt > exp_dt:
-                    raise HarnessContractError(
-                        f"H05 CSS Registry denied expired RegistryAccessAuthorization ({expires_at} < {check_time})."
-                    )
             except ValueError as exc:
                 raise HarnessContractError(f"H05 CSS Registry malformed authorization timestamp: {exc}") from exc
+            if exp_dt.tzinfo is None:
+                exp_dt = exp_dt.replace(tzinfo=timezone.utc)
+            if now_dt.tzinfo is None:
+                now_dt = now_dt.replace(tzinfo=timezone.utc)
+            if now_dt > exp_dt:
+                raise HarnessContractError(
+                    f"H05 CSS Registry denied expired RegistryAccessAuthorization ({expires_at} < {check_time})."
+                )
 
     def seed_certified_module(self, module: ModularCompetenceRecord) -> None:
         """Bootstrap pre-certified ACTIVE modules during initialization."""
@@ -241,7 +241,7 @@ class CSSRegistryHarness:
         *,
         governance_decision_envelope: HarnessContractEnvelope,
     ) -> ModularCompetenceRecord:
-        """Cryptographically verified H01 promotion: REVIEW_REQUIRED -> APPROVED -> INDEXED -> ACTIVE."""
+        """Cryptographically verified H01 promotion bound to exact module_id: REVIEW_REQUIRED -> APPROVED -> INDEXED -> ACTIVE."""
         from sion_core.runtime.contracts import H01_GOVERNANCE_COMPONENT
 
         ok, reason = verify_harness_contract(
@@ -250,22 +250,39 @@ class CSSRegistryHarness:
             expected_constitution_version=self._constitution_version,
             expected_policy_digest=self._policy_digest,
             allowed_issuers=frozenset({H01_GOVERNANCE_COMPONENT}),
+            expected_contract_type="GovernanceModulePromotionDecision",
         )
         if not ok:
             raise HarnessContractError(f"H05 CSS Registry rejected unverified H01 promotion decision: {reason}")
-        if not governance_decision_envelope.payload.get("permitted", False):
+        if governance_decision_envelope.payload.get("module_id") != module_id:
+            raise HarnessContractError(
+                f"H01 promotion decision bound to {governance_decision_envelope.payload.get('module_id')!r}, "
+                f"refusing replay against {module_id!r}."
+            )
+        if governance_decision_envelope.payload.get("permitted") is not True:
             raise HarnessContractError("H01 Governance decision denied module promotion.")
-        return self.promote_module_with_governance_approval(module_id, governance_approved=True)
+        return self._apply_verified_promotion(module_id)
 
     def promote_module_with_governance_approval(
         self,
         module_id: str,
         *,
-        governance_approved: bool,
+        governance_approved: bool = False,
+        governance_decision_envelope: HarnessContractEnvelope | None = None,
     ) -> ModularCompetenceRecord:
-        """Governed promotion stepping explicitly through REVIEW_REQUIRED -> APPROVED -> INDEXED -> ACTIVE."""
+        """Governed promotion requires a cryptographically signed H01 GovernanceModulePromotionDecision."""
+        if governance_decision_envelope is None:
+            raise HarnessContractError(
+                "Unsigned boolean module promotion is forbidden: supply a signed H01 GovernanceModulePromotionDecision."
+            )
         if not governance_approved:
             raise HarnessContractError("Governance approval required to promote constructed module to ACTIVE.")
+        return self.promote_module_with_signed_governance(
+            module_id, governance_decision_envelope=governance_decision_envelope
+        )
+
+    def _apply_verified_promotion(self, module_id: str) -> ModularCompetenceRecord:
+        """Step a verified candidate through REVIEW_REQUIRED -> APPROVED -> INDEXED -> ACTIVE."""
         mod = self._modules.get(module_id)
         if mod is None:
             raise HarnessContractError(f"Unknown module_id: {module_id!r}")

@@ -375,8 +375,9 @@ class SionExecutorOrgan:
                 )
                 node_def_env = self._core.evaluate_boundary(node_op, lease_env=None, state=security_state)
                 node_def_reason = str(node_def_env.payload.get("reason_code") or "")
+                # Fail-closed allowlist: any non-COMPLIANT verdict (except expected pre-lease MISSING_EXECUTION_LEASE) blocks!
                 if (
-                    node_def_env.payload.get("decision") in {"NON_COMPLIANT", "COMPROMISED", "EMERGENCY"}
+                    node_def_env.payload.get("decision") != "COMPLIANT"
                     and node_def_reason != "MISSING_EXECUTION_LEASE"
                 ):
                     disclosed_failures.append(f"S6_NODE_DEFENSE_DENIED:{tool_name}:{node_def_reason}")
@@ -581,7 +582,15 @@ class SRT1ReflectionOrgan:
             if not ok_attr:
                 drift_reasons.append(f"ATTRIBUTION_DRIFT:{attr_reason}")
         if mco_markers:
-            severe = [m for m in mco_markers if getattr(m, "severity", "") in {"HIGH", "CRITICAL"}]
+            severe = [
+                m
+                for m in mco_markers
+                if (
+                    "ALERT" in str(getattr(m, "reason_code", "")).upper()
+                    or "INCIDENT" in str(getattr(m, "reason_code", "")).upper()
+                    or str(getattr(m, "severity", "")).upper() in {"ALERT", "HIGH", "CRITICAL"}
+                )
+            ]
             if severe:
                 drift_reasons.append(f"MCO_SEVERE_MARKERS:{len(severe)}")
         if outcome_envelope is not None and outcome_envelope.payload.get("status") not in {"SUCCESS", None}:

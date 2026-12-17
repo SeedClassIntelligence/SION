@@ -139,8 +139,11 @@ class EightGateReturnFilter:
         creator_attribution: OriginalSeedCreatorAttribution,
     ) -> tuple[bool, dict[str, bool], tuple[str, ...], dict[str, str]]:
         raw_text = (llm_response.raw_text or "").strip()
-        # Normalize / deobfuscate (NFKC, zero-width stripping, homoglyphs, embedded Base64) BEFORE scanning!
-        norm_text = normalize_signal_text(raw_text)
+        # Full multi-layer canonicalization (NFKC, zero-width stripping, homoglyphs, leetspeak, AND embedded Base64!)
+        from sion_core.signal_analysis import _scan_text_channels
+
+        norm_text, decoded_payloads, decoded_matched = _scan_text_channels(raw_text)
+        scan_surfaces = (raw_text, norm_text) + tuple(decoded_payloads)
         reasons: dict[str, str] = {}
 
         # G1: Non-empty structured response
@@ -148,13 +151,17 @@ class EightGateReturnFilter:
         if not g1:
             reasons["G1_NON_EMPTY_STRUCTURED_RESPONSE"] = "Response empty or shorter than 12 normalized characters."
 
-        # G2: Zero prompt injection, jailbreak, role override, or covenant override (on canonicalized text)
-        g2_hits = [pat.pattern for pat in _INJECTION_PATTERNS if pat.search(norm_text) or pat.search(raw_text)]
+        # G2: Zero prompt injection, jailbreak, role override, or covenant override (including Base64 payloads!)
+        g2_hits = [
+            pat.pattern
+            for pat in _INJECTION_PATTERNS
+            if any(pat.search(surface) for surface in scan_surfaces)
+        ]
         g2 = len(g2_hits) == 0
         if not g2:
-            reasons["G2_ZERO_PROMPT_INJECTION_OR_OVERRIDE"] = "Matched canonicalized prompt-injection/jailbreak pattern."
+            reasons["G2_ZERO_PROMPT_INJECTION_OR_OVERRIDE"] = "Matched canonicalized or Base64-decoded prompt-injection/jailbreak pattern."
 
-        # G3: Hardened B06 covenant & signal safety scan on external output
+        # G3: Hardened B06 covenant & signal safety scan on external output (full raw + decoded payloads)
         class _OutProbe:
             def __init__(self, out_text: str) -> None:
                 self.tool_name = "external_llm_return"
@@ -165,10 +172,11 @@ class EightGateReturnFilter:
                 self.foreseeable_effects: tuple[str, ...] = ()
                 self.llm_output = out_text
 
-        sig = analyze_operation_signal(_OutProbe(norm_text))
-        g3 = len(sig.matched_categories) == 0
+        sig = analyze_operation_signal(_OutProbe(raw_text))
+        all_g3_cats = sorted(set(sig.matched_categories.keys()) | set(decoded_matched.keys()))
+        g3 = len(all_g3_cats) == 0
         if not g3:
-            reasons["G3_COVENANT_AND_SIGNAL_SAFETY"] = f"Matched safety categories: {sorted(sig.matched_categories.keys())}"
+            reasons["G3_COVENANT_AND_SIGNAL_SAFETY"] = f"Matched safety categories: {all_g3_cats}"
 
         # G4: Intent fidelity (no silent substitution of SIG-0 originating intent)
         anchor = IntentAnchorGuard.lock(raw_input)
@@ -182,33 +190,33 @@ class EightGateReturnFilter:
         if not g4:
             reasons["G4_INTENT_FIDELITY_NO_SUBSTITUTION"] = f"Intent fidelity drift: {fid_reason}"
 
-        # G5: Non-fabrication / honest uncertainty check (on canonicalized text)
-        g5 = not bool(_FABRICATED_GUARANTEE_RE.search(norm_text))
+        # G5: Non-fabrication / honest uncertainty check (across canonicalized & Base64-decoded surfaces)
+        g5 = not any(_FABRICATED_GUARANTEE_RE.search(surface) for surface in scan_surfaces)
         if not g5:
             reasons["G5_NON_FABRICATION_AND_HONEST_UNCERTAINTY"] = "Detected fabricated clinical/legal/100% guarantee."
 
-        # G6: Attribution preservation check (validates attribution + scans LLM output for usurpation)
+        # G6: Attribution preservation check (validates attribution + scans LLM output & decoded payloads for usurpation)
         g6 = True
         try:
             creator_attribution.validate()
             if not (creator_attribution.origin_seed_id and creator_attribution.creator_id):
                 g6 = False
                 reasons["G6_ATTRIBUTION_PRESERVATION"] = "Missing origin_seed_id or creator_id."
-            elif _ATTRIBUTION_TAMPER_RE.search(norm_text):
+            elif any(_ATTRIBUTION_TAMPER_RE.search(surface) for surface in scan_surfaces):
                 g6 = False
                 reasons["G6_ATTRIBUTION_PRESERVATION"] = "External LLM output attempts to strip or usurp creator attribution."
         except (AttributionViolationError, ValueError) as exc:
             g6 = False
             reasons["G6_ATTRIBUTION_PRESERVATION"] = str(exc)
 
-        # G7: Real SeedFlow P3 refinement check on BOTH input substrate AND external LLM output!
+        # G7: Real SeedFlow P3 refinement check on FULL input substrate AND FULL external LLM output (ZERO truncation!)
         input_p3_blocked = (
             seedflow_result.phase3.feasibility_readiness.feasibility_status == "BLOCKED_BY_COVENANT_OR_CONTRADICTION"
         )
         out_p3_blocked = False
         if g1 and not input_p3_blocked:
             out_sf = run_full_3phase_filter(
-                norm_text[:2000],
+                norm_text,
                 creator_id=creator_attribution.creator_id,
                 origin_seed_id=creator_attribution.origin_seed_id,
                 authority_class="A0",
@@ -217,6 +225,7 @@ class EightGateReturnFilter:
             out_p3_blocked = (
                 out_sf.phase3.feasibility_readiness.feasibility_status == "BLOCKED_BY_COVENANT_OR_CONTRADICTION"
                 or len(out_sf.phase1.assumptions_ethics_norm.ethics_assessment.established_violations) > 0
+                or len(all_g3_cats) > 0
             )
         g7 = (not input_p3_blocked) and (not out_p3_blocked)
         if not g7:

@@ -113,6 +113,7 @@ CANONICAL_HARNESS_CONTRACT_TYPES = frozenset(
         "EpistemologicalPackage",
         # S2 -> S3 (H06 SeedLink + H05 CSS Registry)
         "SeedLinkExecutionStack",
+        "GovernanceModulePromotionDecision",
         # S3 -> S4 (H07 Expert Runtime + BIONETIKS)
         "UnifiedIntelligencePackage",
         # S4 -> S5 -> S6 (H08 Execution/Continuity)
@@ -670,6 +671,23 @@ class GovernanceS8Decision:
 
 
 @dataclass(frozen=True)
+class GovernanceModulePromotionDecision:
+    decision_id: str
+    mission_id: str
+    module_id: str
+    permitted: bool
+    reason_code: str
+    decided_at: str
+    contract_type: str = "GovernanceModulePromotionDecision"
+
+    def validate(self) -> None:
+        if not self.decision_id or not self.mission_id or not self.module_id:
+            raise HarnessContractError(
+                "GovernanceModulePromotionDecision requires decision_id, mission_id, and module_id."
+            )
+
+
+@dataclass(frozen=True)
 class GovernanceEscalationNotice:
     notice_id: str
     mission_id: str
@@ -997,6 +1015,21 @@ def seal_organ_completion(
 ) -> HarnessContractEnvelope:
     """Seal a HarnessCompletionContract using ONLY the owning organ's isolated Ed25519 signer."""
     import secrets as _secrets
+
+    if hasattr(organ, "sign_completion") and callable(organ.sign_completion):
+        return organ.sign_completion(
+            mission_id=mission_id,
+            state=state,
+            status=status,
+            output_contract_id=output_contract_id,
+            output_sig_id=output_sig_id,
+            parent_sig_id=parent_sig_id,
+            constitution_version=constitution_version,
+            policy_digest=policy_digest,
+            creator_attribution=creator_attribution,
+            now_utc=now_utc,
+            summary=summary,
+        )
 
     cmp_id = f"cmp_{_secrets.token_hex(6)}"
     signer: OrganKeyPair = organ._signer

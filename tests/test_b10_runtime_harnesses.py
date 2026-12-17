@@ -241,13 +241,21 @@ class TestStageB10SionRuntimeHarnesses(unittest.TestCase):
         self.assertEqual(res1.s2_seedlink_envelope.payload["resolution_mode"], "CONSTRUCT")
         new_mod_id = res1.s2_seedlink_envelope.payload["constructed_modules"][0]["module_id"]
 
-        # Unpromoted candidate cannot be reused yet -> must be explicitly approved by governance
+        # Unpromoted candidate cannot be reused yet -> requires signed H01 GovernanceModulePromotionDecision
         with self.assertRaises(HarnessContractError):
             self.sion.harness.css_registry.promote_module_with_governance_approval(
                 new_mod_id, governance_approved=False
             )
-        self.sion.harness.css_registry.promote_module_with_governance_approval(
-            new_mod_id, governance_approved=True
+        promo_dec = self.sion.harness.governance.approve_module_promotion(
+            mission_id=res1.mission_id,
+            module_id=new_mod_id,
+            permitted=True,
+            parent_sig_id=res1.s2_seedlink_envelope.sig_id,
+            creator_attribution=res1.creator_attribution,
+            now_utc=res1.creator_attribution.created_at,
+        )
+        self.sion.harness.css_registry.promote_module_with_signed_governance(
+            new_mod_id, governance_decision_envelope=promo_dec
         )
 
         # 2. REUSE after governed promotion to ACTIVE

@@ -83,6 +83,8 @@ class MetacognitiveOversightObserver:
     def observe(self, event: RuntimeObservationEvent) -> tuple[MCOObservationFinding, ...]:
         """Observe one live runtime event and emit read-only findings/markers without mutating caller state."""
         event.validate()
+        if len(self._events) >= 5000:
+            del self._events[:1000]
         self._events.append(event)
         emitted: list[MCOObservationFinding] = []
 
@@ -163,6 +165,8 @@ class MetacognitiveOversightObserver:
             )
             emitted.append(info)
 
+        if len(self._findings) >= 5000:
+            del self._findings[:1000]
         self._findings.extend(emitted)
         return tuple(emitted)
 
@@ -173,6 +177,8 @@ class MetacognitiveOversightObserver:
         reason_code: str,
         recommended_attention: str,
     ) -> None:
+        if len(self._markers) >= 5000:
+            del self._markers[:1000]
         self._markers.append(
             MCOCorrectionMarker(
                 marker_id=f"mco_mrk_{secrets.token_hex(6)}",

@@ -54,6 +54,11 @@ def assess_core_compliance(
     """Compute honest OSP compliance standing without ever exaggerating unbuilt stages."""
     from sion_core.runtime.master_harness import SionOrganism
 
+    if not isinstance(core, SionConstitutionalCore):
+        raise TypeError(
+            f"assess_core_compliance requires an authentic SionConstitutionalCore instance, got {type(core).__name__}."
+        )
+
     reassess_needed = bool(material_update_pending and not reassessment_completed)
     boot_ok = core.boot_report.passed
     ledger_ok = core.evidence_ledger.verify_chain_integrity()
@@ -130,6 +135,7 @@ def boot_sion_organism(
     manifest_path: str | None = None,
     *,
     expected_manifest_sha256: str | None = None,
+    workspace_root: str | None = None,
 ):
     """One-call canonical boot of SION — The Embodied Sovereign Organism (B01-B10)."""
     from sion_core.runtime.master_harness import SionOrganism
@@ -137,7 +143,7 @@ def boot_sion_organism(
     core = boot_sion_constitutional_core(
         manifest_path, expected_manifest_sha256=expected_manifest_sha256
     )
-    return SionOrganism(core)
+    return SionOrganism(core, workspace_root=workspace_root)
 
 
 def boot_sion_constitutional_core(

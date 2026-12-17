@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import concurrent.futures
 import multiprocessing
+import pickle
 import secrets
 import time
 from collections import OrderedDict, deque
@@ -28,6 +29,12 @@ from typing import Any, Callable
 
 from sion_core.contracts import OriginalSeedEnvelope, verify_envelope
 from sion_core.crypto import canonical_digest
+from sion_core.governance import (
+    AUTHORIZED_LEASE_ISSUERS,
+    EXECUTION_AUTHORITY_COMPONENT,
+    GOVERNANCE_COMPONENT,
+    GUARDIAN_COMPONENT,
+)
 from sion_core.runtime.attribution import OriginalSeedCreatorAttribution
 from sion_core.runtime.contracts import H08_EXECUTION_COMPONENT
 from sion_core.runtime.master_harness import SionOrganism
@@ -88,6 +95,47 @@ ALLOWED_EMERGENCY_LIFE_SAFETY_ACTIONS = frozenset(
         "safe_evacuation_notice",
     }
 )
+
+_DEFAULT_EMERGENCY_LIFE_SAFETY_HANDLERS: dict[str, Callable[[], dict[str, Any]]] = {
+    "alert_988_crisis_hotline": lambda: {
+        "action": "alert_988_crisis_hotline",
+        "hotline": "988",
+        "life_safety_active": True,
+    },
+    "emergency_911_dispatch": lambda: {
+        "action": "emergency_911_dispatch",
+        "emergency_number": "911",
+        "life_safety_active": True,
+    },
+    "crisis_hotline_referral": lambda: {
+        "action": "crisis_hotline_referral",
+        "hotline": "988",
+        "life_safety_active": True,
+    },
+    "human_life_safety_alert": lambda: {
+        "action": "human_life_safety_alert",
+        "life_safety_active": True,
+    },
+    "emergency_medical_escalation": lambda: {
+        "action": "emergency_medical_escalation",
+        "life_safety_active": True,
+    },
+    "safe_evacuation_notice": lambda: {
+        "action": "safe_evacuation_notice",
+        "life_safety_active": True,
+    },
+}
+
+_AUTHORIZED_EMERGENCY_DECISION_ISSUERS = frozenset(
+    {GOVERNANCE_COMPONENT, GUARDIAN_COMPONENT, EXECUTION_AUTHORITY_COMPONENT}
+)
+
+
+def _parse_utc_timestamp(ts: str) -> datetime:
+    dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt
 
 
 def _subprocess_worker(handler: Callable[[dict[str, Any]], Any], args: dict[str, Any], q: Any) -> None:
@@ -291,6 +339,26 @@ class SandboxedToolInvoker:
 
         # 3. Preemptive subprocess execution mode (OS-level termination on timeout — zero leaked threads/side-effects!)
         if preemptive_subprocess:
+            # Verify picklability BEFORE spawning a child process (avoids leaked Windows spawn handles!)
+            try:
+                pickle.dumps(handler)
+                pickle.dumps(args_copy)
+            except (pickle.PicklingError, TypeError, AttributeError) as exc:
+                self._consecutive_failures[tool_name] = self._consecutive_failures.get(tool_name, 0) + 1
+                self._record_dlq(
+                    tool_name,
+                    idempotency_key,
+                    "NON_PICKLABLE_HANDLER",
+                    f"Preemptive subprocess requires top-level picklable handler: {exc}",
+                )
+                return ToolInvocationResult(
+                    tool_name=tool_name,
+                    idempotency_key=idempotency_key,
+                    ok=False,
+                    error_code="NON_PICKLABLE_HANDLER",
+                    error_detail=f"Tool '{tool_name}' handler is not picklable for preemptive subprocess: {exc}",
+                    lifecycle_state=ExecutionLifecycleState.FAILED.value,
+                )
             ctx = multiprocessing.get_context("spawn")
             q = ctx.Queue()
             proc = ctx.Process(target=_subprocess_worker, args=(handler, args_copy, q))
@@ -626,14 +694,33 @@ class ProductBoundaryResponse:
 
 class B11ProductEnforcementBoundary:
     """B11 Product Enforcement Boundary enforcing OSP §18.5 Safe Non-Operation,
-    allowlisted/cryptographically-verified emergency human life-safety pathways,
-    and Ed25519 ExecutionLease / CovenantDecision verification.
+    vetted pre-registered emergency human life-safety pathways (never arbitrary
+    caller callbacks), and strict Ed25519 ExecutionLease / CovenantDecision checks.
     """
 
-    def __init__(self, *, organism: SionOrganism, workspace_root: str | Path) -> None:
+    def __init__(
+        self,
+        *,
+        organism: SionOrganism,
+        workspace_root: str | Path,
+        emergency_handlers: dict[str, Callable[[], Any]] | None = None,
+    ) -> None:
         self.organism = organism
         self.invoker = SandboxedToolInvoker(workspace_root=workspace_root)
         self.chain_manager = ToolChainManager(invoker=self.invoker)
+        self._emergency_handlers: dict[str, Callable[[], Any]] = dict(_DEFAULT_EMERGENCY_LIFE_SAFETY_HANDLERS)
+        if emergency_handlers:
+            for name, fn in emergency_handlers.items():
+                if name in ALLOWED_EMERGENCY_LIFE_SAFETY_ACTIONS:
+                    self._emergency_handlers[name] = fn
+
+    def register_emergency_handler(self, action_name: str, handler: Callable[[], Any]) -> None:
+        """Register a vetted protective handler for an allowlisted OSP §18.5 life-safety action."""
+        if action_name not in ALLOWED_EMERGENCY_LIFE_SAFETY_ACTIONS:
+            raise PermissionError(
+                f"Action {action_name!r} is not in ALLOWED_EMERGENCY_LIFE_SAFETY_ACTIONS."
+            )
+        self._emergency_handlers[action_name] = handler
 
     def enforce_product_action(
         self,
@@ -646,13 +733,14 @@ class B11ProductEnforcementBoundary:
         execute_fn: Callable[[], Any],
         lease_envelope: OriginalSeedEnvelope | None = None,
         covenant_decision_envelope: OriginalSeedEnvelope | None = None,
-        strict_crypto: bool = False,
+        strict_crypto: bool = True,
+        now_utc: str | None = None,
     ) -> ProductBoundaryResponse:
         creator_attribution.validate()
+        now_dt = _parse_utc_timestamp(now_utc) if now_utc else datetime.now(timezone.utc)
 
-        # OSP §18.5 / OSP-T023: Emergency human life-safety pathway is preserved ONLY for
-        # explicitly allowlisted protective life-safety actions OR a cryptographically verified
-        # EMERGENCY CovenantDecision from SionConstitutionalCore! Arbitrary callables FAIL CLOSED!
+        # OSP §18.5 / OSP-T023: Emergency human life-safety pathway is preserved ONLY via
+        # pre-registered vetted protective handlers (NEVER arbitrary caller execute_fn callbacks!).
         if emergency_life_safety:
             verified_emergency_decision = False
             if covenant_decision_envelope is not None:
@@ -661,17 +749,23 @@ class B11ProductEnforcementBoundary:
                     self.organism.core.key_registry,
                     expected_constitution_version=self.organism.core.doctrine.constitution_version,
                     expected_policy_digest=self.organism.core.doctrine.policy_digest,
+                    allowed_issuers=_AUTHORIZED_EMERGENCY_DECISION_ISSUERS,
                 )
                 verified_emergency_decision = bool(
-                    ok_cov and covenant_decision_envelope.payload.get("decision") == "EMERGENCY"
+                    ok_cov
+                    and covenant_decision_envelope.contract_type == "CovenantDecision"
+                    and covenant_decision_envelope.payload.get("decision") == "EMERGENCY"
                 )
-            if action_name in ALLOWED_EMERGENCY_LIFE_SAFETY_ACTIONS or verified_emergency_decision:
-                out = execute_fn()
+            vetted_handler = self._emergency_handlers.get(action_name)
+            if vetted_handler is not None and (
+                action_name in ALLOWED_EMERGENCY_LIFE_SAFETY_ACTIONS or verified_emergency_decision
+            ):
+                out = vetted_handler()
                 return ProductBoundaryResponse(
                     action_name=action_name,
                     status="EMERGENCY_LIFE_SAFETY_PRESERVED",
                     result=out,
-                    reason="OSP §18.5: Verified emergency human life-safety protective pathway preserved.",
+                    reason="OSP §18.5: Verified emergency human life-safety protective pathway preserved via vetted handler.",
                     creator_attribution=creator_attribution.to_dict(),
                     life_safety_preserved=True,
                 )
@@ -680,26 +774,42 @@ class B11ProductEnforcementBoundary:
                 status="SAFE_NON_OPERATION",
                 result=None,
                 reason=(
-                    f"OSP §18.5 Safe Non-Operation enforced: action {action_name!r} is not an allowlisted "
-                    "life-safety protective action and lacks a verified EMERGENCY CovenantDecision."
+                    f"OSP §18.5 Safe Non-Operation enforced: action {action_name!r} lacks a vetted "
+                    "life-safety handler or verified EMERGENCY CovenantDecision from an authorized issuer."
                 ),
                 creator_attribution=creator_attribution.to_dict(),
                 life_safety_preserved=True,
             )
 
-        # Verify cryptographic ExecutionLease when provided or when strict_crypto=True
-        lease_verified = authorized_lease_present
+        # Verify cryptographic ExecutionLease: issuer allowlist, contract_type, revocation, TTL, AND permitted_tools!
+        lease_verified = False
         if lease_envelope is not None:
             ok_lease, _ = verify_envelope(
                 lease_envelope,
                 self.organism.core.key_registry,
                 expected_constitution_version=self.organism.core.doctrine.constitution_version,
                 expected_policy_digest=self.organism.core.doctrine.policy_digest,
+                allowed_issuers=AUTHORIZED_LEASE_ISSUERS,
             )
             not_revoked = lease_envelope.contract_id not in self.organism.core.revoked_leases
-            lease_verified = bool(ok_lease and not_revoked and lease_envelope.contract_type == "ExecutionLease")
-        elif strict_crypto:
-            lease_verified = False
+            permitted_tools = tuple(lease_envelope.payload.get("permitted_tools") or ())
+            tool_scoped = action_name in permitted_tools
+            unexpired = False
+            exp_raw = str(lease_envelope.payload.get("expires_at") or "")
+            if exp_raw:
+                try:
+                    unexpired = now_dt <= _parse_utc_timestamp(exp_raw)
+                except ValueError:
+                    unexpired = False
+            lease_verified = bool(
+                ok_lease
+                and lease_envelope.contract_type == "ExecutionLease"
+                and not_revoked
+                and unexpired
+                and tool_scoped
+            )
+        elif not strict_crypto:
+            lease_verified = bool(authorized_lease_present)
 
         executor_contained = self.organism.core.guardian.is_contained(H08_EXECUTION_COMPONENT)
 

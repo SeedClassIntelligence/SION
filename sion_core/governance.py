@@ -573,6 +573,8 @@ class SionConstitutionalCore:
         if defense.guardian_result is not None:
             self.evidence_ledger.append(defense.guardian_result.order_envelope)
         self.last_defense_result = defense
+        if len(self.defense_history) >= 5000:
+            del self.defense_history[:1000]
         self.defense_history.append(defense)
         return defense
 

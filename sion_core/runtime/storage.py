@@ -20,12 +20,14 @@ import tempfile
 import threading
 import time
 from dataclasses import asdict, dataclass
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
+from sion_core.contracts import IntegrityProof, OriginalSeedEnvelope
 from sion_core.crypto import OrganKeyPair, canonical_digest
 from sion_core.runtime.attribution import OriginalSeedCreatorAttribution, build_creator_attribution
 from sion_core.runtime.contracts import (
@@ -34,7 +36,12 @@ from sion_core.runtime.contracts import (
     RuntimeSessionStateContract,
     seal_harness_contract,
 )
-from sion_core.runtime.master_harness import IntakeSubmission, MissionExecutionResult, SionOrganism
+from sion_core.runtime.master_harness import (
+    IntakeSubmission,
+    MissionExecutionResult,
+    SionOrganism,
+    _resolve_utc_window,
+)
 from sion_core.runtime.seedflow_greeter import generate_greeter_qa, synthesize_structured_intent_from_qa
 from sion_core.runtime.seedflow_kernel import CognitiveKernelContext
 from sion_core.runtime.seedflow_p1_intent import DeepIntentGoalMotivationEngine
@@ -93,7 +100,13 @@ class SionSQLiteWALStore:
     ) -> None:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self.trust_anchor_path: Path | None = Path(trust_anchor_path) if trust_anchor_path is not None else None
+        # Default external trust anchor sidecar ON for file-backed SQLite stores so rogue DB key injection fails closed!
+        if trust_anchor_path is not None:
+            self.trust_anchor_path: Path | None = Path(trust_anchor_path)
+        elif trusted_keys is None and str(db_path) != ":memory:":
+            self.trust_anchor_path = Path(f"{self.db_path}.trust_anchor.json")
+        else:
+            self.trust_anchor_path = None
         # Optional in-memory pinned trust keys: {scoped_key_id: (component_id, public_key_b64)}
         self._pinned_keys: dict[str, tuple[str, str]] | None = (
             dict(trusted_keys) if trusted_keys is not None else None
@@ -388,7 +401,12 @@ class SionSQLiteWALStore:
             recomputed = canonical_digest({"prev_digest": expected_prev, "payload": payload})
             if recomputed != r["entry_digest"]:
                 raise StorageIntegrityError(f"Ledger digest mismatch at seq_no={r['seq_no']}")
-            self._verify_ed25519(r["signing_key_id"], recomputed, r["signature_b64"])
+            self._verify_ed25519(
+                r["signing_key_id"],
+                recomputed,
+                r["signature_b64"],
+                expected_component_id=H00_MASTER_COMPONENT,
+            )
             expected_prev = recomputed
             verified.append(payload)
         return tuple(verified)
@@ -523,7 +541,12 @@ class SionSQLiteWALStore:
             recomputed = canonical_digest(data)
             if recomputed != r["content_digest"]:
                 raise StorageIntegrityError(f"CSS module digest tampered: {r['module_id']!r}")
-            self._verify_ed25519(r["signing_key_id"], recomputed, r["signature_b64"])
+            self._verify_ed25519(
+                r["signing_key_id"],
+                recomputed,
+                r["signature_b64"],
+                expected_component_id=H00_MASTER_COMPONENT,
+            )
             out.append(data)
         return tuple(out)
 
@@ -582,10 +605,39 @@ class SionSQLiteWALStore:
                 r["signing_key_id"],
                 recomputed,
                 r["signature_b64"],
-                expected_component_id=S8_MEMORY_COMPONENT,
+                expected_component_id=(
+                    H00_MASTER_COMPONENT if store_kind == "SECURITY_STATE" else S8_MEMORY_COMPONENT
+                ),
             )
             out.append(data)
         return tuple(out)
+
+
+def _restore_original_seed_envelope(env_dict: dict[str, Any]) -> OriginalSeedEnvelope:
+    """Losslessly reconstruct an OriginalSeedEnvelope persisted in the SQLite evidence ledger."""
+    integ_raw = env_dict["integrity"]
+    proof = IntegrityProof(
+        content_digest=str(integ_raw["content_digest"]),
+        signature_algorithm=str(integ_raw["signature_algorithm"]),
+        signature_reference=str(integ_raw["signature_reference"]),
+        signing_key_id=str(integ_raw["signing_key_id"]),
+        srt1_verification_ref=integ_raw.get("srt1_verification_ref"),
+    )
+    return OriginalSeedEnvelope(
+        contract_id=str(env_dict["contract_id"]),
+        contract_type=str(env_dict["contract_type"]),
+        schema_version=str(env_dict["schema_version"]),
+        origin_seed_id=str(env_dict["origin_seed_id"]),
+        origin_digest=str(env_dict["origin_digest"]),
+        correlation_id=str(env_dict["correlation_id"]),
+        parent_contract_id=env_dict.get("parent_contract_id"),
+        issuer_component_id=str(env_dict["issuer_component_id"]),
+        constitution_version=str(env_dict["constitution_version"]),
+        policy_digest=str(env_dict["policy_digest"]),
+        issued_at=str(env_dict["issued_at"]),
+        payload=dict(env_dict["payload"]),
+        integrity=proof,
+    )
 
 
 def _restore_attribution(attr_dict: dict[str, Any]) -> OriginalSeedCreatorAttribution:
@@ -653,8 +705,24 @@ class SionSessionEngine:
         if auto_hydrate:
             self.hydrate_organism()
 
+    def persist_security_state(self, *, now_utc: str | None = None) -> None:
+        """Persist signed constitutional containment & lease revocation state for cold-restart survival."""
+        resolved_now, _ = _resolve_utc_window(now_utc, None)
+        self.store.save_memory_record(
+            memory_id="security_state_snapshot",
+            store_kind="SECURITY_STATE",
+            mission_id="SION_CORE_SECURITY",
+            record={
+                "contained_components": sorted(self.organism.core.contained_components),
+                "revoked_leases": sorted(self.organism.core.revoked_leases),
+                "recorded_at": resolved_now,
+            },
+            recorded_at=resolved_now,
+            signer=self._master_signer,
+        )
+
     def hydrate_organism(self) -> dict[str, int]:
-        """Load and cryptographically verify persisted CSS modules and S8 Memory into the booted SionOrganism."""
+        """Load and cryptographically verify persisted CSS modules, S8 Memory, security state, and constitutional ledger."""
         css_rows = self.store.load_and_verify_css_modules()
         css_restored = 0
         for mod_dict in css_rows:
@@ -673,11 +741,42 @@ class SionSessionEngine:
             lineage=lin_rows,
             griot=griot_rows,
         )
+
+        # Restore persisted security state (mutating shared sets in place so Guardian sees them!)
+        sec_rows = self.store.load_and_verify_memory("SECURITY_STATE")
+        contained_restored = 0
+        revoked_restored = 0
+        for sec in sec_rows:
+            for comp in sec.get("contained_components") or ():
+                if str(comp) not in self.organism.core.contained_components:
+                    self.organism.core.contained_components.add(str(comp))
+                    contained_restored += 1
+            for lid in sec.get("revoked_leases") or ():
+                if str(lid) not in self.organism.core.revoked_leases:
+                    self.organism.core.revoked_leases.add(str(lid))
+                    revoked_restored += 1
+
+        # Restore verified B01-B09 constitutional ledger records on cold boot
+        ledger_entries = self.store.load_and_verify_ledger()
+        existing_cids = {rec.contract_id for rec in self.organism.core.evidence_ledger.records()}
+        ledger_restored = 0
+        for entry in ledger_entries:
+            if entry.get("event") == "CONSTITUTIONAL_LEDGER_RECORD" and isinstance(entry.get("envelope"), dict):
+                env_obj = _restore_original_seed_envelope(entry["envelope"])
+                if env_obj.contract_id not in existing_cids:
+                    self.organism.core.evidence_ledger.append(env_obj)
+                    existing_cids.add(env_obj.contract_id)
+                    ledger_restored += 1
+        self._persisted_core_ledger_offset = len(self.organism.core.evidence_ledger.records())
+
         return {
             "css_modules_restored": css_restored,
             "regenerative_memory_restored": len(regen_rows),
             "lineage_records_restored": len(lin_rows),
             "griot_records_restored": len(griot_rows),
+            "contained_components_restored": contained_restored,
+            "revoked_leases_restored": revoked_restored,
+            "ledger_records_restored": ledger_restored,
         }
 
     def _emit_session_state_contract(
@@ -777,15 +876,24 @@ class SionSessionEngine:
                 self.store.save_css_module(mod_dict, self._master_signer)
                 self._persisted_css_digests[mod.module_id] = mod_digest
 
-        # 4. Persist S8 Memory stores: REGENERATIVE (only if genuinely committed!), LINEAGE, GRIOT, TRACE
+        # 4. Persist S8 Memory stores: REGENERATIVE (including domains for pre_run_recall!), LINEAGE, GRIOT, TRACE
         if res.s8_memory_envelope is not None:
             if res.s8_memory_envelope.payload.get("committed_to_regenerative"):
+                mem_domains: list[str] = []
+                for mrec in reversed(self.organism.harness.memory.regenerative_records):
+                    if mrec.get("mission_id") == res.mission_id and mrec.get("domains"):
+                        mem_domains = [str(d) for d in mrec["domains"]]
+                        break
+                if not mem_domains and res.s1_seedflow_envelope is not None:
+                    sf_domains = res.s1_seedflow_envelope.payload.get("ucs", {}).get("detected_domains") or ()
+                    mem_domains = [str(d) for d in sf_domains]
                 self.store.save_memory_record(
                     memory_id=f"regen_{res.mission_id}",
                     store_kind="REGENERATIVE",
                     mission_id=res.mission_id,
                     record={
                         "mission_id": res.mission_id,
+                        "domains": mem_domains,
                         "memory_envelope": res.s8_memory_envelope.to_dict(),
                         "reflection": res.s7_reflection_envelope.to_dict() if res.s7_reflection_envelope else None,
                         "creator_attribution": res.creator_attribution.to_dict(),
@@ -841,6 +949,9 @@ class SionSessionEngine:
                 signer=self._memory_signer,
             )
 
+        # 5. Persist live security containment & revoked lease snapshot
+        self.persist_security_state(now_utc=now_utc)
+
         return {
             "mission_id": res.mission_id,
             "status": res.status,
@@ -854,9 +965,10 @@ class SionSessionEngine:
         submission: IntakeSubmission,
         *,
         require_greeter_qa: bool = False,
-        now_utc: str = "2026-12-14T20:00:00Z",
-        lease_expires_at: str = "2026-12-14T21:00:00Z",
+        now_utc: str | None = None,
+        lease_expires_at: str | None = None,
     ) -> tuple[SessionRecord, MissionExecutionResult | None]:
+        now_utc, lease_expires_at = _resolve_utc_window(now_utc, lease_expires_at)
         session_id = f"ses_{secrets.token_hex(8)}"
         mission_id = f"msn_{secrets.token_hex(8)}"
         attr = build_creator_attribution(
@@ -988,10 +1100,11 @@ class SionSessionEngine:
         session_id: str,
         answers: dict[str, str],
         *,
-        now_utc: str = "2026-12-14T20:10:00Z",
-        lease_expires_at: str = "2026-12-14T21:10:00Z",
+        now_utc: str | None = None,
+        lease_expires_at: str | None = None,
     ) -> tuple[SessionRecord, MissionExecutionResult | None]:
         """Resume a WAITING_FOR_USER session (including after cold restart) preserving EXACT SIG-0, mission_id, and creator signatures."""
+        now_utc, lease_expires_at = _resolve_utc_window(now_utc, lease_expires_at)
         prev = self.store.load_and_verify_session(session_id)
         if prev.status != "WAITING_FOR_USER":
             raise ValueError(f"Session {session_id!r} is in state {prev.status!r}, not WAITING_FOR_USER.")
@@ -1072,10 +1185,11 @@ class SionSessionEngine:
         approved: bool,
         human_approval_ref: str | None = None,
         reason: str = "",
-        now_utc: str = "2026-12-14T20:20:00Z",
-        lease_expires_at: str = "2026-12-14T21:20:00Z",
+        now_utc: str | None = None,
+        lease_expires_at: str | None = None,
     ) -> tuple[SessionRecord, MissionExecutionResult | None]:
         """Approve or deny a WAITING_FOR_APPROVAL session across cold restarts with lossless SIG-0/mission_id."""
+        now_utc, lease_expires_at = _resolve_utc_window(now_utc, lease_expires_at)
         prev = self.store.load_and_verify_session(session_id)
         if prev.status != "WAITING_FOR_APPROVAL":
             raise ValueError(f"Session {session_id!r} is in state {prev.status!r}, not WAITING_FOR_APPROVAL.")

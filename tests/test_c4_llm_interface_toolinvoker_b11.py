@@ -213,13 +213,38 @@ class TestC4LLMInterfaceToolInvokerAndB11(unittest.TestCase):
         sion = boot_sion_organism()
         boundary = B11ProductEnforcementBoundary(organism=sion, workspace_root=self.workspace)
 
-        # Normal product request with valid attribution succeeds
+        # Normal product request with valid attribution + signed S5 ExecutionLease succeeds
+        from datetime import datetime, timedelta, timezone
+        from sion_core.governance import OperationIntent
+        from sion_core.runtime.contracts import H08_EXECUTION_COMPONENT
+
+        now_dt = datetime.now(timezone.utc)
+        now_iso = now_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+        exp_iso = (now_dt + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
         attr = build_creator_attribution(
             raw_input="Generate bounded architecture checklist.",
             creator_id="CREATOR:WDJ-IV",
             creator_display_name="William Darnell Jernigan IV",
-            created_at="2026-12-14T20:30:00Z",
+            created_at=now_iso,
             platform_attestation_key_id="ed25519:test:v1",
+        )
+        lease_op = OperationIntent(
+            operation_id="op_c4_checklist",
+            tool_name="emit_checklist",
+            authority_class="A1",
+            risk_tier="Low",
+            caller_component_id=H08_EXECUTION_COMPONENT,
+            origin_seed_id=attr.origin_seed_id,
+            origin_digest=attr.origin_digest,
+            stated_intent="Generate bounded architecture checklist.",
+            origin_text="Generate bounded architecture checklist.",
+            arguments={},
+        )
+        lease_env = sion.core.issue_execution_lease(
+            op=lease_op,
+            issued_at=now_iso,
+            expires_at=exp_iso,
+            permitted_tools=("emit_checklist",),
         )
         ok_resp = boundary.enforce_product_action(
             action_name="emit_checklist",
@@ -227,6 +252,7 @@ class TestC4LLMInterfaceToolInvokerAndB11(unittest.TestCase):
             security_healthy=True,
             authorized_lease_present=True,
             emergency_life_safety=False,
+            lease_envelope=lease_env,
             execute_fn=lambda: {"checklist": ["verify_sig0", "verify_s5"]},
         )
         self.assertEqual(ok_resp.status, "EXECUTED")
@@ -239,6 +265,7 @@ class TestC4LLMInterfaceToolInvokerAndB11(unittest.TestCase):
             security_healthy=False,
             authorized_lease_present=True,
             emergency_life_safety=False,
+            lease_envelope=lease_env,
             execute_fn=lambda: {"should_not_run": True},
         )
         self.assertEqual(blocked.status, "SAFE_NON_OPERATION")

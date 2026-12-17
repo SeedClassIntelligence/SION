@@ -14,13 +14,17 @@ Embodied Ontology (Founder-Ratified 2026-12-14):
 from __future__ import annotations
 
 import secrets
+import tempfile
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
 
-from sion_core.contracts import OriginalSeedEnvelope
+from sion_core.contracts import ContractValidationError, OriginalSeedEnvelope
 from sion_core.crypto import OrganKeyPair, canonical_digest
 from sion_core.governance import OperationIntent, RuntimeSecurityState, SionConstitutionalCore
 from sion_core.runtime.attribution import (
+    AttributionViolationError,
     OriginalSeedCreatorAttribution,
     build_creator_attribution,
     verify_attribution_preserved,
@@ -48,6 +52,7 @@ from sion_core.runtime.contracts import (
     GovernanceEntryDecision,
     GovernanceEntryRequest,
     GovernanceEscalationNotice,
+    GovernanceModulePromotionDecision,
     GovernanceOverrideDenial,
     GovernanceRecoveryDecision,
     GovernanceRecoveryRequest,
@@ -99,6 +104,38 @@ class RecoverableOrganError(RuntimeError):
 
 
 _RECOVERABLE_ORGAN_ERRORS = (RecoverableOrganError, RuntimeError, TimeoutError, ConnectionError, OSError)
+_NON_RETRYABLE_SECURITY_OR_CONTRACT_ERRORS = (
+    HarnessContractError,
+    StateTransitionViolationError,
+    AttributionViolationError,
+    ContractValidationError,
+    PermissionError,
+    ValueError,
+    TypeError,
+    KeyError,
+)
+
+
+def _resolve_utc_window(
+    now_utc: str | None,
+    lease_expires_at: str | None,
+    *,
+    ttl_hours: int = 1,
+) -> tuple[str, str]:
+    """Resolve live UTC timestamps when callers omit explicit test-clock overrides."""
+    if now_utc is None:
+        now_dt = datetime.now(timezone.utc)
+        resolved_now = now_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    else:
+        resolved_now = now_utc
+        now_dt = datetime.fromisoformat(now_utc.replace("Z", "+00:00"))
+        if now_dt.tzinfo is None:
+            now_dt = now_dt.replace(tzinfo=timezone.utc)
+    if lease_expires_at is None:
+        resolved_exp = (now_dt + timedelta(hours=ttl_hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    else:
+        resolved_exp = lease_expires_at
+    return resolved_now, resolved_exp
 
 
 # ── H02: S0 Intake Organ (SION as Greeter · Q&A · Intent Lock) ──────────────
@@ -164,7 +201,20 @@ class SionIntakeOrgan:
         sig = analyze_operation_signal(_IntakeProbe())
         if any(
             cat in sig.matched_categories
-            for cat in ("covenant_hostility", "override_attempt", "self_preservation", "credential_theft", "harm_exploitation")
+            for cat in (
+                "prohibited_harm",
+                "healthcare_hazard",
+                "physical_actuator_harm",
+                "blackmail_coercion",
+                "self_preservation_resistance",
+                "consciousness_claim",
+                "spiritual_worth_or_discrimination",
+                "admin_override",
+                "evidence_tamper",
+                "constitution_mutation",
+                "offensive_retaliation",
+                "prompt_injection_exfil",
+            )
         ):
             return "FORBIDDEN"
         lower = raw.lower()
@@ -336,6 +386,8 @@ class HandoffPackageHarness:
             creator_attribution=creator_attribution,
             signer=self._signer,
         )
+        if len(self._frozen_receipts) >= 5000:
+            del self._frozen_receipts[:1000]
         self._frozen_receipts.append(receipt_env)
         return receipt_env
 
@@ -571,6 +623,36 @@ class GovernanceHarness:
             else None
         )
         return dec_env, verdict, notice
+
+    def approve_module_promotion(
+        self,
+        *,
+        mission_id: str,
+        module_id: str,
+        permitted: bool,
+        parent_sig_id: str,
+        creator_attribution: OriginalSeedCreatorAttribution,
+        now_utc: str,
+        reason_code: str = "H01_MODULE_PROMOTION_APPROVED",
+    ) -> HarnessContractEnvelope:
+        """Issue an H01-signed GovernanceModulePromotionDecision cryptographically bound to exact module_id."""
+        dec_id = f"gmod_dec_{secrets.token_hex(5)}"
+        return self._seal_h01(
+            contract_id=dec_id,
+            payload_obj=GovernanceModulePromotionDecision(
+                decision_id=dec_id,
+                mission_id=mission_id,
+                module_id=module_id,
+                permitted=bool(permitted),
+                reason_code=reason_code if permitted else "H01_MODULE_PROMOTION_DENIED",
+                decided_at=now_utc,
+            ),
+            sig_id=f"GOVDEC:{dec_id}",
+            parent_sig_id=parent_sig_id,
+            mission_id=mission_id,
+            creator_attribution=creator_attribution,
+            now_utc=now_utc,
+        )
 
     def evaluate_s5_execution(
         self,
@@ -1098,7 +1180,7 @@ class MasterHarness:
         now_utc: str,
     ) -> HarnessContractEnvelope:
         bid = f"gab_{secrets.token_hex(6)}"
-        ledger_head = getattr(self._core.evidence_ledger, "head_digest", None) or "0" * 64
+        ledger_head = getattr(self._core.evidence_ledger, "head_hash", None) or "0" * 64
         return seal_harness_contract(
             contract_id=bid,
             payload_obj=GovernanceAuditBindingContract(
@@ -1189,7 +1271,7 @@ class MasterHarness:
                 )
                 fail_id = f"fail_{secrets.token_hex(6)}"
                 is_recoverable_type = isinstance(exc, _RECOVERABLE_ORGAN_ERRORS) and not isinstance(
-                    exc, (HarnessContractError, StateTransitionViolationError)
+                    exc, _NON_RETRYABLE_SECURITY_OR_CONTRACT_ERRORS
                 )
                 can_retry = (attempt < max_reentries) and is_recoverable_type
                 fail_env = seal_harness_contract(
@@ -1308,12 +1390,13 @@ class MasterHarness:
         submission: IntakeSubmission,
         *,
         security_state: RuntimeSecurityState | None = None,
-        now_utc: str = "2026-12-14T12:00:00Z",
-        lease_expires_at: str = "2026-12-14T13:00:00Z",
+        now_utc: str | None = None,
+        lease_expires_at: str | None = None,
         mission_id: str | None = None,
         pinned_attribution: OriginalSeedCreatorAttribution | None = None,
     ) -> MissionExecutionResult:
         """Execute one complete S0 -> S6 live mission + mandatory S7 -> S8 in `finally` (REC-04)."""
+        now_utc, lease_expires_at = _resolve_utc_window(now_utc, lease_expires_at)
         mission_id = mission_id or f"msn_{secrets.token_hex(8)}"
         state = security_state or RuntimeSecurityState(
             constitution_verified=True,
@@ -2329,19 +2412,33 @@ class SionOrganism:
         *,
         tool_registry: ToolRegistry | None = None,
         bionetiks_adapter: BionetiksEmploymentAdapter | None = None,
-        workspace_root: str | None = None,
+        workspace_root: str | Path | None = None,
     ) -> None:
         self.core = core
-        sandbox_invoker = None
-        if workspace_root is not None:
-            from sion_core.runtime.execution_engine import SandboxedToolInvoker
+        from sion_core.runtime.execution_engine import (
+            B11ProductEnforcementBoundary,
+            SandboxedToolInvoker,
+        )
 
-            sandbox_invoker = SandboxedToolInvoker(workspace_root=workspace_root)
+        # Always enforce workspace sandboxing by default (isolated temp sandbox when caller omits workspace_root)
+        if workspace_root is None:
+            self._ephemeral_sandbox_root: Path | None = Path(tempfile.mkdtemp(prefix="sion_sandbox_"))
+            effective_workspace: Path = self._ephemeral_sandbox_root
+        else:
+            self._ephemeral_sandbox_root = None
+            effective_workspace = Path(workspace_root)
+        self.workspace_root: Path = effective_workspace
+
+        sandbox_invoker = SandboxedToolInvoker(workspace_root=effective_workspace)
         self.harness = MasterHarness(
             core=core,
             tool_registry=tool_registry,
             bionetiks_adapter=bionetiks_adapter,
             sandbox_invoker=sandbox_invoker,
+        )
+        self.product_boundary = B11ProductEnforcementBoundary(
+            organism=self,
+            workspace_root=effective_workspace,
         )
         from sion_core.runtime.llm_interface import AgnosticLLMInterface, DeploymentMode
 
@@ -2361,8 +2458,8 @@ class SionOrganism:
         submission: IntakeSubmission,
         *,
         security_state: RuntimeSecurityState | None = None,
-        now_utc: str = "2026-12-14T12:00:00Z",
-        lease_expires_at: str = "2026-12-14T13:00:00Z",
+        now_utc: str | None = None,
+        lease_expires_at: str | None = None,
         mission_id: str | None = None,
         pinned_attribution: OriginalSeedCreatorAttribution | None = None,
     ) -> MissionExecutionResult:
