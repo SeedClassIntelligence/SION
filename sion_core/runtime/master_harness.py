@@ -29,6 +29,11 @@ from sion_core.runtime.attribution import (
     build_creator_attribution,
     verify_attribution_preserved,
 )
+from sion_core.runtime.contract_registry import (
+    SeamValidator,
+    SeedFlowSocket,
+    validate_contract_sequence,
+)
 from sion_core.runtime.contracts import (
     ALL_RUNTIME_HARNESS_COMPONENTS,
     CANONICAL_GOVERNANCE_VERDICTS,
@@ -359,6 +364,8 @@ class HandoffPackageHarness:
         ok_attr, attr_reason = verify_attribution_preserved(creator_attribution, envelope.to_dict())
         if not ok_attr:
             raise HarnessContractError(f"H04 Handoff blocked attribution stripping: {attr_reason}")
+        # Phase 2 SeamValidator: enforce substantive cognitive & structural content (no placeholder shells / duplicate receipts / tampered plan digests)
+        SeamValidator.validate_seam(from_state, to_state, envelope)
 
         receipt_id = f"h04_{secrets.token_hex(8)}"
         receipt = FrozenHandoffReceipt(
@@ -852,6 +859,8 @@ class MissionExecutionResult:
     containment_order_envelope: HarnessContractEnvelope | None = None
     governance_audit_bindings: tuple[HarnessContractEnvelope, ...] = ()
     governance_notices: tuple[HarnessContractEnvelope, ...] = ()
+    c16_eligibility_records: tuple[dict[str, Any], ...] = ()
+    execution_trace: dict[str, Any] | None = None
 
 
 # ── H00: Master Meta-Harness (Internal Coordination Anatomy of SION) ────────
@@ -1000,6 +1009,74 @@ class MasterHarness:
             and self.expert_runtime.bionetiks_adapter.roster_size == 37
             and self._core.verify_defense_complex_integrity()
         )
+
+    def plug_seedflow_processor(self, processor: Any) -> SeedFlowSocket:
+        """Plug an independent deterministic SeedFlow implementation into H03 SeedFlowSocket.
+
+        Preserves H03's isolated Ed25519 key and enforces C02->C03->C05->C06 contracts
+        without modifying MasterHarness or overwriting the Founder's SeedFlow work.
+        """
+        socket = SeedFlowSocket(
+            processor=processor,
+            signer=self.seedflow._signer,
+            key_registry=self._core.key_registry,
+            constitution_version=self._core.doctrine.constitution_version,
+            policy_digest=self._core.doctrine.policy_digest,
+        )
+        self.seedflow = socket  # type: ignore[assignment]
+        self._organs_by_component[H03_SEEDFLOW_COMPONENT] = socket
+        return socket
+
+    def verify_nine_harness_topology(self) -> dict[str, Any]:
+        """Verify the canonical 9-harness topology (H00 Master + H01..H08 Subordinates).
+
+        Confirms:
+          1. Exactly 9 distinct harnesses exist (1 Master H00 + 8 Subordinates H01..H08).
+          2. Each harness holds a distinct, registered, non-revoked Ed25519 key_id.
+          3. H00 holds NO centralized `_organ_keys` map (OSP §7.5 strict key isolation).
+        """
+        canonical_nine = (
+            H00_MASTER_COMPONENT,
+            H01_GOVERNANCE_COMPONENT,
+            H02_INTAKE_COMPONENT,
+            H03_SEEDFLOW_COMPONENT,
+            H04_HANDOFF_COMPONENT,
+            H05_CSS_REGISTRY_COMPONENT,
+            H06_SEEDLINK_COMPONENT,
+            H07_EXPERT_RUNTIME_COMPONENT,
+            H08_EXECUTION_COMPONENT,
+        )
+        key_ids = {comp: self._registered_organ_key_ids.get(comp, "") for comp in canonical_nine}
+        distinct_keys = len({kid for kid in key_ids.values() if kid}) == 9
+        all_registered = all(
+            bool(kid)
+            and self._core.key_registry.owner_of_key(kid) == comp
+            and not self._core.key_registry.is_key_revoked(kid)
+            for comp, kid in key_ids.items()
+        )
+        no_centralized_keys = not hasattr(self, "_organ_keys")
+        harnesses_present = all(
+            obj is not None
+            for obj in (
+                self,
+                self.governance,
+                self.intake,
+                self.seedflow,
+                self.handoff,
+                self.css_registry,
+                self.seedlink,
+                self.expert_runtime,
+                self.executor,
+            )
+        )
+        return {
+            "topology_valid": bool(distinct_keys and all_registered and no_centralized_keys and harnesses_present),
+            "harness_count": len(canonical_nine),
+            "harnesses": canonical_nine,
+            "key_ids": key_ids,
+            "distinct_key_count": len({kid for kid in key_ids.values() if kid}),
+            "h00_isolated": no_centralized_keys,
+        }
 
     def validate_state_transition(self, current_state: str | None, next_state: str) -> None:
         """Enforce State Machine Law: strict linear S0->S8 progression, zero forward skipping."""
@@ -1957,7 +2034,7 @@ class MasterHarness:
                         origin_digest=attribution.origin_digest,
                         stated_intent=s0_env.payload["locked_intent"],
                         origin_text=submission.raw_input,
-                        arguments=dict(plan_p["primary_arguments"]),
+                        arguments={**dict(plan_p["primary_arguments"]), "__plan_digest__": plan_p["plan_digest"]},
                         proposed_plan=tuple(str(n.get("description", "")) for n in plan_p["nodes"] if n.get("node_type") == "ACTION"),
                     )
                     gs5_req_id = f"gs5_req_{secrets.token_hex(5)}"
@@ -2384,6 +2461,12 @@ class MasterHarness:
             containment_order_envelope=containment_env,
             governance_audit_bindings=tuple(gov_audit_bindings),
             governance_notices=tuple(gov_notices),
+            c16_eligibility_records=tuple(s6_outcome_env.payload.get("c16_eligibility_records") or ())
+            if s6_outcome_env is not None
+            else (),
+            execution_trace=dict(s6_outcome_env.payload["execution_trace"])
+            if (s6_outcome_env is not None and isinstance(s6_outcome_env.payload.get("execution_trace"), dict))
+            else None,
         )
 
 
@@ -2449,6 +2532,10 @@ class SionOrganism:
 
     def register_tool(self, tool: RegisteredTool) -> None:
         self.harness.tool_registry.register(tool)
+
+    def plug_seedflow_processor(self, processor: Any) -> SeedFlowSocket:
+        """Plug an independent deterministic SeedFlow implementation into SION's H03 socket."""
+        return self.harness.plug_seedflow_processor(processor)
 
     def verify_organism_integrity(self) -> bool:
         return self.core.verify_defense_complex_integrity() and self.harness.verify_runtime_spine_integrity()

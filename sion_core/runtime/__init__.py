@@ -8,6 +8,20 @@ from sion_core.runtime.attribution import (
     verify_attribution_preserved,
     verify_optional_creator_signature,
 )
+from sion_core.runtime.contract_registry import (
+    C01_TO_C33_REGISTRY,
+    CANONICAL_LIVE_CONTRACT_SEQUENCE,
+    ContractDefinition,
+    ExecutionTraceEvent,
+    ExecutionTraceGraph,
+    SeamValidator,
+    SeedFlowSocket,
+    ToolEligibilityRecord,
+    compute_execution_plan_digest,
+    evaluate_tool_eligibility,
+    validate_contract_sequence,
+    verify_dag_acyclicity_and_order,
+)
 from sion_core.runtime.contracts import (
     ALL_RUNTIME_HARNESS_COMPONENTS,
     CANONICAL_ALL_STATES,

@@ -20,6 +20,11 @@
           "at": "2026-12-17T10:49:09Z",
           "exit": 0,
           "tail": "rneyAnd43Parity.test_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap) ... ok\n\n----------------------------------------------------------------------\nRan 110 tests in 18.237s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n"
+        },
+        {
+          "at": "2026-12-17T11:14:36Z",
+          "exit": 0,
+          "tail": "rneyAnd43Parity.test_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap) ... ok\n\n----------------------------------------------------------------------\nRan 117 tests in 16.272s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n"
         }
       ],
       "test": {
@@ -231,6 +236,11 @@
           "at": "2026-12-17T10:49:10Z",
           "exit": 0,
           "tail": "bracketed_by_signed_activation_and_completion_and_4_h01_checkpoints) ... ok\ntest_03_bounded_loop_reentry_recovery_and_runtime_failure_containment (tests.test_c2_master_governance_contracts.TestC2MasterAndGovernanceContracts.test_03_bounded_loop_reentry_recovery_and_runtime_failure_containment) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.258s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-17T11:14:38Z",
+          "exit": 0,
+          "tail": "bracketed_by_signed_activation_and_completion_and_4_h01_checkpoints) ... ok\ntest_03_bounded_loop_reentry_recovery_and_runtime_failure_containment (tests.test_c2_master_governance_contracts.TestC2MasterAndGovernanceContracts.test_03_bounded_loop_reentry_recovery_and_runtime_failure_containment) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.279s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0
@@ -284,6 +294,11 @@
           "at": "2026-12-17T10:49:13Z",
           "exit": 0,
           "tail": "_pause_and_cold_restart_resume_preserves_attribution) ... ok\ntest_03_waiting_for_approval_a3_pause_and_cold_restart_approve_and_deny (tests.test_c3_sqlite_wal_persistence_and_sessions.TestC3SQLiteWALPersistenceAndSessions.test_03_waiting_for_approval_a3_pause_and_cold_restart_approve_and_deny) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 1.051s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-17T11:14:40Z",
+          "exit": 0,
+          "tail": "_pause_and_cold_restart_resume_preserves_attribution) ... ok\ntest_03_waiting_for_approval_a3_pause_and_cold_restart_approve_and_deny (tests.test_c3_sqlite_wal_persistence_and_sessions.TestC3SQLiteWALPersistenceAndSessions.test_03_waiting_for_approval_a3_pause_and_cold_restart_approve_and_deny) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.964s\n\nOK\n"
         }
       ],
       "rebinds": [
@@ -323,6 +338,11 @@
           "at": "2026-12-17T10:49:14Z",
           "exit": 0,
           "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.154s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-17T11:14:42Z",
+          "exit": 0,
+          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.151s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0,
@@ -401,6 +421,11 @@
           "at": "2026-12-17T10:49:24Z",
           "exit": 0,
           "tail": "5CanonicalCLIAndCompliance.test_02_cli_a3_hold_approve_and_deny_across_cold_subprocesses) ... ok\ntest_03_cli_standalone_seedflow_organ_and_honest_compliance (tests.test_c5_canonical_cli_and_compliance.TestC5CanonicalCLIAndCompliance.test_03_cli_standalone_seedflow_organ_and_honest_compliance) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 10.133s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-17T11:14:52Z",
+          "exit": 0,
+          "tail": "C5CanonicalCLIAndCompliance.test_02_cli_a3_hold_approve_and_deny_across_cold_subprocesses) ... ok\ntest_03_cli_standalone_seedflow_organ_and_honest_compliance (tests.test_c5_canonical_cli_and_compliance.TestC5CanonicalCLIAndCompliance.test_03_cli_standalone_seedflow_organ_and_honest_compliance) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 9.815s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0
@@ -504,6 +529,11 @@
           "at": "2026-12-17T10:49:26Z",
           "exit": 0,
           "tail": "el.test_typed_ontological_graph_and_temporal_dependency_cycle_detection) ... ok\ntest_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps (tests.test_seedflow_kernel_and_p1_stage1.TestSharedCognitiveKernel.test_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 0.153s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-17T11:14:53Z",
+          "exit": 0,
+          "tail": "el.test_typed_ontological_graph_and_temporal_dependency_cycle_detection) ... ok\ntest_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps (tests.test_seedflow_kernel_and_p1_stage1.TestSharedCognitiveKernel.test_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 0.134s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0,
@@ -615,6 +645,11 @@
           "at": "2026-12-17T10:49:26Z",
           "exit": 0,
           "tail": "erminism (tests.test_seedflow_phase1_complete.TestSeedFlowPhase1Complete.test_affordable_housing_phase1_boundaries_exclusions_and_determinism) ... ok\ntest_returning_citizens_full_phase1_ucs (tests.test_seedflow_phase1_complete.TestSeedFlowPhase1Complete.test_returning_citizens_full_phase1_ucs) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.035s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-17T11:14:53Z",
+          "exit": 0,
+          "tail": "erminism (tests.test_seedflow_phase1_complete.TestSeedFlowPhase1Complete.test_affordable_housing_phase1_boundaries_exclusions_and_determinism) ... ok\ntest_returning_citizens_full_phase1_ucs (tests.test_seedflow_phase1_complete.TestSeedFlowPhase1Complete.test_returning_citizens_full_phase1_ucs) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.031s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0
@@ -692,6 +727,11 @@
           "at": "2026-12-17T10:49:27Z",
           "exit": 0,
           "tail": "terminism_on_affordable_housing (tests.test_seedflow_phase2_complete.TestSeedFlowPhase2Complete.test_phase2_determinism_on_affordable_housing) ... ok\ntest_returning_citizens_full_phase2_vrm (tests.test_seedflow_phase2_complete.TestSeedFlowPhase2Complete.test_returning_citizens_full_phase2_vrm) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.039s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-17T11:14:54Z",
+          "exit": 0,
+          "tail": "terminism_on_affordable_housing (tests.test_seedflow_phase2_complete.TestSeedFlowPhase2Complete.test_phase2_determinism_on_affordable_housing) ... ok\ntest_returning_citizens_full_phase2_vrm (tests.test_seedflow_phase2_complete.TestSeedFlowPhase2Complete.test_returning_citizens_full_phase2_vrm) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.041s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0
@@ -759,6 +799,11 @@
           "at": "2026-12-17T10:49:29Z",
           "exit": 0,
           "tail": "FlowPhase3AndFullWiring.test_full_15_engine_wiring_inside_sion_organism_seedflow_organ) ... ok\ntest_returning_citizens_full_3phase_pipeline_and_all_43_receipts (tests.test_seedflow_phase3_complete.TestSeedFlowPhase3AndFullWiring.test_returning_citizens_full_3phase_pipeline_and_all_43_receipts) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.193s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-17T11:14:56Z",
+          "exit": 0,
+          "tail": "FlowPhase3AndFullWiring.test_full_15_engine_wiring_inside_sion_organism_seedflow_organ) ... ok\ntest_returning_citizens_full_3phase_pipeline_and_all_43_receipts (tests.test_seedflow_phase3_complete.TestSeedFlowPhase3AndFullWiring.test_returning_citizens_full_3phase_pipeline_and_all_43_receipts) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.294s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0
@@ -821,6 +866,11 @@
           "at": "2026-12-17T10:49:29Z",
           "exit": 0,
           "tail": "and_generates_contextual_greeter_qa) ... ok\ntest_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap (tests.test_seedflow_v2_deep_maria_and_ab43.TestSeedFlowV2MariaJourneyAnd43Parity.test_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.093s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-17T11:14:57Z",
+          "exit": 0,
+          "tail": "and_generates_contextual_greeter_qa) ... ok\ntest_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap (tests.test_seedflow_v2_deep_maria_and_ab43.TestSeedFlowV2MariaJourneyAnd43Parity.test_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.086s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0
@@ -836,24 +886,19 @@
           "tests/test_c11_cas_audit_remediation.py"
         ],
         "files": {
-          "tests/test_c11_cas_audit_remediation.py": "3212e2f3c11528593d71f365ff96bf71aa2430e15bc6a7d9767b16209434507f"
+          "tests/test_c11_cas_audit_remediation.py": "73ff161f0dd8deb5b4ae5fab40acbe4b4171327091cc19220036fa0cef666bff"
         },
-        "sha256": "3212e2f3c11528593d71f365ff96bf71aa2430e15bc6a7d9767b16209434507f",
+        "sha256": "73ff161f0dd8deb5b4ae5fab40acbe4b4171327091cc19220036fa0cef666bff",
         "cmd": "python -m unittest tests/test_c11_cas_audit_remediation.py -v",
-        "bound_at": "2026-12-15T04:19:31Z",
+        "bound_at": "2026-12-17T11:14:17Z",
         "build_files_at_bind": [],
-        "rebind_reason": "Aligned C11 test fixture fields (OperationIntent import, ExecutionPlanPackage rollback_map, Spec-00 governance_audit_bindings producer)"
+        "rebind_reason": "Phase 2 enforces real cryptographic C15 plan_digest verification at S6; updated test_s6_multi_tool_execution_lease_bypass_blocked to compute canonical compute_execution_plan_digest over its exact synthetic nodes/edges/rollback_map so the unleased-tool bypass test exercises a valid C15 plan."
       },
       "runs": [
         {
-          "at": "2026-12-15T04:20:03Z",
+          "at": "2026-12-17T11:15:00Z",
           "exit": 0,
-          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.200s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n"
-        },
-        {
-          "at": "2026-12-17T10:49:32Z",
-          "exit": 0,
-          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.386s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n"
+          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 2.412s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n"
         }
       ],
       "tests_added_since_bind": 0,
@@ -865,6 +910,14 @@
           "files": [
             "tests/test_c11_cas_audit_remediation.py"
           ]
+        },
+        {
+          "at": "2026-12-17T11:14:17Z",
+          "reason": "Phase 2 enforces real cryptographic C15 plan_digest verification at S6; updated test_s6_multi_tool_execution_lease_bypass_blocked to compute canonical compute_execution_plan_digest over its exact synthetic nodes/edges/rollback_map so the unleased-tool bypass test exercises a valid C15 plan.",
+          "ref": "C11:cbe205658f66",
+          "files": [
+            "tests/test_c11_cas_audit_remediation.py"
+          ]
         }
       ],
       "history": [
@@ -873,6 +926,18 @@
           "exit": 1,
           "tail": "ION-GitHub\\tests\\test_c11_cas_audit_remediation.py\", line 23, in <module>\n    from sion_core.contracts import OperationIntent, RuntimeSecurityState\nImportError: cannot import name 'OperationIntent' from 'sion_core.contracts' (C:\\Users\\SEEDN\\Documents\\SION-GitHub\\sion_core\\contracts.py)\n\n\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nFAILED (errors=1)\n",
           "under_test_sha": "a03d9f7353d1"
+        },
+        {
+          "at": "2026-12-15T04:20:03Z",
+          "exit": 0,
+          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.200s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n",
+          "under_test_sha": "3212e2f3c115"
+        },
+        {
+          "at": "2026-12-17T10:49:32Z",
+          "exit": 0,
+          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.386s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n",
+          "under_test_sha": "3212e2f3c115"
         }
       ]
     },
@@ -899,6 +964,38 @@
           "at": "2026-12-17T10:49:34Z",
           "exit": 0,
           "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.203s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-17T11:15:02Z",
+          "exit": 0,
+          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.119s\n\nOK\n"
+        }
+      ],
+      "tests_added_since_bind": 0
+    },
+    "C13": {
+      "statement": "Phase 2 9-Harness Boundaries, C01-C33 Contract Registry, SeamValidator, Pluggable H03 SeedFlow Socket, 7-Step ExecutionGraph (C15) -> Exact-Version C14 Approval -> C16 Tool Eligibility -> C17 Execution & Separate Append-Only ExecutionTraceGraph",
+      "origin": "intent",
+      "evidence": "",
+      "status": "passed",
+      "test": {
+        "file": "tests/test_p2_harnesses_contracts_and_execution_graph.py",
+        "specs": [
+          "tests/test_p2_harnesses_contracts_and_execution_graph.py"
+        ],
+        "files": {
+          "tests/test_p2_harnesses_contracts_and_execution_graph.py": "9967fc3c231e9557422e47b4611d7d26516760566f87ae61291f0134482fa499"
+        },
+        "sha256": "9967fc3c231e9557422e47b4611d7d26516760566f87ae61291f0134482fa499",
+        "cmd": "python -m unittest tests/test_p2_harnesses_contracts_and_execution_graph.py -v",
+        "bound_at": "2026-12-17T11:14:18Z",
+        "build_files_at_bind": []
+      },
+      "runs": [
+        {
+          "at": "2026-12-17T11:15:03Z",
+          "exit": 0,
+          "tail": "orces_availability_is_not_permission) ... ok\ntest_07_nine_harness_topology_and_end_to_end_c15_c14_c16_trace_separation (tests.test_p2_harnesses_contracts_and_execution_graph.TestPhase2HarnessesContractsAndExecutionGraph.test_07_nine_harness_topology_and_end_to_end_c15_c14_c16_trace_separation) ... ok\n\n----------------------------------------------------------------------\nRan 7 tests in 0.269s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0

@@ -109,43 +109,55 @@ class TestC11CasAuditRemediation(unittest.TestCase):
             created_at=now,
             platform_attestation_key_id="pk-test",
         )
+        from sion_core.runtime.contract_registry import compute_execution_plan_digest
+
+        bypass_nodes = (
+            {
+                "node_id": "N1",
+                "node_type": "ACTION",
+                "tool_name": "safe_read",
+                "description": "Read status",
+                "authority_class": "A0",
+                "risk_tier": "Low",
+                "arguments": {"doc": "status"},
+            },
+            {
+                "node_id": "N2",
+                "node_type": "ACTION",
+                "tool_name": "secret_delete",
+                "description": "Unleased destructive delete",
+                "authority_class": "A4",
+                "risk_tier": "Critical",
+                "arguments": {"target": "prod_db"},
+            },
+            {
+                "node_id": "RB2",
+                "node_type": "ROLLBACK",
+                "description": "Rollback for N2",
+            },
+        )
+        bypass_edges = (("N1", "N2"),)
+        bypass_rollback = {"N2": "RB2"}
         plan = ExecutionPlanPackage(
             plan_id="plan_bypass_test",
             mission_id="msn_bypass_test",
-            nodes=(
-                {
-                    "node_id": "N1",
-                    "node_type": "ACTION",
-                    "tool_name": "safe_read",
-                    "description": "Read status",
-                    "authority_class": "A0",
-                    "risk_tier": "Low",
-                    "arguments": {"doc": "status"},
-                },
-                {
-                    "node_id": "N2",
-                    "node_type": "ACTION",
-                    "tool_name": "secret_delete",
-                    "description": "Unleased destructive delete",
-                    "authority_class": "A4",
-                    "risk_tier": "Critical",
-                    "arguments": {"target": "prod_db"},
-                },
-                {
-                    "node_id": "RB2",
-                    "node_type": "ROLLBACK",
-                    "description": "Rollback for N2",
-                },
-            ),
-            edges=(("N1", "N2"),),
+            nodes=bypass_nodes,
+            edges=bypass_edges,
             topological_order=("N1", "N2", "RB2"),
             critical_path=("N1", "N2"),
-            rollback_map={"N2": "RB2"},
+            rollback_map=bypass_rollback,
             highest_authority_class="A0",
             highest_risk_tier="Low",
             primary_tool_name="safe_read",
             primary_arguments={"doc": "status"},
-            plan_digest=canonical_digest({"plan_id": "plan_bypass_test", "tools": ["safe_read", "secret_delete"]}),
+            plan_digest=compute_execution_plan_digest(
+                plan_id="plan_bypass_test",
+                plan_version="1.0.0",
+                mission_id="msn_bypass_test",
+                nodes=bypass_nodes,
+                edges=bypass_edges,
+                rollback_map=bypass_rollback,
+            ),
         )
         # Seal plan using execution graph's legitimate H08 signer
         plan_env = seal_harness_contract(

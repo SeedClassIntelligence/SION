@@ -863,7 +863,7 @@ class UnifiedIntelligencePackage:
 
 @dataclass(frozen=True)
 class ExecutionPlanPackage:
-    """S4 -> S5: Topological, risk-tagged, rollback-bound ExecutionGraph DAG (SIG-5)."""
+    """S4 -> S5 (C15): Immutable, versioned, topological, risk-tagged, rollback-bound ExecutionGraph DAG (SIG-5)."""
 
     plan_id: str
     mission_id: str
@@ -877,6 +877,12 @@ class ExecutionPlanPackage:
     primary_tool_name: str
     primary_arguments: dict[str, Any]
     plan_digest: str
+    plan_version: str = "1.0.0"
+    verification_checkpoints: tuple[dict[str, Any], ...] = ()
+    signature_checkpoints: tuple[dict[str, Any], ...] = ()
+    srt1_checkpoints: tuple[dict[str, Any], ...] = ()
+    parent_plan_id: str | None = None
+    replan_reason: str | None = None
     contract_type: str = "ExecutionPlanPackage"
 
     def validate(self) -> None:
@@ -892,7 +898,7 @@ class ExecutionPlanPackage:
 
 @dataclass(frozen=True)
 class ExecutionOutcomePackage:
-    """S6 -> User Delivery + S7/S8: Verified execution results (SIG-6)."""
+    """S6 -> User Delivery + S7/S8 (C21/C22): Verified execution results (SIG-6) + separate append-only trace."""
 
     outcome_id: str
     mission_id: str
@@ -905,6 +911,8 @@ class ExecutionOutcomePackage:
     receipt_ids: tuple[str, ...]
     user_response: str
     disclosed_failures: tuple[str, ...]
+    c16_eligibility_records: tuple[dict[str, Any], ...] = ()
+    execution_trace: dict[str, Any] | None = None
     contract_type: str = "ExecutionOutcomePackage"
 
     def validate(self) -> None:

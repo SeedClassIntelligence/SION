@@ -216,6 +216,8 @@ class ExpertRuntimeOrgan:
         # Build concrete recommended steps for S4 ExecutionGraph preserving originating intent faithfully
         primary_intent = str(
             sf_payload["ucs"].get("phase1_processors", {}).get("SF-01", {}).get("primary_intent")
+            or sf_payload["ucs"].get("primary_intent")
+            or sf_payload["ucs"].get("locked_intent")
             or (sf_payload["eri"].get("clear_objectives") or ("bounded analysis",))[0]
         )
         action_frames = sf_payload["eri"].get("prioritized_action_frames") or []

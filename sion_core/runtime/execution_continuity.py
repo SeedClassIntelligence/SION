@@ -25,6 +25,12 @@ from sion_core.contracts import OriginalSeedEnvelope
 from sion_core.crypto import OrganKeyPair, OrganKeyRegistry, canonical_digest
 from sion_core.governance import OperationIntent, RuntimeSecurityState, SionConstitutionalCore
 from sion_core.runtime.attribution import OriginalSeedCreatorAttribution, verify_attribution_preserved
+from sion_core.runtime.contract_registry import (
+    ExecutionTraceGraph,
+    compute_execution_plan_digest,
+    evaluate_tool_eligibility,
+    verify_dag_acyclicity_and_order,
+)
 from sion_core.runtime.contracts import (
     H00_MASTER_COMPONENT,
     H01_GOVERNANCE_COMPONENT,
@@ -53,8 +59,20 @@ _RISK_RANK = {"Low": 0, "Medium": 1, "High": 2, "Critical": 3}
 # ── S4: ExecutionGraph ──────────────────────────────────────────────────────
 
 
+def _bump_minor_version(version: str) -> str:
+    parts = str(version or "1.0.0").split(".")
+    try:
+        major, minor, _patch = int(parts[0]), int(parts[1]), int(parts[2])
+        return f"{major}.{minor + 1}.0"
+    except (IndexError, ValueError):
+        return "1.1.0"
+
+
 class ExecutionGraphOrgan:
-    """S4 — Topological DAG planner with mandatory rollback on Medium/High/Critical actions."""
+    """S4 (C15) — 7-Step Topological DAG Planner (Ingest -> Decompose -> Skeleton ->
+    Kahn's Order & Critical Path -> Risk & Rollback -> Verify Checkpoints -> Sign SIG-5)
+    with versioned immutable replanning (`replan_subgraph`).
+    """
 
     component_id: str = H08_EXECUTION_COMPONENT
 
@@ -71,36 +89,55 @@ class ExecutionGraphOrgan:
         self._constitution_version = constitution_version
         self._policy_digest = policy_digest
 
-    def build_plan(
+    def _compile_plan_envelope(
         self,
-        uip_envelope: HarnessContractEnvelope,
         *,
+        mission_id: str,
+        parent_sig_id: str,
+        steps: tuple[dict[str, Any], ...],
+        context_constraints: tuple[str, ...],
         requested_arguments: dict[str, Any],
         creator_attribution: OriginalSeedCreatorAttribution,
         now_utc: str,
+        plan_version: str = "1.0.0",
+        parent_plan_id: str | None = None,
+        replan_reason: str | None = None,
     ) -> HarnessContractEnvelope:
-        ok, reason = verify_harness_contract(
-            uip_envelope,
-            self._key_registry,
-            expected_constitution_version=self._constitution_version,
-            expected_policy_digest=self._policy_digest,
-            expected_attribution=creator_attribution,
-            allowed_issuers=frozenset({H07_EXPERT_RUNTIME_COMPONENT}),
-            expected_contract_type="UnifiedIntelligencePackage",
-        )
-        if not ok:
-            raise HarnessContractError(f"S4 ExecutionGraph rejected unverified S3 UIP: {reason}")
+        if not steps:
+            raise HarnessContractError("ExecutionGraph refuses empty action steps — intent required.")
 
-        steps = tuple(uip_envelope.payload["recommended_steps"])
-        nodes: list[dict[str, Any]] = [{"node_id": "START", "node_type": "START", "risk_tier": "Low", "authority_class": "A0"}]
-        edges: list[dict[str, Any]] = []
+        nodes: list[dict[str, Any]] = [
+            {"node_id": "START", "node_type": "START", "risk_tier": "Low", "authority_class": "A0"},
+            {
+                "node_id": "D_REQ",
+                "node_type": "DATA",
+                "description": "Ingested constraints, reasoning context, and success criteria.",
+                "risk_tier": "Low",
+                "authority_class": "A0",
+                "context_constraints": list(context_constraints),
+            },
+        ]
+        edges: list[dict[str, Any]] = [{"from": "START", "to": "D_REQ", "edge_type": "DATA_FLOW"}]
         rollback_map: dict[str, str] = {}
-        topo: list[str] = ["START"]
-        critical_path: list[str] = ["START"]
+
+        # Map caller-provided step_id -> canonical action node ID A{idx} and verification node V{idx}
+        step_id_to_act: dict[str, str] = {}
+        step_id_to_ver: dict[str, str] = {}
+        for idx, step in enumerate(steps, start=1):
+            act_id = f"A{idx}"
+            ver_id = f"V{idx}"
+            sid = str(step.get("step_id") or act_id)
+            step_id_to_act[sid] = act_id
+            step_id_to_ver[sid] = ver_id
+            step_id_to_act[act_id] = act_id
+            step_id_to_ver[act_id] = ver_id
 
         highest_auth = "A0"
         highest_risk = "Low"
-        prev_node = "START"
+        has_explicit_deps = any("depends_on" in step for step in steps)
+        prev_ver = "START"
+        action_ver_ids: list[str] = []
+        depended_on_acts: set[str] = set()
 
         for idx, step in enumerate(steps, start=1):
             act_id = f"A{idx}"
@@ -115,17 +152,36 @@ class ExecutionGraphOrgan:
             nodes.append(
                 {
                     "node_id": act_id,
+                    "step_id": str(step.get("step_id") or act_id),
                     "node_type": "ACTION",
-                    "description": step["description"],
-                    "tool_name": step["tool_name"],
+                    "description": str(step["description"]),
+                    "tool_name": str(step["tool_name"]),
                     "authority_class": auth,
                     "risk_tier": risk,
                     "arguments": dict(requested_arguments),
                 }
             )
-            edges.append({"from": prev_node, "to": act_id, "edge_type": "CRITICAL_PATH"})
-            topo.append(act_id)
-            critical_path.append(act_id)
+
+            if has_explicit_deps:
+                raw_deps = list(step.get("depends_on") or ())
+                if not raw_deps:
+                    edges.append({"from": "START", "to": act_id, "edge_type": "DEPENDENCY"})
+                    edges.append({"from": "D_REQ", "to": act_id, "edge_type": "DATA_FLOW"})
+                else:
+                    for dep_ref in raw_deps:
+                        dep_key = str(dep_ref)
+                        if dep_key not in step_id_to_ver:
+                            raise HarnessContractError(
+                                f"ExecutionGraph unknown dependency reference {dep_key!r} on step {act_id!r}."
+                            )
+                        dep_ver = step_id_to_ver[dep_key]
+                        dep_act = step_id_to_act[dep_key]
+                        depended_on_acts.add(dep_act)
+                        edges.append({"from": dep_ver, "to": act_id, "edge_type": "DEPENDENCY"})
+            else:
+                edges.append({"from": prev_ver, "to": act_id, "edge_type": "DEPENDENCY"})
+                if idx == 1:
+                    edges.append({"from": "D_REQ", "to": act_id, "edge_type": "DATA_FLOW"})
 
             if risk in {"Medium", "High", "Critical"} or step.get("requires_rollback"):
                 rb_id = f"R{idx}"
@@ -150,47 +206,83 @@ class ExecutionGraphOrgan:
                     "authority_class": "A0",
                 }
             )
-            edges.append({"from": act_id, "to": ver_id, "edge_type": "CRITICAL_PATH"})
-            topo.append(ver_id)
-            critical_path.append(ver_id)
-            prev_node = ver_id
+            edges.append({"from": act_id, "to": ver_id, "edge_type": "DEPENDENCY"})
+            action_ver_ids.append(ver_id)
+            prev_ver = ver_id
 
         nodes.append({"node_id": "END", "node_type": "END", "risk_tier": "Low", "authority_class": "A0"})
-        edges.append({"from": prev_node, "to": "END", "edge_type": "CRITICAL_PATH"})
-        topo.append("END")
-        critical_path.append("END")
+        if has_explicit_deps:
+            terminal_vers = [
+                f"V{i}" for i in range(1, len(steps) + 1) if f"A{i}" not in depended_on_acts
+            ] or [action_ver_ids[-1]]
+            for tv in terminal_vers:
+                edges.append({"from": tv, "to": "END", "edge_type": "DEPENDENCY"})
+        else:
+            edges.append({"from": prev_ver, "to": "END", "edge_type": "DEPENDENCY"})
 
-        # Verify DAG acyclicity (Kahn's check on non-rollback forward edges)
-        forward_edges = [e for e in edges if e["edge_type"] != "ROLLBACK"]
-        pos = {nid: i for i, nid in enumerate(topo)}
-        for edge in forward_edges:
-            if pos[edge["from"]] >= pos[edge["to"]]:
-                raise HarnessContractError("ExecutionGraph cycle detected; DAG invalid.")
+        # Step 4: Real Kahn's topological sort + longest-path critical path (raises on any cycle!)
+        topo, critical_path = verify_dag_acyclicity_and_order(nodes, edges)
+        crit_pairs = set(zip(critical_path, critical_path[1:]))
+        tagged_edges: list[dict[str, Any]] = []
+        for edge in edges:
+            if edge["edge_type"] == "DEPENDENCY" and (edge["from"], edge["to"]) in crit_pairs:
+                tagged_edges.append({**edge, "edge_type": "CRITICAL_PATH"})
+            else:
+                tagged_edges.append(edge)
+
+        # Step 6: Verification, Seed Signature, and SRT-1 checkpoints
+        ver_checkpoints: list[dict[str, Any]] = []
+        sig_checkpoints: list[dict[str, Any]] = []
+        srt1_checkpoints: list[dict[str, Any]] = []
+        for n in nodes:
+            nid = str(n["node_id"])
+            ntype = str(n["node_type"])
+            if ntype == "VERIFICATION":
+                ver_checkpoints.append(
+                    {"node_id": nid, "gates_progression": True, "description": n.get("description", "")}
+                )
+            if ntype in {"START", "VERIFICATION", "END"}:
+                sig_checkpoints.append(
+                    {"node_id": nid, "milestone": ntype, "digest_anchor": canonical_digest({"node_id": nid, "v": plan_version})[:16]}
+                )
+            srt1_checkpoints.append(
+                {
+                    "node_id": nid,
+                    "node_type": ntype,
+                    "risk_tier": n.get("risk_tier", "Low"),
+                    "monitored_aspect": "plan_validity,risk,policy_alignment",
+                }
+            )
 
         primary_tool = str(steps[0]["tool_name"])
         plan_id = f"plan_{secrets.token_hex(8)}"
-        plan_digest = canonical_digest(
-            {
-                "plan_id": plan_id,
-                "mission_id": uip_envelope.mission_id,
-                "nodes": nodes,
-                "edges": edges,
-                "rollback_map": rollback_map,
-            }
+        plan_digest = compute_execution_plan_digest(
+            plan_id=plan_id,
+            plan_version=plan_version,
+            mission_id=mission_id,
+            nodes=nodes,
+            edges=tagged_edges,
+            rollback_map=rollback_map,
         )
         plan = ExecutionPlanPackage(
             plan_id=plan_id,
-            mission_id=uip_envelope.mission_id,
+            mission_id=mission_id,
             nodes=tuple(nodes),
-            edges=tuple(edges),
-            topological_order=tuple(topo),
-            critical_path=tuple(critical_path),
+            edges=tuple(tagged_edges),
+            topological_order=topo,
+            critical_path=critical_path,
             rollback_map=rollback_map,
             highest_authority_class=highest_auth,
             highest_risk_tier=highest_risk,
             primary_tool_name=primary_tool,
             primary_arguments=dict(requested_arguments),
             plan_digest=plan_digest,
+            plan_version=plan_version,
+            verification_checkpoints=tuple(ver_checkpoints),
+            signature_checkpoints=tuple(sig_checkpoints),
+            srt1_checkpoints=tuple(srt1_checkpoints),
+            parent_plan_id=parent_plan_id,
+            replan_reason=replan_reason,
         )
 
         return seal_harness_contract(
@@ -198,14 +290,85 @@ class ExecutionGraphOrgan:
             payload_obj=plan,
             sig_stage="SIG-5",
             sig_id=f"SIG-5:{plan_id}",
-            parent_sig_id=uip_envelope.sig_id,
-            mission_id=uip_envelope.mission_id,
+            parent_sig_id=parent_sig_id,
+            mission_id=mission_id,
             target_component_id=H08_EXECUTION_COMPONENT,
             constitution_version=self._constitution_version,
             policy_digest=self._policy_digest,
             issued_at=now_utc,
             creator_attribution=creator_attribution,
             signer=self._signer,
+        )
+
+    def build_plan(
+        self,
+        uip_envelope: HarnessContractEnvelope,
+        *,
+        requested_arguments: dict[str, Any],
+        creator_attribution: OriginalSeedCreatorAttribution,
+        now_utc: str,
+    ) -> HarnessContractEnvelope:
+        ok, reason = verify_harness_contract(
+            uip_envelope,
+            self._key_registry,
+            expected_constitution_version=self._constitution_version,
+            expected_policy_digest=self._policy_digest,
+            expected_attribution=creator_attribution,
+            allowed_issuers=frozenset({H07_EXPERT_RUNTIME_COMPONENT}),
+            expected_contract_type="UnifiedIntelligencePackage",
+        )
+        if not ok:
+            raise HarnessContractError(f"S4 ExecutionGraph rejected unverified S3 UIP: {reason}")
+
+        steps = tuple(uip_envelope.payload["recommended_steps"])
+        constraints = tuple(str(x) for x in (uip_envelope.payload.get("key_reasoning_paths") or ()))
+        return self._compile_plan_envelope(
+            mission_id=uip_envelope.mission_id,
+            parent_sig_id=uip_envelope.sig_id,
+            steps=steps,
+            context_constraints=constraints,
+            requested_arguments=requested_arguments,
+            creator_attribution=creator_attribution,
+            now_utc=now_utc,
+            plan_version="1.0.0",
+        )
+
+    def replan_subgraph(
+        self,
+        prior_plan_envelope: HarnessContractEnvelope,
+        *,
+        updated_steps: tuple[dict[str, Any], ...],
+        requested_arguments: dict[str, Any],
+        creator_attribution: OriginalSeedCreatorAttribution,
+        now_utc: str,
+        reason: str,
+    ) -> HarnessContractEnvelope:
+        """Create a new versioned immutable ExecutionPlanPackage (invalidating prior C14 approval!)."""
+        ok, err = verify_harness_contract(
+            prior_plan_envelope,
+            self._key_registry,
+            expected_constitution_version=self._constitution_version,
+            expected_policy_digest=self._policy_digest,
+            expected_attribution=creator_attribution,
+            allowed_issuers=frozenset({H08_EXECUTION_COMPONENT}),
+            expected_contract_type="ExecutionPlanPackage",
+        )
+        if not ok:
+            raise HarnessContractError(f"S4 ExecutionGraph refused replan over unverified prior plan: {err}")
+
+        prior_p = prior_plan_envelope.payload
+        next_ver = _bump_minor_version(str(prior_p.get("plan_version") or "1.0.0"))
+        return self._compile_plan_envelope(
+            mission_id=prior_plan_envelope.mission_id,
+            parent_sig_id=prior_plan_envelope.sig_id,
+            steps=updated_steps,
+            context_constraints=(f"replan_from:{prior_p['plan_id']}", f"reason:{reason}"),
+            requested_arguments=requested_arguments,
+            creator_attribution=creator_attribution,
+            now_utc=now_utc,
+            plan_version=next_ver,
+            parent_plan_id=str(prior_p["plan_id"]),
+            replan_reason=reason,
         )
 
 
@@ -291,10 +454,32 @@ class SionExecutorOrgan:
 
         plan = plan_envelope.payload
         plan_id = str(plan["plan_id"])
+        plan_version = str(plan.get("plan_version") or "1.0.0")
         plan_digest = str(plan["plan_digest"])
+
+        # Hard invariant (C15 immutability): Recompute plan_digest over exact nodes/edges/rollback_map!
+        recomputed_plan_digest = compute_execution_plan_digest(
+            plan_id=plan_id,
+            plan_version=plan_version,
+            mission_id=str(plan["mission_id"]),
+            nodes=plan["nodes"],
+            edges=plan["edges"],
+            rollback_map=dict(plan.get("rollback_map") or {}),
+        )
+        if recomputed_plan_digest != plan_digest:
+            raise HarnessContractError("S6 refused C15 ExecutionPlanPackage whose plan_digest does not match its immutable content.")
+
+        trace = ExecutionTraceGraph(
+            plan_id=plan_id,
+            plan_version=plan_version,
+            plan_digest=plan_digest,
+            mission_id=plan_envelope.mission_id,
+        )
+        c16_records: list[dict[str, Any]] = []
 
         # Hard invariant: S6 is UNREACHABLE without a valid S5 ExecutionLease
         if lease_envelope is None:
+            trace.append(node_id="START", status="DENIED", detail="S5_EXECUTION_LEASE_ABSENT", recorded_at=now_utc)
             outcome = self._seal_outcome(
                 plan_envelope=plan_envelope,
                 plan_id=plan_id,
@@ -313,16 +498,24 @@ class SionExecutorOrgan:
                 disclosed_failures=("S5_EXECUTION_LEASE_ABSENT",),
                 creator_attribution=creator_attribution,
                 now_utc=now_utc,
+                c16_eligibility_records=(),
+                execution_trace=trace.to_dict(),
             )
             return outcome, ()
 
-        # Verify ExecutionLease binds to the exact SIG-5 plan digest
+        # Verify ExecutionLease binds to the exact SIG-5 plan digest AND exact operation_id!
         if lease_envelope.payload.get("operation_digest") != operation_intent.digest():
             raise HarnessContractError("S6 refused ExecutionLease whose operation_digest does not match approved plan.")
-
-        permitted_tools = frozenset(str(t) for t in (lease_envelope.payload.get("permitted_tools") or ()))
-        lease_auth = str(lease_envelope.payload.get("authority_class") or "A0")
-        lease_auth_rank = _AUTH_RANK.get(lease_auth, 0)
+        if str(lease_envelope.payload.get("operation_id") or "") != plan_id:
+            raise HarnessContractError(
+                f"S6 refused C14 ExecutionLease bound to plan {lease_envelope.payload.get('operation_id')!r} "
+                f"for different plan version {plan_id!r}."
+            )
+        bound_digest = (operation_intent.arguments or {}).get("__plan_digest__")
+        if bound_digest is not None and str(bound_digest) != plan_digest:
+            raise HarnessContractError(
+                "S6 refused execution: C15 plan_digest does not match the exact plan version approved at C14/S5."
+            )
 
         action_nodes = [n for n in plan["nodes"] if n.get("node_type") == "ACTION"]
         tool_results: list[dict[str, Any]] = []
@@ -331,28 +524,44 @@ class SionExecutorOrgan:
         disclosed_failures: list[str] = []
 
         for node_idx, node in enumerate(action_nodes):
+            node_id = str(node["node_id"])
             tool_name = str(node["tool_name"])
             node_auth = str(node.get("authority_class") or "A0")
             node_risk = str(node.get("risk_tier") or operation_intent.risk_tier)
 
-            # Security invariant (C11/PROBE11): NEVER invoke any tool not explicitly listed in lease.permitted_tools!
-            if tool_name not in permitted_tools:
-                disclosed_failures.append(f"UNLEASED_TOOL:{tool_name}")
+            # Explicit C16 Tool Eligibility Contract check (availability != permission!)
+            elig = evaluate_tool_eligibility(
+                tool_name=tool_name,
+                plan_id=plan_id,
+                plan_version=plan_version,
+                plan_digest=plan_digest,
+                node_id=node_id,
+                node_authority_class=node_auth,
+                tool_registry=self._tool_registry,
+                lease_envelope=lease_envelope,
+                revoked_leases=self._core.revoked_leases,
+                now_utc=now_utc,
+            )
+            c16_records.append(elig.to_dict())
+            trace.append(
+                node_id=node_id,
+                status="ELIGIBILITY_CHECKED" if elig.eligible_to_execute else "DENIED",
+                detail=f"C16:{elig.reason_code}:{tool_name}",
+                recorded_at=now_utc,
+            )
+            if not elig.eligible_to_execute:
+                if elig.reason_code == "TOOL_NOT_IN_APPROVED_LEASE":
+                    disclosed_failures.append(f"UNLEASED_TOOL:{tool_name}")
+                elif elig.reason_code == "UNREGISTERED_TOOL":
+                    disclosed_failures.append(f"UNREGISTERED_TOOL:{tool_name}")
+                elif elig.reason_code == "AUTHORITY_EXCEEDS_LEASE":
+                    disclosed_failures.append(f"AUTHORITY_EXCEEDS_LEASE:{tool_name}")
+                else:
+                    disclosed_failures.append(f"C16_ELIGIBILITY_DENIED:{elig.reason_code}:{tool_name}")
                 continue
 
             registered = self._tool_registry.get(tool_name)
-            if registered is None:
-                disclosed_failures.append(f"UNREGISTERED_TOOL:{tool_name}")
-                continue
-
-            # Enforce least-authority ceiling against lease authority_class
-            reg_rank = _AUTH_RANK.get(registered.authority_class, 4)
-            node_rank = _AUTH_RANK.get(node_auth, 4)
-            if reg_rank > lease_auth_rank or node_rank > lease_auth_rank:
-                disclosed_failures.append(
-                    f"AUTHORITY_EXCEEDS_LEASE:{tool_name}:{max(reg_rank, node_rank)}>{lease_auth_rank}"
-                )
-                continue
+            assert registered is not None
 
             args = dict(node.get("arguments") or {})
             args.setdefault("summary", node.get("description", ""))
@@ -389,7 +598,10 @@ class SionExecutorOrgan:
                 fallback_args: dict[str, Any] = args,
                 step_key: str = f"{plan_id}:{node['node_id']}:{node_idx}",
             ) -> dict[str, Any]:
-                merged = {**fallback_args, **(call_args or {})}
+                clean_call_args = {
+                    k: v for k, v in (call_args or {}).items() if not str(k).startswith("__")
+                }
+                merged = {**fallback_args, **clean_call_args}
                 if self._sandbox_invoker is not None:
                     inv_res = self._sandbox_invoker.invoke(
                         tool_name=captured_tool.tool_name,
@@ -416,20 +628,36 @@ class SionExecutorOrgan:
                 receipt_envelopes.append(receipt_env)
 
             if not permitted or receipt_env is None:
+                reason_tag = str(decision_env.payload.get("reason_code", "DENIED"))
+                trace.append(node_id=node_id, status="DENIED", detail=f"S6_BOUNDARY_DENIED:{reason_tag}", recorded_at=now_utc)
                 disclosed_failures.append(
-                    f"S6_BOUNDARY_DENIED:{decision_env.payload.get('reason_code', 'DENIED')}"
+                    f"S6_BOUNDARY_DENIED:{reason_tag}"
                 )
                 continue
 
             # CRITICAL (C11/PROBE1): Check actual ExecutionReceipt status! Never mark FAILED/ROLLED_BACK as SUCCESS!
             receipt_status = str(receipt_env.payload.get("status") or "FAILED").upper()
             if receipt_status != "SUCCESS":
+                trace.append(
+                    node_id=node_id,
+                    status="ROLLED_BACK" if receipt_status == "ROLLED_BACK" else "FAILED",
+                    detail=f"S6_TOOL_{receipt_status}:{tool_name}",
+                    receipt_id=receipt_env.contract_id,
+                    recorded_at=now_utc,
+                )
                 disclosed_failures.append(
                     f"S6_TOOL_{receipt_status}:{tool_name}:{receipt_env.contract_id}"
                 )
                 continue
 
             output_digest = receipt_env.payload.get("output_digest")
+            trace.append(
+                node_id=node_id,
+                status="VERIFIED",
+                detail=f"C17_VERIFIED:{tool_name}",
+                receipt_id=receipt_env.contract_id,
+                recorded_at=now_utc,
+            )
             tool_results.append(
                 {
                     "node_id": node["node_id"],
@@ -485,6 +713,8 @@ class SionExecutorOrgan:
             disclosed_failures=tuple(disclosed_failures),
             creator_attribution=creator_attribution,
             now_utc=now_utc,
+            c16_eligibility_records=tuple(c16_records),
+            execution_trace=trace.to_dict(),
         )
         return outcome, tuple(receipt_envelopes)
 
@@ -503,6 +733,8 @@ class SionExecutorOrgan:
         disclosed_failures: tuple[str, ...],
         creator_attribution: OriginalSeedCreatorAttribution,
         now_utc: str,
+        c16_eligibility_records: tuple[dict[str, Any], ...] = (),
+        execution_trace: dict[str, Any] | None = None,
     ) -> HarnessContractEnvelope:
         outcome_id = f"out_{secrets.token_hex(8)}"
         payload = ExecutionOutcomePackage(
@@ -517,6 +749,8 @@ class SionExecutorOrgan:
             receipt_ids=receipt_ids,
             user_response=user_response,
             disclosed_failures=disclosed_failures,
+            c16_eligibility_records=c16_eligibility_records,
+            execution_trace=execution_trace,
         )
         return seal_harness_contract(
             contract_id=outcome_id,
