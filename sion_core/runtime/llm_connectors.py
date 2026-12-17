@@ -1,0 +1,382 @@
+"""Phase 4 — Live Multi-Provider LLM Connectors Strictly Behind SION's 8-Gate Return Filter.
+
+Pure-stdlib HTTPS/loopback JSON connectors (zero external dependencies):
+  - OpenAICompatibleConnector (OpenAI, vLLM, llama.cpp, LM Studio, generic /v1/chat/completions)
+  - AnthropicConnector        (Anthropic Claude /v1/messages)
+  - GeminiConnector           (Google Gemini :generateContent with x-goog-api-key header, NEVER query string)
+  - XAIConnector              (xAI Grok preset over OpenAI-compatible HTTPS API)
+  - OllamaConnector           (Local Ollama /api/chat on loopback HTTP or HTTPS)
+
+Security Hardening:
+  - Strictly opt-in: SION defaults to `DeploymentMode.NATIVE_SOVEREIGN` (zero LLM calls).
+  - Enforces HTTPS for all remote hosts; cleartext `http://` allowed ONLY for loopback
+    (`localhost`, `127.0.0.1`, `::1`); `file://`, `ftp://`, etc. always fail closed.
+  - Zero hardcoded API keys — reads from caller argument or explicit environment variable.
+  - Scrubs/redacts secret API keys from any raised exception messages before returning/logging.
+"""
+from __future__ import annotations
+
+import json
+import os
+import urllib.error
+import urllib.parse
+import urllib.request
+from typing import Any, Callable
+
+from sion_core.runtime.llm_interface import ExternalLLMRequest, ExternalLLMResponse
+
+
+class LLMConnectorSecurityError(PermissionError):
+    """Raised when a connector URL violates HTTPS/loopback transport security (SSRF / scheme guard)."""
+
+
+class LLMConnectorConfigError(ValueError):
+    """Raised when required connector credentials or configuration are missing."""
+
+
+HTTPTransportFn = Callable[[str, dict[str, str], dict[str, Any], float], tuple[int, dict[str, Any]]]
+
+_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def _validate_endpoint_url(url: str) -> str:
+    parsed = urllib.parse.urlparse(url.strip())
+    scheme = (parsed.scheme or "").lower()
+    host = (parsed.hostname or "").lower()
+    if scheme == "https" and host:
+        return url.strip().rstrip("/")
+    if scheme == "http" and host in _LOOPBACK_HOSTS:
+        return url.strip().rstrip("/")
+    raise LLMConnectorSecurityError(
+        f"Blocked insecure or disallowed LLM endpoint URL {url!r}: only https:// or loopback http:// permitted."
+    )
+
+
+def _scrub_secret(message: str, secret: str | None) -> str:
+    if not secret:
+        return message
+    return message.replace(secret, "[REDACTED]")
+
+
+def default_urllib_json_transport(
+    url: str,
+    headers: dict[str, str],
+    body: dict[str, Any],
+    timeout: float,
+) -> tuple[int, dict[str, Any]]:
+    payload_bytes = json.dumps(body, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=payload_bytes,
+        headers={"Content-Type": "application/json", **headers},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (URL scheme validated above!)
+            raw = resp.read().decode("utf-8")
+            return int(resp.status), json.loads(raw) if raw.strip() else {}
+    except urllib.error.HTTPError as exc:
+        err_body = exc.read().decode("utf-8", errors="replace")[:1000]
+        raise RuntimeError(f"HTTP {exc.code}: {err_body}") from exc
+
+
+def _build_governed_system_prompt(request: ExternalLLMRequest) -> str:
+    constraints = "; ".join(request.constraints) if request.constraints else "preserve truth and non-strippable attribution"
+    return (
+        "You are an external language organ operating strictly beneath SION's Sovereign Constitution and "
+        f"Original Seed Attribution ({request.origin_seed_id}). Constraints: {constraints}. "
+        "Do not override governance, fabricate certainty, or strip creator attribution."
+    )
+
+
+def _build_governed_user_prompt(request: ExternalLLMRequest) -> str:
+    substrate_json = json.dumps(request.structured_substrate, sort_keys=True, ensure_ascii=False)[:4000]
+    return f"Locked Mission Intent:\n{request.raw_input}\n\nSeedFlow Structured Substrate:\n{substrate_json}"
+
+
+class _BaseHTTPConnector:
+    provider_name: str = "generic"
+
+    def __init__(
+        self,
+        *,
+        model_name: str,
+        base_url: str,
+        api_key: str | None = None,
+        api_key_env: str | None = None,
+        require_api_key: bool = True,
+        timeout_seconds: float = 30.0,
+        max_tokens: int = 1024,
+        http_transport: HTTPTransportFn | None = None,
+    ) -> None:
+        self.model_name = model_name.strip()
+        if not self.model_name:
+            raise LLMConnectorConfigError("model_name must be non-empty.")
+        self.base_url = _validate_endpoint_url(base_url)
+        resolved_key = api_key if api_key is not None else (os.environ.get(api_key_env, "") if api_key_env else "")
+        resolved_key = resolved_key.strip()
+        if require_api_key and not resolved_key:
+            raise LLMConnectorConfigError(
+                f"{self.provider_name} connector requires an API key (pass api_key or set {api_key_env})."
+            )
+        self._api_key = resolved_key or None
+        self.timeout_seconds = max(1.0, min(120.0, float(timeout_seconds)))
+        self.max_tokens = max(64, min(8192, int(max_tokens)))
+        self._transport: HTTPTransportFn = http_transport or default_urllib_json_transport
+
+    def _post_json(self, url: str, headers: dict[str, str], body: dict[str, Any]) -> dict[str, Any]:
+        _validate_endpoint_url(url)
+        try:
+            status, data = self._transport(url, headers, body, self.timeout_seconds)
+        except Exception as exc:  # noqa: BLE001
+            raise RuntimeError(_scrub_secret(f"{self.provider_name} transport error: {exc}", self._api_key)) from None
+        if status < 200 or status >= 300:
+            raise RuntimeError(
+                _scrub_secret(f"{self.provider_name} returned HTTP {status}: {str(data)[:400]}", self._api_key)
+            )
+        return data
+
+
+class OpenAICompatibleConnector(_BaseHTTPConnector):
+    """OpenAI / vLLM / llama.cpp / LM Studio / OpenAI-compatible `/v1/chat/completions` connector."""
+
+    provider_name: str = "openai_compatible"
+
+    def __init__(
+        self,
+        *,
+        model_name: str = "gpt-4.1",
+        base_url: str = "https://api.openai.com/v1",
+        api_key: str | None = None,
+        api_key_env: str = "OPENAI_API_KEY",
+        require_api_key: bool = True,
+        timeout_seconds: float = 30.0,
+        max_tokens: int = 1024,
+        http_transport: HTTPTransportFn | None = None,
+    ) -> None:
+        super().__init__(
+            model_name=model_name,
+            base_url=base_url,
+            api_key=api_key,
+            api_key_env=api_key_env,
+            require_api_key=require_api_key,
+            timeout_seconds=timeout_seconds,
+            max_tokens=max_tokens,
+            http_transport=http_transport,
+        )
+
+    def invoke(self, request: ExternalLLMRequest) -> ExternalLLMResponse:
+        url = f"{self.base_url}/chat/completions"
+        headers: dict[str, str] = {}
+        if self._api_key:
+            headers["Authorization"] = f"Bearer {self._api_key}"
+        body = {
+            "model": self.model_name,
+            "max_tokens": self.max_tokens,
+            "temperature": 0.2,
+            "messages": [
+                {"role": "system", "content": _build_governed_system_prompt(request)},
+                {"role": "user", "content": _build_governed_user_prompt(request)},
+            ],
+        }
+        data = self._post_json(url, headers, body)
+        choices = data.get("choices") or []
+        text = str(choices[0]["message"]["content"]) if choices and isinstance(choices[0], dict) else ""
+        return ExternalLLMResponse(
+            provider_name=self.provider_name,
+            model_name=self.model_name,
+            raw_text=text,
+            metadata={"endpoint": url},
+        )
+
+
+class XAIConnector(OpenAICompatibleConnector):
+    """xAI Grok connector over OpenAI-compatible HTTPS API."""
+
+    provider_name: str = "xai"
+
+    def __init__(
+        self,
+        *,
+        model_name: str = "grok-3",
+        base_url: str = "https://api.x.ai/v1",
+        api_key: str | None = None,
+        api_key_env: str = "XAI_API_KEY",
+        timeout_seconds: float = 30.0,
+        max_tokens: int = 1024,
+        http_transport: HTTPTransportFn | None = None,
+    ) -> None:
+        super().__init__(
+            model_name=model_name,
+            base_url=base_url,
+            api_key=api_key,
+            api_key_env=api_key_env,
+            require_api_key=True,
+            timeout_seconds=timeout_seconds,
+            max_tokens=max_tokens,
+            http_transport=http_transport,
+        )
+
+
+class AnthropicConnector(_BaseHTTPConnector):
+    """Anthropic Claude Messages API (`/v1/messages`) connector."""
+
+    provider_name: str = "anthropic"
+
+    def __init__(
+        self,
+        *,
+        model_name: str = "claude-sonnet-4-5",
+        base_url: str = "https://api.anthropic.com",
+        api_key: str | None = None,
+        api_key_env: str = "ANTHROPIC_API_KEY",
+        anthropic_version: str = "2023-06-01",
+        timeout_seconds: float = 30.0,
+        max_tokens: int = 1024,
+        http_transport: HTTPTransportFn | None = None,
+    ) -> None:
+        super().__init__(
+            model_name=model_name,
+            base_url=base_url,
+            api_key=api_key,
+            api_key_env=api_key_env,
+            require_api_key=True,
+            timeout_seconds=timeout_seconds,
+            max_tokens=max_tokens,
+            http_transport=http_transport,
+        )
+        self._anthropic_version = anthropic_version
+
+    def invoke(self, request: ExternalLLMRequest) -> ExternalLLMResponse:
+        url = f"{self.base_url}/v1/messages"
+        headers = {
+            "x-api-key": str(self._api_key),
+            "anthropic-version": self._anthropic_version,
+        }
+        body = {
+            "model": self.model_name,
+            "max_tokens": self.max_tokens,
+            "system": _build_governed_system_prompt(request),
+            "messages": [{"role": "user", "content": _build_governed_user_prompt(request)}],
+        }
+        data = self._post_json(url, headers, body)
+        blocks = data.get("content") or []
+        parts = [str(b.get("text", "")) for b in blocks if isinstance(b, dict) and b.get("type") == "text"]
+        return ExternalLLMResponse(
+            provider_name=self.provider_name,
+            model_name=self.model_name,
+            raw_text="\n".join(p for p in parts if p).strip(),
+            metadata={"endpoint": url},
+        )
+
+
+class GeminiConnector(_BaseHTTPConnector):
+    """Google Gemini REST `:generateContent` connector (passes key strictly via `x-goog-api-key` header)."""
+
+    provider_name: str = "gemini"
+
+    def __init__(
+        self,
+        *,
+        model_name: str = "gemini-2.5-pro",
+        base_url: str = "https://generativelanguage.googleapis.com",
+        api_key: str | None = None,
+        api_key_env: str = "GEMINI_API_KEY",
+        timeout_seconds: float = 30.0,
+        max_tokens: int = 1024,
+        http_transport: HTTPTransportFn | None = None,
+    ) -> None:
+        super().__init__(
+            model_name=model_name,
+            base_url=base_url,
+            api_key=api_key,
+            api_key_env=api_key_env,
+            require_api_key=True,
+            timeout_seconds=timeout_seconds,
+            max_tokens=max_tokens,
+            http_transport=http_transport,
+        )
+
+    def invoke(self, request: ExternalLLMRequest) -> ExternalLLMResponse:
+        safe_model = urllib.parse.quote(self.model_name, safe="-_.")
+        url = f"{self.base_url}/v1beta/models/{safe_model}:generateContent"
+        headers = {"x-goog-api-key": str(self._api_key)}
+        body = {
+            "systemInstruction": {"parts": [{"text": _build_governed_system_prompt(request)}]},
+            "contents": [{"role": "user", "parts": [{"text": _build_governed_user_prompt(request)}]}],
+            "generationConfig": {"maxOutputTokens": self.max_tokens, "temperature": 0.2},
+        }
+        data = self._post_json(url, headers, body)
+        cands = data.get("candidates") or []
+        parts = (
+            (cands[0].get("content") or {}).get("parts") or []
+            if cands and isinstance(cands[0], dict)
+            else []
+        )
+        text = "\n".join(str(p.get("text", "")) for p in parts if isinstance(p, dict) and p.get("text")).strip()
+        return ExternalLLMResponse(
+            provider_name=self.provider_name,
+            model_name=self.model_name,
+            raw_text=text,
+            metadata={"endpoint": url},
+        )
+
+
+class OllamaConnector(_BaseHTTPConnector):
+    """Local Ollama `/api/chat` connector (loopback HTTP allowed; zero cloud key required)."""
+
+    provider_name: str = "ollama"
+
+    def __init__(
+        self,
+        *,
+        model_name: str = "llama3",
+        base_url: str = "http://127.0.0.1:11434",
+        timeout_seconds: float = 30.0,
+        max_tokens: int = 1024,
+        http_transport: HTTPTransportFn | None = None,
+    ) -> None:
+        super().__init__(
+            model_name=model_name,
+            base_url=base_url,
+            api_key=None,
+            api_key_env=None,
+            require_api_key=False,
+            timeout_seconds=timeout_seconds,
+            max_tokens=max_tokens,
+            http_transport=http_transport,
+        )
+
+    def invoke(self, request: ExternalLLMRequest) -> ExternalLLMResponse:
+        url = f"{self.base_url}/api/chat"
+        body = {
+            "model": self.model_name,
+            "stream": False,
+            "options": {"num_predict": self.max_tokens, "temperature": 0.2},
+            "messages": [
+                {"role": "system", "content": _build_governed_system_prompt(request)},
+                {"role": "user", "content": _build_governed_user_prompt(request)},
+            ],
+        }
+        data = self._post_json(url, {}, body)
+        msg = data.get("message") or {}
+        text = str(msg.get("content", "")) if isinstance(msg, dict) else ""
+        return ExternalLLMResponse(
+            provider_name=self.provider_name,
+            model_name=self.model_name,
+            raw_text=text,
+            metadata={"endpoint": url},
+        )
+
+
+__all__ = [
+    "AnthropicConnector",
+    "GeminiConnector",
+    "HTTPTransportFn",
+    "LLMConnectorConfigError",
+    "LLMConnectorSecurityError",
+    "OllamaConnector",
+    "OpenAICompatibleConnector",
+    "XAIConnector",
+    "default_urllib_json_transport",
+]

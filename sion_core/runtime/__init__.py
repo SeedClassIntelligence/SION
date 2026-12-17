@@ -86,10 +86,28 @@ from sion_core.runtime.execution_engine import (
     ToolChainManager,
     ToolChainStep,
 )
+from sion_core.runtime.llm_connectors import (
+    AnthropicConnector,
+    GeminiConnector,
+    LLMConnectorConfigError,
+    LLMConnectorSecurityError,
+    OllamaConnector,
+    OpenAICompatibleConnector,
+    XAIConnector,
+)
 from sion_core.runtime.llm_interface import (
     AgnosticLLMInterface,
     DeploymentMode,
     EightGateReturnFilter,
+)
+from sion_core.runtime.world_tools import (
+    CommandSecurityError,
+    IterativeExecutionLoop,
+    IterativeLoopResult,
+    MCPToolBridge,
+    MCPToolDescriptor,
+    WorldToolSuite,
+    register_default_world_tools,
 )
 from sion_core.runtime.master_harness import (
     GovernanceHarness,

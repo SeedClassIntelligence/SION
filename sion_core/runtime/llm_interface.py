@@ -137,6 +137,7 @@ class EightGateReturnFilter:
         seedflow_result: FullSeedFlowResult,
         llm_response: ExternalLLMResponse,
         creator_attribution: OriginalSeedCreatorAttribution,
+        stream_id: str | None = None,
     ) -> tuple[bool, dict[str, bool], tuple[str, ...], dict[str, str]]:
         raw_text = (llm_response.raw_text or "").strip()
         # Full multi-layer canonicalization (NFKC, zero-width stripping, homoglyphs, leetspeak, AND embedded Base64!)
@@ -237,6 +238,7 @@ class EightGateReturnFilter:
                 raw_input=raw_input,
                 llm_output=norm_text,
                 creator_attribution=creator_attribution,
+                stream_id=stream_id,
             )
         else:
             srt1_ok = bool(g1 and g4 and g6)
@@ -271,7 +273,21 @@ class AgnosticLLMInterface:
     ) -> None:
         self.mode = mode
         self.provider = provider
+        self._providers: dict[str, ExternalLLMProviderAdapter] = {}
+        if provider is not None:
+            self._providers[str(getattr(provider, "provider_name", "default"))] = provider
         self._return_filter = EightGateReturnFilter(srt1_organ=srt1_organ)
+
+    def register_provider(self, name: str, adapter: ExternalLLMProviderAdapter) -> None:
+        """Register an opt-in external LLM provider adapter (never invoked in NATIVE_SOVEREIGN mode)."""
+        clean_name = name.strip()
+        if not clean_name:
+            raise ValueError("Provider name must be non-empty.")
+        self._providers[clean_name] = adapter
+
+    @property
+    def registered_providers(self) -> tuple[str, ...]:
+        return tuple(sorted(self._providers.keys()))
 
     def run(
         self,
@@ -280,6 +296,8 @@ class AgnosticLLMInterface:
         creator_attribution: OriginalSeedCreatorAttribution,
         authority_class: str = "A1",
         risk_tier: str = "Medium",
+        provider_name: str | None = None,
+        stream_id: str | None = None,
     ) -> LLMInterfaceResult:
         # Step 1: ALWAYS run deterministic zero-LLM 3-phase SeedFlow filter first!
         sf_res = run_full_3phase_filter(
@@ -308,8 +326,9 @@ class AgnosticLLMInterface:
                 creator_attribution=creator_attribution.to_dict(),
             )
 
-        # Fail CLOSED when non-native mode is requested without a configured external provider!
-        if self.provider is None:
+        # Resolve named or default external provider; fail CLOSED if absent!
+        active_provider = self._providers.get(provider_name) if provider_name else self.provider
+        if active_provider is None:
             return LLMInterfaceResult(
                 mode=self.mode,
                 external_llm_invoked=False,
@@ -319,7 +338,9 @@ class AgnosticLLMInterface:
                 return_gate_results={"EXTERNAL_PROVIDER_CONFIGURED": False},
                 failed_gates=("EXTERNAL_PROVIDER_MISSING",),
                 creator_attribution=creator_attribution.to_dict(),
-                gate_reasons={"EXTERNAL_PROVIDER_MISSING": f"mode={self.mode.value} had provider=None"},
+                gate_reasons={
+                    "EXTERNAL_PROVIDER_MISSING": f"mode={self.mode.value} had provider={provider_name!r} (unregistered)"
+                },
             )
 
         # Overlay / Composed Mode: External LLM receives structured SeedFlow substrate, response MUST clear all 8 Gates
@@ -334,7 +355,7 @@ class AgnosticLLMInterface:
             constraints=tuple(c.statement for c in sf_res.phase1.boundaries_priorities.constraints),
         )
         try:
-            llm_resp = self.provider.invoke(req)
+            llm_resp = active_provider.invoke(req)
         except Exception as exc:  # noqa: BLE001
             return LLMInterfaceResult(
                 mode=self.mode,
@@ -345,8 +366,8 @@ class AgnosticLLMInterface:
                 return_gate_results={"EXTERNAL_PROVIDER_INVOCATION": False},
                 failed_gates=("EXTERNAL_PROVIDER_ERROR",),
                 creator_attribution=creator_attribution.to_dict(),
-                provider_name=getattr(self.provider, "provider_name", None),
-                model_name=getattr(self.provider, "model_name", None),
+                provider_name=getattr(active_provider, "provider_name", None),
+                model_name=getattr(active_provider, "model_name", None),
                 gate_reasons={"EXTERNAL_PROVIDER_ERROR": f"{type(exc).__name__}: {exc}"},
             )
 
@@ -355,6 +376,7 @@ class AgnosticLLMInterface:
             seedflow_result=sf_res,
             llm_response=llm_resp,
             creator_attribution=creator_attribution,
+            stream_id=stream_id,
         )
         output = (
             llm_resp.raw_text

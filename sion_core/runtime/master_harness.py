@@ -2618,6 +2618,12 @@ class SionOrganism:
     def register_tool(self, tool: RegisteredTool) -> None:
         self.harness.tool_registry.register(tool)
 
+    def enable_world_tools(self) -> Any:
+        """Register SION's concrete hardened workspace tools (strictly behind C16 + S5 ExecutionLease)."""
+        from sion_core.runtime.world_tools import register_default_world_tools
+
+        return register_default_world_tools(self)
+
     def plug_seedflow_processor(self, processor: Any) -> SeedFlowSocket:
         """Plug an independent deterministic SeedFlow implementation into SION's H03 socket."""
         return self.harness.plug_seedflow_processor(processor)

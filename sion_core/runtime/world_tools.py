@@ -1,0 +1,551 @@
+"""Phase 4 — Concrete Hardened World Tools (Zero shell=True), MCP Tool Bridge,
+and Iterative Observe -> Act -> Verify Execution Loop.
+
+Transplanted and hardened from `scia_isolated/world_actions/world_actions_executor.py`:
+  - Every file operation is path-jailed through `SandboxedToolInvoker.resolve_jailed_path()`
+    and protected against `.env`, `.git/`, and SION constitutional self-modification.
+  - Every mutating file write/edit is atomic (`mkstemp` + `os.replace`) and captures a
+    pre-write byte snapshot (`backup_id`) so rollback restores exact original bytes.
+  - `workspace_run_command` NEVER uses `shell=True`, rejects raw command strings, enforces
+    a strict executable + subcommand allowlist, blocks `python -c` and `git -c` RCE vectors,
+    and runs strictly inside the jailed workspace with bounded timeout.
+  - `MCPToolBridge` registers external MCP tools strictly behind `S5` ExecutionLease + `C16`
+    eligibility (`availability != permission`) + `B01-B09` Sovereign Defense.
+  - `IterativeExecutionLoop` runs bounded Observe -> Act -> Verify cycles with automatic
+    reverse-order rollback compensation on failed verification or exceptions.
+"""
+from __future__ import annotations
+
+import base64
+import csv
+import io
+import json
+import os
+import re
+import secrets
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable
+
+from sion_core.crypto import canonical_digest
+from sion_core.runtime.execution_continuity import RegisteredTool
+from sion_core.runtime.execution_engine import SandboxEscapeError, SandboxedToolInvoker
+
+
+class CommandSecurityError(PermissionError):
+    """Raised when a command attempts shell injection, disallowed binary, or unsafe flags."""
+
+
+_RESTRICTED_SUBSTRINGS: tuple[str, ...] = (
+    "/.git/",
+    "\\.git\\",
+    "/.env",
+    "\\.env",
+    "seed_signature",
+    "world_tools.py",
+    "world_actions_executor.py",
+    "governance.py",
+    "guardian.py",
+    "spdi.py",
+    "ssiu.py",
+    "moral_genome.py",
+    "spd.py",
+    "doctrine.py",
+    "crypto.py",
+)
+
+_RESTRICTED_BASENAMES = frozenset(
+    {
+        ".env",
+        ".env.local",
+        ".env.production",
+        "world_tools.py",
+        "world_actions_executor.py",
+        "governance.py",
+        "guardian.py",
+        "spdi.py",
+        "ssiu.py",
+        "moral_genome.py",
+        "spd.py",
+        "doctrine.py",
+        "crypto.py",
+    }
+)
+
+_ALLOWED_BINARIES = frozenset({"python", "python3", "pytest", "git"})
+_ALLOWED_GIT_SUBCOMMANDS = frozenset({"status", "diff", "log", "branch", "rev-parse", "show"})
+_ALLOWED_PYTHON_MODULES = frozenset({"unittest", "pytest", "py_compile", "json.tool"})
+_DISALLOWED_GIT_FLAGS = frozenset({"--force", "-f", "--hard", "-D", "--delete", "-c", "--exec-path", "--upload-pack"})
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+class WorldToolSuite:
+    """Hardened concrete world-action tools jailed inside a single workspace_root."""
+
+    def __init__(self, *, workspace_root: str | Path, max_file_bytes: int = 1_048_576) -> None:
+        self._invoker = SandboxedToolInvoker(workspace_root=workspace_root)
+        self.workspace_root: Path = self._invoker.workspace_root
+        self._max_file_bytes = max(1024, int(max_file_bytes))
+        self._backups: dict[str, dict[str, Any]] = {}
+
+    def _resolve_safe_path(self, raw_path: str | Path, *, allow_git_dir: bool = False) -> Path:
+        resolved = self._invoker.resolve_jailed_path(raw_path)
+        rel_str = resolved.relative_to(self.workspace_root).as_posix()
+        rel_lower = f"/{rel_str.lower()}"
+        base_lower = resolved.name.lower()
+        if base_lower in _RESTRICTED_BASENAMES or base_lower.startswith(".env."):
+            raise SandboxEscapeError(f"Restricted sensitive file blocked: {raw_path!r}")
+        if not allow_git_dir and (rel_str == ".git" or rel_str.startswith(".git/") or "/.git/" in rel_lower):
+            raise SandboxEscapeError(f"Direct .git mutation/access blocked: {raw_path!r}")
+        for pat in _RESTRICTED_SUBSTRINGS:
+            if pat in rel_lower:
+                raise SandboxEscapeError(f"Restricted constitutional/security path blocked: {raw_path!r}")
+        return resolved
+
+    def _capture_backup(self, target: Path) -> str:
+        backup_id = f"bkp_{secrets.token_hex(8)}"
+        existed = target.exists() and target.is_file()
+        prior_b64 = base64.b64encode(target.read_bytes()).decode("ascii") if existed else None
+        self._backups[backup_id] = {
+            "backup_id": backup_id,
+            "path": str(target),
+            "existed": existed,
+            "prior_bytes_b64": prior_b64,
+            "captured_at": _utc_now(),
+        }
+        return backup_id
+
+    def _atomic_write_text(self, target: Path, content: str) -> None:
+        encoded = content.encode("utf-8")
+        if len(encoded) > self._max_file_bytes:
+            raise ValueError(f"Write size {len(encoded)} exceeds max_file_bytes={self._max_file_bytes}.")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(dir=str(target.parent), prefix=".sion_tmp_", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(encoded)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(tmp_name, target)
+        except BaseException:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+            raise
+
+    def rollback_backup(self, backup_id: str) -> dict[str, Any]:
+        """Restore exact prior file bytes (or delete newly created file) from backup journal."""
+        entry = self._backups.get(backup_id)
+        if entry is None:
+            raise KeyError(f"Unknown backup_id: {backup_id!r}")
+        target = self._resolve_safe_path(entry["path"])
+        if entry["existed"]:
+            raw_bytes = base64.b64decode(str(entry["prior_bytes_b64"]).encode("ascii"))
+            target.parent.mkdir(parents=True, exist_ok=True)
+            fd, tmp_name = tempfile.mkstemp(dir=str(target.parent), prefix=".sion_rb_", suffix=".tmp")
+            try:
+                with os.fdopen(fd, "wb") as fh:
+                    fh.write(raw_bytes)
+                    fh.flush()
+                    os.fsync(fh.fileno())
+                os.replace(tmp_name, target)
+            except BaseException:
+                try:
+                    os.unlink(tmp_name)
+                except OSError:
+                    pass
+                raise
+            return {"restored": True, "action": "RESTORED_PRIOR_BYTES", "path": str(target), "backup_id": backup_id}
+        if target.exists():
+            target.unlink()
+        return {"restored": True, "action": "DELETED_NEW_FILE", "path": str(target), "backup_id": backup_id}
+
+    # ── Concrete Jailed Workspace Tools ──────────────────────────────────────
+
+    def read_file(self, args: dict[str, Any]) -> dict[str, Any]:
+        raw_path = args.get("path") or args.get("file_path")
+        if not raw_path:
+            raise ValueError("workspace_read_file requires 'path'.")
+        target = self._resolve_safe_path(str(raw_path))
+        if not target.is_file():
+            raise FileNotFoundError(f"File not found in workspace: {raw_path!r}")
+        raw_bytes = target.read_bytes()
+        if len(raw_bytes) > self._max_file_bytes:
+            raise ValueError(f"File exceeds max_file_bytes={self._max_file_bytes}.")
+        content = raw_bytes.decode("utf-8")
+        return {
+            "ok": True,
+            "path": target.relative_to(self.workspace_root).as_posix(),
+            "size_bytes": len(raw_bytes),
+            "sha256": canonical_digest({"bytes_b64": base64.b64encode(raw_bytes).decode("ascii")}),
+            "content": content,
+        }
+
+    def write_file(self, args: dict[str, Any]) -> dict[str, Any]:
+        raw_path = args.get("path") or args.get("file_path")
+        if not raw_path:
+            raise ValueError("workspace_write_file requires 'path'.")
+        content = args.get("content")
+        if not isinstance(content, str):
+            raise ValueError("workspace_write_file requires string 'content'.")
+        target = self._resolve_safe_path(str(raw_path))
+        backup_id = self._capture_backup(target)
+        self._atomic_write_text(target, content)
+        return {
+            "ok": True,
+            "path": target.relative_to(self.workspace_root).as_posix(),
+            "size_bytes": len(content.encode("utf-8")),
+            "backup_id": backup_id,
+        }
+
+    def edit_file(self, args: dict[str, Any]) -> dict[str, Any]:
+        raw_path = args.get("path") or args.get("file_path")
+        target_str = args.get("target")
+        replacement = args.get("replacement")
+        if not raw_path or not isinstance(target_str, str) or not isinstance(replacement, str):
+            raise ValueError("workspace_edit_file requires 'path', 'target', and 'replacement'.")
+        target = self._resolve_safe_path(str(raw_path))
+        if not target.is_file():
+            raise FileNotFoundError(f"Cannot edit missing file: {raw_path!r}")
+        current = target.read_text(encoding="utf-8")
+        if target_str not in current:
+            raise ValueError(f"Target substring not found in {raw_path!r}.")
+        backup_id = self._capture_backup(target)
+        updated = current.replace(target_str, replacement, int(args.get("count", 1)))
+        self._atomic_write_text(target, updated)
+        return {
+            "ok": True,
+            "path": target.relative_to(self.workspace_root).as_posix(),
+            "backup_id": backup_id,
+            "size_bytes": len(updated.encode("utf-8")),
+        }
+
+    def list_dir(self, args: dict[str, Any]) -> dict[str, Any]:
+        rel = args.get("path") or "."
+        target = self._invoker.resolve_jailed_path(str(rel))
+        if not target.is_dir():
+            raise NotADirectoryError(f"Directory not found in workspace: {rel!r}")
+        entries = []
+        for child in sorted(target.iterdir(), key=lambda p: p.name.lower()):
+            if child.name in _RESTRICTED_BASENAMES or child.name == ".git":
+                continue
+            entries.append(
+                {
+                    "name": child.name,
+                    "rel_path": child.relative_to(self.workspace_root).as_posix(),
+                    "is_dir": child.is_dir(),
+                    "size_bytes": child.stat().st_size if child.is_file() else 0,
+                }
+            )
+        return {"ok": True, "path": target.relative_to(self.workspace_root).as_posix(), "entries": entries}
+
+    def search_files(self, args: dict[str, Any]) -> dict[str, Any]:
+        pattern = args.get("pattern")
+        if not isinstance(pattern, str) or not pattern:
+            raise ValueError("workspace_search_files requires non-empty string 'pattern'.")
+        base = self._invoker.resolve_jailed_path(str(args.get("path") or "."))
+        regex = re.compile(pattern, re.IGNORECASE if args.get("ignore_case") else 0)
+        max_matches = min(200, max(1, int(args.get("max_matches", 50))))
+        matches: list[dict[str, Any]] = []
+        for file_path in sorted(base.rglob("*")):
+            if not file_path.is_file():
+                continue
+            rel_posix = file_path.relative_to(self.workspace_root).as_posix()
+            if rel_posix.startswith(".git/") or file_path.name.lower() in _RESTRICTED_BASENAMES:
+                continue
+            if file_path.stat().st_size > self._max_file_bytes:
+                continue
+            try:
+                text = file_path.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                continue
+            for line_no, line in enumerate(text.splitlines(), start=1):
+                if regex.search(line):
+                    matches.append({"path": rel_posix, "line": line_no, "text": line[:240]})
+                    if len(matches) >= max_matches:
+                        return {"ok": True, "match_count": len(matches), "matches": matches, "truncated": True}
+        return {"ok": True, "match_count": len(matches), "matches": matches, "truncated": False}
+
+    def json_query(self, args: dict[str, Any]) -> dict[str, Any]:
+        res = self.read_file(args)
+        data = json.loads(res["content"])
+        key_path = str(args.get("key_path") or "").strip()
+        cur: Any = data
+        if key_path:
+            for part in key_path.split("."):
+                if isinstance(cur, dict) and part in cur:
+                    cur = cur[part]
+                elif isinstance(cur, list) and part.isdigit() and int(part) < len(cur):
+                    cur = cur[int(part)]
+                else:
+                    raise KeyError(f"JSON key path {key_path!r} missing segment {part!r}.")
+        return {"ok": True, "path": res["path"], "key_path": key_path, "value": cur}
+
+    def csv_summary(self, args: dict[str, Any]) -> dict[str, Any]:
+        res = self.read_file(args)
+        reader = csv.DictReader(io.StringIO(res["content"]))
+        rows = list(reader)
+        return {
+            "ok": True,
+            "path": res["path"],
+            "headers": list(reader.fieldnames or ()),
+            "row_count": len(rows),
+            "sample_rows": rows[:5],
+        }
+
+    def markdown_emit(self, args: dict[str, Any]) -> dict[str, Any]:
+        title = str(args.get("title") or "SION Verified Report").strip()
+        body = str(args.get("body") or args.get("summary") or "").strip()
+        rel_path = str(args.get("path") or f"reports/{secrets.token_hex(4)}.md")
+        doc = f"# {title}\n\nGenerated-At: {_utc_now()}\n\n{body}\n"
+        out = self.write_file({"path": rel_path, "content": doc})
+        return {**out, "title": title}
+
+    def git_status(self, args: dict[str, Any]) -> dict[str, Any]:
+        return self.run_command({"argv": ["git", "status", "--porcelain=v1", "-b"], "timeout_seconds": 10.0})
+
+    def run_command(self, args: dict[str, Any]) -> dict[str, Any]:
+        """Execute a strictly allowlisted command with `shell=False` inside the jailed workspace."""
+        argv = args.get("argv")
+        if isinstance(argv, str) or not isinstance(argv, (list, tuple)) or len(argv) == 0:
+            raise CommandSecurityError("workspace_run_command requires non-empty argv list; raw shell strings forbidden.")
+        cmd_parts = [str(x) for x in argv]
+        if any("\x00" in p for p in cmd_parts):
+            raise CommandSecurityError("Null byte blocked in command argv.")
+
+        bin_name = Path(cmd_parts[0]).name.lower()
+        if bin_name.endswith(".exe"):
+            bin_name = bin_name[:-4]
+        if bin_name not in _ALLOWED_BINARIES:
+            raise CommandSecurityError(f"Executable {cmd_parts[0]!r} is not in SION command allowlist.")
+
+        cwd_arg = args.get("cwd") or "."
+        jailed_cwd = self._invoker.resolve_jailed_path(str(cwd_arg))
+        if not jailed_cwd.is_dir():
+            raise NotADirectoryError(f"Command cwd is not a directory: {cwd_arg!r}")
+
+        if bin_name == "git":
+            if len(cmd_parts) < 2 or cmd_parts[1] not in _ALLOWED_GIT_SUBCOMMANDS:
+                raise CommandSecurityError(
+                    f"Git subcommand {cmd_parts[1:]!r} is not in read-only allowlist {sorted(_ALLOWED_GIT_SUBCOMMANDS)}."
+                )
+            for flag in cmd_parts[1:]:
+                if flag in _DISALLOWED_GIT_FLAGS or flag.startswith("--upload-pack=") or flag.startswith("--exec-path="):
+                    raise CommandSecurityError(f"Disallowed git flag blocked: {flag!r}")
+            exec_argv = ["git"] + cmd_parts[1:]
+        elif bin_name in {"python", "python3"}:
+            if len(cmd_parts) == 2 and cmd_parts[1] in {"--version", "-V"}:
+                exec_argv = [sys.executable, cmd_parts[1]]
+            elif len(cmd_parts) >= 3 and cmd_parts[1] == "-m":
+                mod = cmd_parts[2]
+                if mod not in _ALLOWED_PYTHON_MODULES:
+                    raise CommandSecurityError(f"Python module {mod!r} is not in SION allowlist.")
+                exec_argv = [sys.executable] + cmd_parts[1:]
+            elif len(cmd_parts) >= 2 and not cmd_parts[1].startswith("-"):
+                script_path = self._resolve_safe_path(cmd_parts[1])
+                if script_path.suffix.lower() != ".py":
+                    raise CommandSecurityError(f"Python target must be a jailed .py script: {cmd_parts[1]!r}")
+                exec_argv = [sys.executable, str(script_path)] + cmd_parts[2:]
+            else:
+                raise CommandSecurityError(f"Blocked python invocation flags (e.g. -c inline execution): {cmd_parts!r}")
+        else:  # pytest
+            for token in cmd_parts[1:]:
+                if not token.startswith("-") and ("/" in token or "\\" in token or token.endswith(".py")):
+                    self._invoker.resolve_jailed_path(token)
+            exec_argv = [sys.executable, "-m", "pytest"] + cmd_parts[1:]
+
+        timeout_s = float(args.get("timeout_seconds", 10.0))
+        if timeout_s <= 0 or timeout_s > 30.0:
+            raise ValueError("timeout_seconds must be in (0, 30].")
+
+        proc = subprocess.run(
+            exec_argv,
+            cwd=str(jailed_cwd),
+            shell=False,
+            capture_output=True,
+            text=True,
+            timeout=timeout_s,
+            check=False,
+        )
+        return {
+            "ok": proc.returncode == 0,
+            "returncode": proc.returncode,
+            "stdout": proc.stdout[:65536],
+            "stderr": proc.stderr[:65536],
+            "argv": exec_argv,
+        }
+
+    def build_registered_tools(self) -> tuple[RegisteredTool, ...]:
+        """Return all concrete hardened world tools as SION RegisteredTool descriptors."""
+        return (
+            RegisteredTool("workspace_read_file", "Read a path-jailed UTF-8 file inside workspace.", "A0", self.read_file),
+            RegisteredTool("workspace_write_file", "Atomically write a path-jailed file with rollback backup.", "A1", self.write_file),
+            RegisteredTool("workspace_edit_file", "Atomically edit a path-jailed file with rollback backup.", "A1", self.edit_file),
+            RegisteredTool("workspace_list_dir", "List files inside a path-jailed workspace directory.", "A0", self.list_dir),
+            RegisteredTool("workspace_search_files", "Search text/regex across path-jailed workspace files.", "A0", self.search_files),
+            RegisteredTool("workspace_json_query", "Query structured JSON file inside workspace.", "A0", self.json_query),
+            RegisteredTool("workspace_csv_summary", "Summarize CSV file headers and rows inside workspace.", "A0", self.csv_summary),
+            RegisteredTool("workspace_markdown_emit", "Write a verified Markdown report inside workspace.", "A1", self.markdown_emit),
+            RegisteredTool("workspace_git_status", "Run read-only git status inside workspace (shell=False).", "A0", self.git_status),
+            RegisteredTool("workspace_run_command", "Run strictly allowlisted command inside workspace (shell=False).", "A2", self.run_command),
+        )
+
+
+def register_default_world_tools(organism: Any) -> WorldToolSuite:
+    """Attach a jailed WorldToolSuite to a SionOrganism's ToolRegistry (strictly behind C16 + S5 leases)."""
+    suite = WorldToolSuite(workspace_root=organism.workspace_root)
+    for tool in suite.build_registered_tools():
+        organism.register_tool(tool)
+    return suite
+
+
+# ── MCP Tool Bridge (Strictly Behind S5 Lease + C16 + B01-B09) ──────────────
+
+
+@dataclass(frozen=True)
+class MCPToolDescriptor:
+    tool_name: str
+    description: str
+    authority_class: str = "A1"
+    required_args: tuple[str, ...] = ()
+
+
+class MCPToolBridge:
+    """Bridges an external MCP tool server into SION's ToolRegistry without bypassing S5/C16/B01-B09."""
+
+    def __init__(self, *, server_name: str, call_fn: Callable[[str, dict[str, Any]], Any]) -> None:
+        clean_server = re.sub(r"[^a-zA-Z0-9_-]", "", server_name.strip())
+        if not clean_server:
+            raise ValueError("MCPToolBridge requires non-empty alphanumeric server_name.")
+        self.server_name = clean_server
+        self._call_fn = call_fn
+
+    def register_tool(self, organism: Any, descriptor: MCPToolDescriptor) -> str:
+        clean_tool = re.sub(r"[^a-zA-Z0-9_-]", "", descriptor.tool_name.strip())
+        if not clean_tool:
+            raise ValueError("MCPToolDescriptor requires non-empty tool_name.")
+        full_name = f"mcp.{self.server_name}.{clean_tool}"
+
+        def _governed_handler(args: dict[str, Any]) -> dict[str, Any]:
+            clean_args = {k: v for k, v in (args or {}).items() if not str(k).startswith("__")}
+            missing = [req for req in descriptor.required_args if req not in clean_args or clean_args[req] in (None, "")]
+            if missing:
+                raise ValueError(f"MCP tool {full_name!r} missing required arguments: {missing}")
+            raw_res = self._call_fn(clean_tool, clean_args)
+            if isinstance(raw_res, dict):
+                return {"mcp_server": self.server_name, "mcp_tool": clean_tool, **raw_res}
+            return {"mcp_server": self.server_name, "mcp_tool": clean_tool, "result": raw_res}
+
+        organism.register_tool(
+            RegisteredTool(
+                tool_name=full_name,
+                description=f"[MCP:{self.server_name}] {descriptor.description}",
+                authority_class=descriptor.authority_class,
+                handler=_governed_handler,
+            )
+        )
+        return full_name
+
+
+# ── Iterative Observe -> Act -> Verify Loop ─────────────────────────────────
+
+
+@dataclass(frozen=True)
+class IterativeLoopResult:
+    status: str  # CONVERGED | ROLLED_BACK | FAILED
+    iterations_executed: int
+    rolled_back: bool
+    last_output: Any
+    trace: tuple[dict[str, Any], ...] = field(default_factory=tuple)
+
+
+class IterativeExecutionLoop:
+    """Bounded Observe -> Act -> Verify loop with automatic reverse-order rollback compensation."""
+
+    def __init__(self, *, max_iterations: int = 5) -> None:
+        if max_iterations < 1 or max_iterations > 20:
+            raise ValueError("max_iterations must be between 1 and 20.")
+        self.max_iterations = max_iterations
+
+    def run(
+        self,
+        *,
+        observe_fn: Callable[[int, dict[str, Any]], dict[str, Any]],
+        act_fn: Callable[[int, dict[str, Any]], Any],
+        verify_fn: Callable[[int, dict[str, Any], Any], bool],
+        rollback_fn: Callable[[Any], Any] | None = None,
+    ) -> IterativeLoopResult:
+        state: dict[str, Any] = {}
+        executed_outputs: list[Any] = []
+        trace: list[dict[str, Any]] = []
+        last_output: Any = None
+
+        for iteration in range(1, self.max_iterations + 1):
+            obs = observe_fn(iteration, state)
+            state["last_observation"] = obs
+            try:
+                act_out = act_fn(iteration, obs)
+                executed_outputs.append(act_out)
+                last_output = act_out
+                verified = bool(verify_fn(iteration, obs, act_out))
+                trace.append(
+                    {
+                        "iteration": iteration,
+                        "verified": verified,
+                        "recorded_at": _utc_now(),
+                    }
+                )
+                if verified:
+                    return IterativeLoopResult(
+                        status="CONVERGED",
+                        iterations_executed=iteration,
+                        rolled_back=False,
+                        last_output=last_output,
+                        trace=tuple(trace),
+                    )
+            except Exception as exc:  # noqa: BLE001
+                trace.append(
+                    {
+                        "iteration": iteration,
+                        "verified": False,
+                        "error": f"{type(exc).__name__}: {exc}",
+                        "recorded_at": _utc_now(),
+                    }
+                )
+                break
+
+        rolled_back = False
+        if rollback_fn is not None and executed_outputs:
+            for prev_out in reversed(executed_outputs):
+                try:
+                    rollback_fn(prev_out)
+                    rolled_back = True
+                except Exception as exc:  # noqa: BLE001
+                    trace.append({"rollback_error": f"{type(exc).__name__}: {exc}", "recorded_at": _utc_now()})
+
+        return IterativeLoopResult(
+            status="ROLLED_BACK" if rolled_back else "FAILED",
+            iterations_executed=len([t for t in trace if "iteration" in t]),
+            rolled_back=rolled_back,
+            last_output=last_output,
+            trace=tuple(trace),
+        )
+
+
+__all__ = [
+    "CommandSecurityError",
+    "IterativeExecutionLoop",
+    "IterativeLoopResult",
+    "MCPToolBridge",
+    "MCPToolDescriptor",
+    "WorldToolSuite",
+    "register_default_world_tools",
+]
