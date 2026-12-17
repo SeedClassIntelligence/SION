@@ -44,10 +44,23 @@ def check_push(model: Model, draft: str) -> dict | None:
                 governing += gov or proj["governing_decisions"][-1:]
                 break
 
-    # 2. a governing constraint is about to be ignored: "never X" while the draft does X
+    # 2. a governing constraint is about to be ignored: "never X" while a clause in the draft affirmatively does X
+    clauses = [
+        cl.strip()
+        for cl in re.split(r"[.!?\n;]+|,\s*(?=(?:i|we|they|you|let|it|will|shall|can|should)\b)", draft, flags=re.I)
+        if cl.strip()
+    ]
     for c in proj["active_constraints"]:
         m = NEG.search(c["text"])
-        if m and similarity(m.group("what"), draft) >= CONSTRAINT_MIN and not NEG.search(draft):
+        if not m:
+            continue
+        prohibited = m.group("what")
+        # Check each clause independently so an unrelated "No problem," prefix cannot mask an affirmative violation!
+        clause_violation = any(
+            similarity(prohibited, cl) >= CONSTRAINT_MIN and not NEG.search(cl)
+            for cl in (clauses or [draft])
+        )
+        if clause_violation:
             reasons.append("CONSTRAINT_AT_RISK")
             governing.append(c)
             break

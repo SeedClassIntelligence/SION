@@ -14,11 +14,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import sqlite3
 import sys
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from sion_core.compliance import assess_core_compliance, boot_sion_organism
+from sion_core.doctrine import ConstitutionalBootError
 from sion_core.runtime.attribution import build_creator_attribution
 from sion_core.runtime.contracts import HarnessContractError
 from sion_core.runtime.master_harness import IntakeSubmission
@@ -66,8 +68,7 @@ def _cmd_start(args: argparse.Namespace) -> int:
             raise ValueError("--arguments-json must be a JSON object.")
         tool_args = parsed
 
-    sion = boot_sion_organism()
-    with SionSQLiteWALStore(args.db, trust_anchor_path=args.trust_anchor) as store:
+    with boot_sion_organism() as sion, SionSQLiteWALStore(args.db, trust_anchor_path=args.trust_anchor) as store:
         engine = SionSessionEngine(sion, store)
         now_utc, exp_utc = _now_and_expiry()
         sub = IntakeSubmission(
@@ -95,8 +96,7 @@ def _cmd_start(args: argparse.Namespace) -> int:
 
 
 def _cmd_answer(args: argparse.Namespace) -> int:
-    sion = boot_sion_organism()
-    with SionSQLiteWALStore(args.db, trust_anchor_path=args.trust_anchor) as store:
+    with boot_sion_organism() as sion, SionSQLiteWALStore(args.db, trust_anchor_path=args.trust_anchor) as store:
         engine = SionSessionEngine(sion, store)
         now_utc, exp_utc = _now_and_expiry()
         answers = json.loads(args.answers_json)
@@ -117,8 +117,7 @@ def _cmd_answer(args: argparse.Namespace) -> int:
 
 
 def _cmd_approve(args: argparse.Namespace) -> int:
-    sion = boot_sion_organism()
-    with SionSQLiteWALStore(args.db, trust_anchor_path=args.trust_anchor) as store:
+    with boot_sion_organism() as sion, SionSQLiteWALStore(args.db, trust_anchor_path=args.trust_anchor) as store:
         engine = SionSessionEngine(sion, store)
         now_utc, exp_utc = _now_and_expiry()
         sess, res = engine.resolve_approval(
@@ -137,8 +136,7 @@ def _cmd_approve(args: argparse.Namespace) -> int:
 
 
 def _cmd_deny(args: argparse.Namespace) -> int:
-    sion = boot_sion_organism()
-    with SionSQLiteWALStore(args.db, trust_anchor_path=args.trust_anchor) as store:
+    with boot_sion_organism() as sion, SionSQLiteWALStore(args.db, trust_anchor_path=args.trust_anchor) as store:
         engine = SionSessionEngine(sion, store)
         now_utc, exp_utc = _now_and_expiry()
         sess, _ = engine.resolve_approval(
@@ -196,53 +194,54 @@ def _cmd_organ(args: argparse.Namespace) -> int:
         _emit(res.to_dict(), as_json=args.json)
         return 0
     if args.organ_name == "llm":
-        sion = boot_sion_organism()
-        now_utc, _ = _now_and_expiry()
-        attr = build_creator_attribution(
-            raw_input=args.input.strip(),
-            creator_id=args.creator_id,
-            creator_display_name=args.creator_id,
-            created_at=now_utc,
-            platform_attestation_key_id=sion.harness._signer.key_id,
-        )
-        llm_res = sion.llm_interface.run(
-            raw_input=args.input.strip(),
-            creator_attribution=attr,
-            authority_class=args.authority,
-            risk_tier=args.risk,
-        )
-        _emit(llm_res.to_dict(), as_json=args.json)
-        return 0 if llm_res.accepted else 2
+        with boot_sion_organism() as sion:
+            now_utc, _ = _now_and_expiry()
+            attr = build_creator_attribution(
+                raw_input=args.input.strip(),
+                creator_id=args.creator_id,
+                creator_display_name=args.creator_id,
+                created_at=now_utc,
+                platform_attestation_key_id=sion.harness._signer.key_id,
+            )
+            llm_res = sion.llm_interface.run(
+                raw_input=args.input.strip(),
+                creator_attribution=attr,
+                authority_class=args.authority,
+                risk_tier=args.risk,
+            )
+            _emit(llm_res.to_dict(), as_json=args.json)
+            return 0 if llm_res.accepted else 2
     raise ValueError(f"Unsupported standalone organ: {args.organ_name!r}")
 
 
 def _cmd_compliance(args: argparse.Namespace) -> int:
-    sion = boot_sion_organism()
-    report, manifest = assess_core_compliance(sion.core, organism=sion)
-    out = {
-        "product_id": report.product_id,
-        "product_version": report.product_version,
-        "constitution_version": report.constitution_version,
-        "policy_digest": report.policy_digest,
-        "honest_compliance_standing": report.current_osp_level,
-        "current_osp_label": report.current_osp_label,
-        "verified_stages": list(report.verified_stages),
-        "pending_stages": list(report.pending_stages),
-        "organism_integrity_verified": sion.verify_organism_integrity(),
-        "self_certification_disclaimed": manifest.self_certification_disclaimed,
-        "honesty_statement": report.honesty_statement,
-    }
-    _emit(out, as_json=args.json)
-    return 0
+    with boot_sion_organism() as sion:
+        report, manifest = assess_core_compliance(sion.core, organism=sion)
+        out = {
+            "product_id": report.product_id,
+            "product_version": report.product_version,
+            "constitution_version": report.constitution_version,
+            "policy_digest": report.policy_digest,
+            "honest_compliance_standing": report.current_osp_level,
+            "current_osp_label": report.current_osp_label,
+            "verified_stages": list(report.verified_stages),
+            "pending_stages": list(report.pending_stages),
+            "organism_integrity_verified": sion.verify_organism_integrity(),
+            "self_certification_disclaimed": manifest.self_certification_disclaimed,
+            "honesty_statement": report.honesty_statement,
+        }
+        _emit(out, as_json=args.json)
+        return 0
 
 
 def _cmd_interactive(args: argparse.Namespace) -> int:
     from sion_core.runtime.interactive_loop import SionInteractiveLoop
 
-    sion = boot_sion_organism()
-    if getattr(args, "world_tools", False):
-        sion.enable_world_tools()
-    with SionSQLiteWALStore(args.db, trust_anchor_path=args.trust_anchor) as store:
+    with boot_sion_organism(workspace_root=getattr(args, "workspace", None)) as sion, SionSQLiteWALStore(
+        args.db, trust_anchor_path=args.trust_anchor
+    ) as store:
+        if getattr(args, "world_tools", False):
+            sion.enable_world_tools()
         engine = SionSessionEngine(sion, store)
         loop = SionInteractiveLoop(
             session_engine=engine,
@@ -331,6 +330,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_int.add_argument("--creator-id", default="CREATOR:CLI")
     p_int.add_argument("--creator-name", default="SION CLI User")
     p_int.add_argument("--world-tools", action="store_true", help="Register hardened sandboxed workspace tools")
+    p_int.add_argument("--workspace", default=None, help="Explicit sandboxed workspace root directory")
     p_int.set_defaults(func=_cmd_interactive)
 
     return parser
@@ -342,7 +342,18 @@ def main(argv: list[str] | None = None) -> int:
     as_json = bool(getattr(args, "json", False))
     try:
         return int(args.func(args))
-    except (KeyError, ValueError, json.JSONDecodeError, StorageIntegrityError, HarnessContractError) as exc:
+    except (
+        KeyError,
+        ValueError,
+        json.JSONDecodeError,
+        StorageIntegrityError,
+        HarnessContractError,
+        ConstitutionalBootError,
+        PermissionError,
+        OSError,
+        sqlite3.Error,
+        RuntimeError,
+    ) as exc:
         return _emit_error(type(exc).__name__, str(exc), as_json=as_json)
 
 

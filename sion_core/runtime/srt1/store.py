@@ -91,15 +91,18 @@ class Store:
             self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(SCHEMA)
         self._lock = threading.RLock()
-        self._depth = 0
+        self._write_depth = 0
+        self._read_depth = 0
 
     # ------------------------------------------------------------------ transactions
     @contextmanager
     def tx(self):
         with self._lock:
-            if self._depth:  # nested: a savepoint, so an inner failure undoes only its own writes
-                self._depth += 1
-                sp = f"sp{self._depth}"
+            if self._read_depth and not self._write_depth:
+                raise RuntimeError("Cannot upgrade an active read() transaction into a write tx().")
+            if self._write_depth:  # nested: a savepoint, so an inner failure undoes only its own writes
+                self._write_depth += 1
+                sp = f"sp{self._write_depth}"
                 self.db.execute(f"SAVEPOINT {sp}")
                 try:
                     yield
@@ -110,10 +113,10 @@ class Store:
                 else:
                     self.db.execute(f"RELEASE {sp}")
                 finally:
-                    self._depth -= 1
+                    self._write_depth -= 1
                 return
             self.db.execute("BEGIN IMMEDIATE")
-            self._depth = 1
+            self._write_depth = 1
             try:
                 yield
             except BaseException:
@@ -122,28 +125,34 @@ class Store:
             else:
                 self.db.execute("COMMIT")
             finally:
-                self._depth = 0
+                self._write_depth = 0
 
     @contextmanager
     def read(self):
         """Consistent read snapshot (WAL): every SELECT inside sees one committed state, never a torn one."""
         with self._lock:
-            if self._depth:
-                yield
+            if self._write_depth or self._read_depth:
+                self._read_depth += 1
+                try:
+                    yield
+                finally:
+                    self._read_depth -= 1
                 return
             self.db.execute("BEGIN")
-            self._depth = 1
+            self._read_depth = 1
             try:
                 yield
             finally:
                 self.db.execute("COMMIT")
-                self._depth = 0
+                self._read_depth = 0
 
     def q(self, sql, args=()):
-        return self.db.execute(sql, args).fetchall()
+        with self._lock:
+            return self.db.execute(sql, args).fetchall()
 
     def one(self, sql, args=()):
-        return self.db.execute(sql, args).fetchone()
+        with self._lock:
+            return self.db.execute(sql, args).fetchone()
 
     # ------------------------------------------------------------------ streams
     def create_stream(self, title=None) -> str:
@@ -211,8 +220,11 @@ class Store:
                 self.q("SELECT * FROM source_events WHERE stream_id=? ORDER BY seq", (stream_id,))}
 
     def set_processing(self, source_event_id, status, error=None):
-        self.db.execute("UPDATE source_events SET processing_status=?, error=? WHERE source_event_id=?",
-                        (status, error, source_event_id))
+        with self._lock:
+            self.db.execute(
+                "UPDATE source_events SET processing_status=?, error=? WHERE source_event_id=?",
+                (status, error, source_event_id),
+            )
 
     # ------------------------------------------------------------------ model load / write
     def _write_scalars(self, stream_id, version, scalars):
@@ -384,7 +396,8 @@ class Store:
         return d
 
     def set_clarification_status(self, cid, status):
-        self.db.execute("UPDATE clarifications SET status=? WHERE clarification_id=?", (status, cid))
+        with self._lock:
+            self.db.execute("UPDATE clarifications SET status=? WHERE clarification_id=?", (status, cid))
 
     def open_clarifications(self, stream_id) -> list:
         return [self.get_clarification(r["clarification_id"]) for r in self.q(
@@ -392,8 +405,11 @@ class Store:
 
     def log(self, stream_id, kind, detail, source_event_id=None):
         """Observability (16). Details carry ids, classes and counts, never source content."""
-        self.db.execute("INSERT INTO observations(stream_id,source_event_id,kind,detail,created_at) "
-                        "VALUES(?,?,?,?,?)", (stream_id, source_event_id, kind, json.dumps(detail), utcnow()))
+        with self._lock:
+            self.db.execute(
+                "INSERT INTO observations(stream_id,source_event_id,kind,detail,created_at) VALUES(?,?,?,?,?)",
+                (stream_id, source_event_id, kind, json.dumps(detail), utcnow()),
+            )
 
     def observations(self, stream_id=None, kind=None) -> list:
         sql, args = "SELECT * FROM observations WHERE 1=1", []

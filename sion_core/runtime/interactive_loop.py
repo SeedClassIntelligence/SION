@@ -12,11 +12,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
 from sion_core.runtime.attribution import build_creator_attribution
-from sion_core.runtime.contracts import (
-    H05_CSS_REGISTRY_COMPONENT,
-    RegistryAccessAuthorization,
-    seal_harness_contract,
-)
+from sion_core.runtime.contracts import H05_CSS_REGISTRY_COMPONENT
 from sion_core.runtime.expert_runtime import ExpertConsultationSession
 from sion_core.runtime.master_harness import IntakeSubmission, MissionExecutionResult
 from sion_core.runtime.storage import SionSessionEngine
@@ -57,26 +53,14 @@ class SionInteractiveLoop:
             created_at=now_utc,
             platform_attestation_key_id=self._organism.harness._signer.key_id,
         )
-        auth_id = f"reg_cli_{secrets.token_hex(5)}"
-        auth_env = seal_harness_contract(
-            contract_id=auth_id,
-            payload_obj=RegistryAccessAuthorization(
-                authorization_id=auth_id,
-                requester_harness=H05_CSS_REGISTRY_COMPONENT,
-                allowed_operations=("READ",),
-                issued_at=now_utc,
-                expires_at=exp_utc,
-            ),
-            sig_stage="SIG-2",
-            sig_id=f"SIG-2:{auth_id}",
-            parent_sig_id=attr.origin_seed_id,
+        auth_env = self._organism.harness.issue_governed_registry_access(
             mission_id="interactive_css_lookup",
-            target_component_id=H05_CSS_REGISTRY_COMPONENT,
-            constitution_version=self._organism.core.doctrine.constitution_version,
-            policy_digest=self._organism.core.doctrine.policy_digest,
-            issued_at=now_utc,
+            requester_harness=H05_CSS_REGISTRY_COMPONENT,
+            allowed_operations=("READ",),
+            parent_sig_id=attr.origin_seed_id,
             creator_attribution=attr,
-            signer=self._organism.harness._signer,
+            now_utc=now_utc,
+            expires_at=exp_utc,
         )
         pkt = self._organism.harness.css_registry.build_context_packet(
             auth_env,
@@ -108,11 +92,24 @@ class SionInteractiveLoop:
             self._output(f"SION Greeter needs clarification (session {sess.session_id}):")
             answers: dict[str, str] = {}
             for idx, q in enumerate(sess.pending_questions, start=1):
-                q_key = str(q.get("key") or f"q{idx}")
+                q_key = str(q.get("field_key") or q.get("key") or q.get("question_id") or f"q{idx}")
                 q_prompt = str(q.get("prompt") or q)
                 self._output(f"  Q{idx}: {q_prompt}")
-                ans = self._input(f"  A{idx}> ").strip()
-                answers[q_key] = ans or "Proceed with safest minimal bounded option."
+                try:
+                    ans = (self._input(f"  A{idx}> ") or "").strip()
+                except EOFError:
+                    self._output(
+                        f"Input closed during clarification for session {sess.session_id}; "
+                        "session remains paused in WAITING_FOR_USER (no inferred consent)."
+                    )
+                    return
+                if not ans:
+                    self._output(
+                        f"Clarification answer required for Q{idx} (C04 prohibits inferred consent); "
+                        f"session {sess.session_id} remains paused in WAITING_FOR_USER."
+                    )
+                    return
+                answers[q_key] = ans
             now_utc, exp_utc = _utc_window()
             sess, res = self._engine.answer_clarification(
                 sess.session_id,
@@ -128,10 +125,18 @@ class SionInteractiveLoop:
                 f"SION S5 Governance Hold (session {sess.session_id}, authority={authority_class}, risk={risk_tier}). "
                 "Type 'approve <ref>' to authorize or 'deny [reason]' to halt:"
             )
-            decision = self._input("approval> ").strip()
+            try:
+                decision = (self._input("approval> ") or "").strip()
+            except EOFError:
+                self._output(
+                    f"Input closed during approval hold for session {sess.session_id}; "
+                    "session remains paused in WAITING_FOR_APPROVAL (zero S6 execution)."
+                )
+                return
             now_utc, exp_utc = _utc_window()
-            if decision.lower().startswith("approve"):
-                parts = decision.split(maxsplit=1)
+            parts = decision.split(maxsplit=1)
+            verb = parts[0].lower() if parts else ""
+            if verb == "approve":
                 ref = parts[1].strip() if len(parts) > 1 and parts[1].strip() else f"HUMAN_SOVEREIGN:{self._creator_id}"
                 sess, res = self._engine.resolve_approval(
                     sess.session_id,
@@ -142,7 +147,7 @@ class SionInteractiveLoop:
                 )
                 stats["approvals_granted"] += 1
             else:
-                reason = decision[4:].strip() if decision.lower().startswith("deny") else decision
+                reason = parts[1].strip() if verb == "deny" and len(parts) > 1 else decision
                 sess, res = self._engine.resolve_approval(
                     sess.session_id,
                     approved=False,
@@ -198,61 +203,64 @@ class SionInteractiveLoop:
                     "/status | /a3 <high-authority mission> | /exit"
                 )
                 continue
-            if lower == "/status":
-                sessions = self._engine.store.list_sessions()
-                self._output(f"Persisted sessions ({len(sessions)}): {[s['session_id'] + ':' + s['status'] for s in sessions]}")
-                continue
-            if lower == "/memory":
-                pstat = self._organism.harness.memory.pyramid_status()
-                self._output(f"MEMORY PYRAMID: {pstat}")
-                continue
-            if lower == "/continuity":
-                if self._last_result is None or not self._last_result.srt1_stream_id:
-                    self._output("SRT-1: No active mission continuity stream yet.")
-                else:
-                    sid = self._last_result.srt1_stream_id
-                    st = self._organism.harness.srt1.get_living_state(sid)
-                    ver = self._organism.harness.srt1.verify_continuity(sid)
-                    self._output(
-                        f"SRT-1 stream={sid} v={st['state_version']} verified={ver['ok']} "
-                        f"intent={st['active_intent']['text'] if st.get('active_intent') else None}"
-                    )
-                continue
-            if lower.startswith("/css"):
-                q = cmd[4:].strip()
-                self._handle_css_query(q)
-                continue
-            if lower.startswith("/consult"):
-                q = cmd[8:].strip()
-                if not q:
-                    self._output("Usage: /consult <follow-up question>")
+            try:
+                if lower == "/status":
+                    sessions = self._engine.store.list_sessions()
+                    self._output(f"Persisted sessions ({len(sessions)}): {[s['session_id'] + ':' + s['status'] for s in sessions]}")
                     continue
-                if (
-                    self._last_result is None
-                    or self._last_result.s1_seedflow_envelope is None
-                    or self._last_result.s2_seedlink_envelope is None
-                ):
-                    self._output("CONSULTATION: Run a mission first before opening specialist consultation.")
+                if lower == "/memory":
+                    pstat = self._organism.harness.memory.pyramid_status()
+                    self._output(f"MEMORY PYRAMID: {pstat}")
                     continue
-                if self._active_consultation is None:
-                    self._active_consultation = self._organism.harness.expert_runtime.start_consultation(
-                        seedlink_envelope=self._last_result.s2_seedlink_envelope,
-                        seedflow_envelope=self._last_result.s1_seedflow_envelope,
-                        creator_attribution=self._last_result.creator_attribution,
-                        srt1_organ=self._organism.harness.srt1,
-                        srt1_stream_id=self._last_result.srt1_stream_id,
-                    )
-                turn = self._active_consultation.ask(q)
-                stats["consultation_turns"] += 1
-                self._output(turn.synthesis)
-                continue
-            if lower.startswith("/a3 "):
-                mission_text = cmd[4:].strip()
-                if mission_text:
-                    self._run_mission_turn(mission_text, authority_class="A3", risk_tier="High", stats=stats)
-                continue
+                if lower == "/continuity":
+                    if self._last_result is None or not self._last_result.srt1_stream_id:
+                        self._output("SRT-1: No active mission continuity stream yet.")
+                    else:
+                        sid = self._last_result.srt1_stream_id
+                        st = self._organism.harness.srt1.get_living_state(sid)
+                        ver = self._organism.harness.srt1.verify_continuity(sid)
+                        self._output(
+                            f"SRT-1 stream={sid} v={st['state_version']} verified={ver['ok']} "
+                            f"intent={st['active_intent']['text'] if st.get('active_intent') else None}"
+                        )
+                    continue
+                if lower.startswith("/css"):
+                    q = cmd[4:].strip()
+                    self._handle_css_query(q)
+                    continue
+                if lower.startswith("/consult"):
+                    q = cmd[8:].strip()
+                    if not q:
+                        self._output("Usage: /consult <follow-up question>")
+                        continue
+                    if (
+                        self._last_result is None
+                        or self._last_result.s1_seedflow_envelope is None
+                        or self._last_result.s2_seedlink_envelope is None
+                    ):
+                        self._output("CONSULTATION: Run a mission first before opening specialist consultation.")
+                        continue
+                    if self._active_consultation is None:
+                        self._active_consultation = self._organism.harness.expert_runtime.start_consultation(
+                            seedlink_envelope=self._last_result.s2_seedlink_envelope,
+                            seedflow_envelope=self._last_result.s1_seedflow_envelope,
+                            creator_attribution=self._last_result.creator_attribution,
+                            srt1_organ=self._organism.harness.srt1,
+                            srt1_stream_id=self._last_result.srt1_stream_id,
+                        )
+                    turn = self._active_consultation.ask(q)
+                    stats["consultation_turns"] += 1
+                    self._output(turn.synthesis)
+                    continue
+                if lower.startswith("/a3 "):
+                    mission_text = cmd[4:].strip()
+                    if mission_text:
+                        self._run_mission_turn(mission_text, authority_class="A3", risk_tier="High", stats=stats)
+                    continue
 
-            self._run_mission_turn(cmd, authority_class="A0", risk_tier="Low", stats=stats)
+                self._run_mission_turn(cmd, authority_class="A0", risk_tier="Low", stats=stats)
+            except Exception as exc:  # noqa: BLE001
+                self._output(f"ERROR [{type(exc).__name__}]: {exc}")
 
         return stats
 

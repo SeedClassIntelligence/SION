@@ -19,6 +19,7 @@ from typing import Any
 from sion_core.crypto import OrganKeyPair, OrganKeyRegistry, canonical_digest
 from sion_core.runtime.attribution import OriginalSeedCreatorAttribution
 from sion_core.runtime.contracts import (
+    H03_SEEDFLOW_COMPONENT,
     H06_SEEDLINK_COMPONENT,
     H07_EXPERT_RUNTIME_COMPONENT,
     H08_EXECUTION_COMPONENT,
@@ -126,8 +127,13 @@ class BionetiksEmploymentAdapter:
         expected = self._verified_mounts.get(agent.agent_id)
         return bool(expected and agent.read_only_mount and agent.mount_sha256() == expected)
 
+    def verify_all_mounts(self) -> bool:
+        return all(self.verify_agent_mount(a) for a in self._roster)
+
     def convene_council(self, *, required_domains: tuple[str, ...], max_agents: int = 4) -> tuple[BionetiksAgentSpec, ...]:
         """Pulse convenes a bounded council of read-only BIONETIKS agents matched to mission domains."""
+        if not self._roster:
+            return ()
         pulse = self._roster[0]
         if not self.verify_agent_mount(pulse):
             raise HarnessContractError("BIONETIKS mount integrity failure on Pulse.")
@@ -135,9 +141,14 @@ class BionetiksEmploymentAdapter:
         req = set(required_domains)
         matched = [a for a in self._roster[1:] if req & set(a.domains)]
         if not matched:
-            matched = [self._roster[1], self._roster[22]]  # Cortex + Vera fallback
+            fallback: list[BionetiksAgentSpec] = []
+            if len(self._roster) > 1:
+                fallback.append(self._roster[1])
+            if len(self._roster) > 22:
+                fallback.append(self._roster[22])
+            matched = fallback
 
-        selected = [pulse] + matched[: max(1, max_agents - 1)]
+        selected = [pulse] + matched[: max(0, max_agents - 1)]
         for agent in selected:
             if not self.verify_agent_mount(agent):
                 raise HarnessContractError(f"BIONETIKS mount integrity failure on {agent.agent_id!r}.")
@@ -191,6 +202,21 @@ class ExpertRuntimeOrgan:
         )
         if not ok_sl:
             raise HarnessContractError(f"H07 Expert Runtime rejected unverified S2 stack: {reason_sl}")
+        ok_sf, reason_sf = verify_harness_contract(
+            seedflow_envelope,
+            self._key_registry,
+            expected_constitution_version=self._constitution_version,
+            expected_policy_digest=self._policy_digest,
+            expected_attribution=creator_attribution,
+            allowed_issuers=frozenset({H03_SEEDFLOW_COMPONENT}),
+            expected_contract_type="EpistemologicalPackage",
+        )
+        if not ok_sf:
+            raise HarnessContractError(f"H07 Expert Runtime rejected unverified S1 SeedFlow package: {reason_sf}")
+        if seedflow_envelope.mission_id != seedlink_envelope.mission_id:
+            raise HarnessContractError("H07 Expert Runtime rejected S1/S2 mission_id mismatch.")
+        if seedlink_envelope.parent_sig_id != seedflow_envelope.sig_id:
+            raise HarnessContractError("H07 Expert Runtime rejected broken SIG-2 -> SIG-3 lineage parent.")
 
         sl_payload = seedlink_envelope.payload
         sf_payload = seedflow_envelope.payload
@@ -276,12 +302,17 @@ class ExpertRuntimeOrgan:
         )
 
         uip_id = f"uip_{secrets.token_hex(8)}"
+        council_clause = (
+            f"with BIONETIKS council ({', '.join(a.codename for a in council)}) "
+            if council
+            else "self-contained (external BIONETIKS not employed) "
+        )
         uip = UnifiedIntelligencePackage(
             uip_id=uip_id,
             mission_id=seedlink_envelope.mission_id,
             integrated_solution=(
                 f"SION Expert Team realized {sl_payload['resolution_mode']} competence ({', '.join(mikh_ids)}) "
-                f"with BIONETIKS council ({', '.join(a.codename for a in council)}) for mission {seedlink_envelope.mission_id}."
+                f"{council_clause}for mission {seedlink_envelope.mission_id}."
             ),
             key_reasoning_paths=reasoning_paths,
             evidence_and_sources=(seedflow_envelope.sig_id, seedlink_envelope.sig_id),
@@ -331,6 +362,19 @@ class ExpertRuntimeOrgan:
         )
         if not ok_sl:
             raise HarnessContractError(f"H07 Consultation rejected unverified S2 stack: {reason_sl}")
+        ok_sf, reason_sf = verify_harness_contract(
+            seedflow_envelope,
+            self._key_registry,
+            expected_constitution_version=self._constitution_version,
+            expected_policy_digest=self._policy_digest,
+            expected_attribution=creator_attribution,
+            allowed_issuers=frozenset({H03_SEEDFLOW_COMPONENT}),
+            expected_contract_type="EpistemologicalPackage",
+        )
+        if not ok_sf:
+            raise HarnessContractError(f"H07 Consultation rejected unverified S1 SeedFlow package: {reason_sf}")
+        if seedflow_envelope.mission_id != seedlink_envelope.mission_id:
+            raise HarnessContractError("H07 Consultation rejected S1/S2 mission_id mismatch.")
         domains = tuple(
             seedflow_envelope.payload.get("mission_intelligence_profile", {}).get("required_domains")
             or ("general_reasoning",)
@@ -414,10 +458,14 @@ class ExpertConsultationSession:
         alert = False
         alert_reasons: list[str] = []
         if self._srt1 is not None and self._srt1_stream_id:
-            pkt = self._srt1.check_push_continuity(self._srt1_stream_id, clean_q)
-            if pkt:
+            try:
+                pkt = self._srt1.check_push_continuity(self._srt1_stream_id, clean_q)
+                if pkt:
+                    alert = True
+                    alert_reasons = [str(r) for r in pkt.get("reasons", ())]
+            except KeyError:
                 alert = True
-                alert_reasons = [str(r) for r in pkt.get("reasons", ())]
+                alert_reasons = ["SRT1_STREAM_UNAVAILABLE"]
 
         perspectives: list[dict[str, str]] = []
         if self._council:

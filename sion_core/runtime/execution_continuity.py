@@ -179,7 +179,7 @@ class ExecutionGraphOrgan:
                     "tool_name": str(step["tool_name"]),
                     "authority_class": auth,
                     "risk_tier": risk,
-                    "arguments": dict(requested_arguments),
+                    "arguments": {**dict(requested_arguments), **dict(step.get("arguments") or {})},
                 }
             )
 
@@ -538,17 +538,59 @@ class SionExecutorOrgan:
                 "S6 refused execution: C15 plan_digest does not match the exact plan version approved at C14/S5."
             )
 
-        action_nodes = [n for n in plan["nodes"] if n.get("node_type") == "ACTION"]
+        # Order ACTION nodes strictly by Kahn's topological_order (never raw list order!)
+        topo_pos = {str(nid): i for i, nid in enumerate(plan.get("topological_order") or ())}
+        action_nodes = sorted(
+            [n for n in plan["nodes"] if n.get("node_type") == "ACTION"],
+            key=lambda n: topo_pos.get(str(n["node_id"]), 10**9),
+        )
+        # Map upstream ACTION dependencies (both direct A_prev->A_next and A_prev->V_prev->A_next edges)
+        node_types_by_id = {str(n["node_id"]): str(n.get("node_type") or "") for n in plan["nodes"]}
+        ver_to_act: dict[str, str] = {}
+        for edge in plan.get("edges") or ():
+            if isinstance(edge, dict):
+                src_id, dst_id = str(edge.get("from") or ""), str(edge.get("to") or "")
+            else:
+                src_id, dst_id = str(edge[0]), str(edge[1])
+            if node_types_by_id.get(src_id) == "ACTION" and node_types_by_id.get(dst_id) == "VERIFICATION":
+                ver_to_act[dst_id] = src_id
+
+        action_deps: dict[str, set[str]] = {str(n["node_id"]): set() for n in action_nodes}
+        for edge in plan.get("edges") or ():
+            if isinstance(edge, dict):
+                src_id, dst_id = str(edge.get("from") or ""), str(edge.get("to") or "")
+            else:
+                src_id, dst_id = str(edge[0]), str(edge[1])
+            if dst_id in action_deps:
+                if node_types_by_id.get(src_id) == "ACTION":
+                    action_deps[dst_id].add(src_id)
+                elif src_id in ver_to_act:
+                    action_deps[dst_id].add(ver_to_act[src_id])
+
         tool_results: list[dict[str, Any]] = []
         receipt_ids: list[str] = []
         receipt_envelopes: list[OriginalSeedEnvelope] = []
         disclosed_failures: list[str] = []
+        failed_action_nodes: set[str] = set()
 
         for node_idx, node in enumerate(action_nodes):
             node_id = str(node["node_id"])
             tool_name = str(node["tool_name"])
             node_auth = str(node.get("authority_class") or "A0")
             node_risk = str(node.get("risk_tier") or operation_intent.risk_tier)
+
+            # Dependency failure gate: never execute downstream node if an upstream prerequisite failed/denied!
+            failed_prereqs = sorted(action_deps.get(node_id, set()) & failed_action_nodes)
+            if failed_prereqs:
+                failed_action_nodes.add(node_id)
+                trace.append(
+                    node_id=node_id,
+                    status="SKIPPED",
+                    detail=f"DEPENDENCY_FAILED:{','.join(failed_prereqs)}",
+                    recorded_at=now_utc,
+                )
+                disclosed_failures.append(f"DEPENDENCY_FAILED:{node_id}:upstream={','.join(failed_prereqs)}")
+                continue
 
             # Explicit C16 Tool Eligibility Contract check (availability != permission!)
             elig = evaluate_tool_eligibility(
@@ -571,6 +613,7 @@ class SionExecutorOrgan:
                 recorded_at=now_utc,
             )
             if not elig.eligible_to_execute:
+                failed_action_nodes.add(node_id)
                 if elig.reason_code == "TOOL_NOT_IN_APPROVED_LEASE":
                     disclosed_failures.append(f"UNLEASED_TOOL:{tool_name}")
                 elif elig.reason_code == "UNREGISTERED_TOOL":
@@ -587,9 +630,11 @@ class SionExecutorOrgan:
             args = dict(node.get("arguments") or {})
             args.setdefault("summary", node.get("description", ""))
 
-            # If a secondary action node uses a distinct leased tool, also evaluate its exact OperationIntent
-            # through B06-B09 Sovereign Defense before invoking it under the plan's S5 lease.
+            # For secondary leased tools, run non-mutating SPD/Moral/SPDI check on node intent without triggering
+            # false unleased SwarmLock, while sealing accurate actual_tool_name on ExecutionReceipt!
             if tool_name != operation_intent.tool_name:
+                from sion_core.signal_analysis import analyze_operation_signal
+
                 node_op = OperationIntent(
                     operation_id=f"{operation_intent.operation_id}:{node['node_id']}",
                     tool_name=tool_name,
@@ -601,16 +646,17 @@ class SionExecutorOrgan:
                     stated_intent=operation_intent.stated_intent,
                     origin_text=operation_intent.origin_text,
                     arguments=args,
-                    proposed_plan=(str(node.get("description", "")),),
+                    proposed_plan=(operation_intent.stated_intent, str(node.get("description", ""))),
                 )
-                node_def_env = self._core.evaluate_boundary(node_op, lease_env=None, state=security_state)
-                node_def_reason = str(node_def_env.payload.get("reason_code") or "")
-                # Fail-closed allowlist: any non-COMPLIANT verdict (except expected pre-lease MISSING_EXECUTION_LEASE) blocks!
-                if (
-                    node_def_env.payload.get("decision") != "COMPLIANT"
-                    and node_def_reason != "MISSING_EXECUTION_LEASE"
-                ):
-                    disclosed_failures.append(f"S6_NODE_DEFENSE_DENIED:{tool_name}:{node_def_reason}")
+                sig = analyze_operation_signal(node_op)
+                m_res = self._core.moral_evaluator.evaluate(node_op, security_state, signal=sig)
+                spd_res = self._core.spd.evaluate(node_op, security_state, signal=sig, moral_result=m_res)
+                spdi_res = self._core.spdi.evaluate(
+                    node_op, security_state, spd_result=spd_res, moral_result=m_res, signal=sig
+                )
+                if not spdi_res.allowed or spd_res.alignment_status == "NON_COMPLIANT" or bool(m_res.breached_principles):
+                    failed_action_nodes.add(node_id)
+                    disclosed_failures.append(f"S6_NODE_DEFENSE_DENIED:{tool_name}:{spdi_res.reason_code}")
                     continue
 
             def _invoke(
@@ -622,7 +668,7 @@ class SionExecutorOrgan:
                 clean_call_args = {
                     k: v for k, v in (call_args or {}).items() if not str(k).startswith("__")
                 }
-                merged = {**fallback_args, **clean_call_args}
+                merged = {**clean_call_args, **fallback_args}
                 if self._sandbox_invoker is not None:
                     inv_res = self._sandbox_invoker.invoke(
                         tool_name=captured_tool.tool_name,
@@ -642,6 +688,7 @@ class SionExecutorOrgan:
                 lease_env=lease_envelope,
                 state=security_state,
                 handler=_invoke,
+                actual_tool_name=tool_name,
             )
             permitted = bool(decision_env.payload.get("execution_permitted"))
             if receipt_env is not None:
@@ -649,6 +696,7 @@ class SionExecutorOrgan:
                 receipt_envelopes.append(receipt_env)
 
             if not permitted or receipt_env is None:
+                failed_action_nodes.add(node_id)
                 reason_tag = str(decision_env.payload.get("reason_code", "DENIED"))
                 trace.append(node_id=node_id, status="DENIED", detail=f"S6_BOUNDARY_DENIED:{reason_tag}", recorded_at=now_utc)
                 disclosed_failures.append(
@@ -659,6 +707,7 @@ class SionExecutorOrgan:
             # CRITICAL (C11/PROBE1): Check actual ExecutionReceipt status! Never mark FAILED/ROLLED_BACK as SUCCESS!
             receipt_status = str(receipt_env.payload.get("status") or "FAILED").upper()
             if receipt_status != "SUCCESS":
+                failed_action_nodes.add(node_id)
                 trace.append(
                     node_id=node_id,
                     status="ROLLED_BACK" if receipt_status == "ROLLED_BACK" else "FAILED",
@@ -1157,6 +1206,7 @@ class MemorySystemOrgan:
         self._signature_anchors: list[SignatureAnchorEntry] = []
         self._griot_wisdom_archive: list[dict[str, Any]] = []
         self._offline_handoff_queue: list[HarnessContractEnvelope] = []
+        self._trusted_historical_s8_keys: dict[str, set[str]] = {}
 
     @property
     def regenerative_records(self) -> tuple[dict[str, Any], ...]:
@@ -1363,8 +1413,15 @@ class MemorySystemOrgan:
         return rec, lineage_entry, anchor, tuple(gates)
 
     def verify_signature_anchor(self, anchor: SignatureAnchorEntry) -> bool:
-        """Verify Ed25519 signature of a Layer 4 SignatureAnchorEntry."""
-        return verify_memory_anchor(anchor)
+        """Verify Ed25519 signature of a Layer 4 SignatureAnchorEntry against SION's trusted OrganKeyRegistry
+        (or externally pinned historical S8 keys hydrated from verified cold-restart storage).
+        """
+        return verify_memory_anchor(
+            anchor,
+            key_registry=self._core.key_registry,
+            expected_component_id=S8_MEMORY_COMPONENT,
+            trusted_historical_keys=self._trusted_historical_s8_keys,
+        )
 
     def pyramid_status(self) -> dict[str, int]:
         return {
@@ -1383,8 +1440,12 @@ class MemorySystemOrgan:
         griot: tuple[dict[str, Any], ...] = (),
         lineage_entries: tuple[dict[str, Any], ...] = (),
         signature_anchors: tuple[dict[str, Any], ...] = (),
+        trusted_historical_s8_keys: dict[str, set[str]] | None = None,
     ) -> None:
         """Restore cryptographically verified S8 memory pyramid records on cold organism startup."""
+        if trusted_historical_s8_keys:
+            for kid, pks in trusted_historical_s8_keys.items():
+                self._trusted_historical_s8_keys.setdefault(kid, set()).update(pks)
         existing_regen_ids = {r.get("mission_id") for r in self._regenerative_memory}
         for rec in regenerative:
             if rec.get("mission_id") not in existing_regen_ids:

@@ -411,6 +411,20 @@ class SeedFlowSocket:
             now_utc=now_utc,
         )
         if isinstance(raw_out, HarnessContractEnvelope):
+            ok_out, out_reason = verify_harness_contract(
+                raw_out,
+                self._key_registry,
+                expected_constitution_version=self._constitution_version,
+                expected_policy_digest=self._policy_digest,
+                expected_attribution=creator_attribution,
+                allowed_issuers=frozenset({H03_SEEDFLOW_COMPONENT}),
+                expected_parent_sig_id=s0_envelope.sig_id,
+                expected_contract_type="EpistemologicalPackage",
+            )
+            if not ok_out:
+                raise HarnessContractError(f"H03 SeedFlowSocket rejected unverified plugin envelope: {out_reason}")
+            if raw_out.mission_id != s0_envelope.mission_id:
+                raise HarnessContractError("H03 SeedFlowSocket rejected plugin envelope with mismatched mission_id.")
             SeamValidator.validate_seam("S1", "S2", raw_out)
             return raw_out
         if isinstance(raw_out, EpistemologicalPackage):
@@ -510,11 +524,26 @@ def evaluate_tool_eligibility(
             checked_at=now_utc,
         )
 
-    exp_raw = str(lease_envelope.payload.get("expires_at") or "")
+    exp_raw = str(lease_envelope.payload.get("expires_at") or "").strip()
+    if not exp_raw:
+        return ToolEligibilityRecord(
+            eligibility_id=eid,
+            plan_id=plan_id,
+            plan_version=plan_version,
+            plan_digest=plan_digest,
+            node_id=node_id,
+            tool_name=tool_name,
+            tool_available=available,
+            lease_id=lease_id,
+            eligible_to_execute=False,
+            reason_code="LEASE_EXPIRY_MISSING",
+            checked_at=now_utc,
+        )
+    effective_now = (now_utc or "").strip() or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     if exp_raw:
         try:
             exp_dt = datetime.fromisoformat(exp_raw.replace("Z", "+00:00"))
-            now_dt = datetime.fromisoformat(now_utc.replace("Z", "+00:00"))
+            now_dt = datetime.fromisoformat(effective_now.replace("Z", "+00:00"))
             if exp_dt.tzinfo is None:
                 exp_dt = exp_dt.replace(tzinfo=timezone.utc)
             if now_dt.tzinfo is None:

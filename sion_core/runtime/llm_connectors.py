@@ -16,8 +16,10 @@ Security Hardening:
 """
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
+import socket
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -37,19 +39,75 @@ class LLMConnectorConfigError(ValueError):
 HTTPTransportFn = Callable[[str, dict[str, str], dict[str, Any], float], tuple[int, dict[str, Any]]]
 
 _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+_MAX_HTTP_RESPONSE_BYTES = 2 * 1024 * 1024  # 2 MiB hard response cap
 
 
-def _validate_endpoint_url(url: str) -> str:
+def _check_ip_allowed(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address, *, allow_loopback: bool) -> None:
+    if ip_obj.is_loopback:
+        if not allow_loopback:
+            raise LLMConnectorSecurityError(f"Blocked loopback SSRF target {str(ip_obj)!r}.")
+        return
+    if (
+        ip_obj.is_private
+        or ip_obj.is_link_local
+        or ip_obj.is_multicast
+        or ip_obj.is_reserved
+        or ip_obj.is_unspecified
+    ):
+        raise LLMConnectorSecurityError(f"Blocked private/metadata/reserved SSRF IP target {str(ip_obj)!r}.")
+
+
+def _validate_endpoint_url(url: str, *, allow_loopback: bool = False) -> str:
     parsed = urllib.parse.urlparse(url.strip())
     scheme = (parsed.scheme or "").lower()
     host = (parsed.hostname or "").lower()
-    if scheme == "https" and host:
+    if not host:
+        raise LLMConnectorSecurityError(f"Blocked malformed LLM endpoint URL {url!r}: missing hostname.")
+    if scheme == "http":
+        if not (allow_loopback and host in _LOOPBACK_HOSTS):
+            raise LLMConnectorSecurityError(
+                f"Blocked cleartext/disallowed LLM endpoint URL {url!r}: only https:// or opted-in loopback http:// permitted."
+            )
         return url.strip().rstrip("/")
-    if scheme == "http" and host in _LOOPBACK_HOSTS:
+    if scheme != "https":
+        raise LLMConnectorSecurityError(
+            f"Blocked insecure or disallowed LLM endpoint URL {url!r}: only https:// or loopback http:// permitted."
+        )
+
+    # Reject literal private/link-local/metadata IPs (e.g. 169.254.169.254, 10.0.0.1)
+    try:
+        ip_literal = ipaddress.ip_address(host.strip("[]"))
+    except ValueError:
+        ip_literal = None
+    if ip_literal is not None:
+        _check_ip_allowed(ip_literal, allow_loopback=allow_loopback)
         return url.strip().rstrip("/")
-    raise LLMConnectorSecurityError(
-        f"Blocked insecure or disallowed LLM endpoint URL {url!r}: only https:// or loopback http:// permitted."
-    )
+
+    if host in _LOOPBACK_HOSTS and not allow_loopback:
+        raise LLMConnectorSecurityError(f"Blocked loopback HTTPS target {url!r} (allow_loopback=False).")
+
+    # Best-effort DNS resolution check against private/metadata IP rebinding (without failing offline unit tests)
+    try:
+        infos = socket.getaddrinfo(host, parsed.port or 443, type=socket.SOCK_STREAM)
+    except OSError:
+        infos = []
+    for _fam, _type, _proto, _canon, sockaddr in infos:
+        try:
+            resolved_ip = ipaddress.ip_address(sockaddr[0])
+        except ValueError:
+            continue
+        _check_ip_allowed(resolved_ip, allow_loopback=allow_loopback)
+
+    return url.strip().rstrip("/")
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Fail-closed redirect blocker preventing HTTPS -> HTTP/metadata SSRF downgrade."""
+
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:
+        raise LLMConnectorSecurityError(
+            f"Blocked HTTP {code} redirect to {newurl!r}: redirects disabled on LLM connectors to prevent SSRF downgrade."
+        )
 
 
 def _scrub_secret(message: str, secret: str | None) -> str:
@@ -71,12 +129,16 @@ def default_urllib_json_transport(
         headers={"Content-Type": "application/json", **headers},
         method="POST",
     )
+    opener = urllib.request.build_opener(_NoRedirectHandler())
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (URL scheme validated above!)
-            raw = resp.read().decode("utf-8")
+        with opener.open(req, timeout=timeout) as resp:  # noqa: S310 (URL & redirects validated above!)
+            raw_bytes = resp.read(_MAX_HTTP_RESPONSE_BYTES + 1)
+            if len(raw_bytes) > _MAX_HTTP_RESPONSE_BYTES:
+                raise RuntimeError(f"LLM response exceeded max byte limit ({_MAX_HTTP_RESPONSE_BYTES} bytes).")
+            raw = raw_bytes.decode("utf-8")
             return int(resp.status), json.loads(raw) if raw.strip() else {}
     except urllib.error.HTTPError as exc:
-        err_body = exc.read().decode("utf-8", errors="replace")[:1000]
+        err_body = exc.read(2048).decode("utf-8", errors="replace")[:1000]
         raise RuntimeError(f"HTTP {exc.code}: {err_body}") from exc
 
 
@@ -105,6 +167,7 @@ class _BaseHTTPConnector:
         api_key: str | None = None,
         api_key_env: str | None = None,
         require_api_key: bool = True,
+        allow_loopback: bool = False,
         timeout_seconds: float = 30.0,
         max_tokens: int = 1024,
         http_transport: HTTPTransportFn | None = None,
@@ -112,7 +175,8 @@ class _BaseHTTPConnector:
         self.model_name = model_name.strip()
         if not self.model_name:
             raise LLMConnectorConfigError("model_name must be non-empty.")
-        self.base_url = _validate_endpoint_url(base_url)
+        self._allow_loopback = allow_loopback
+        self.base_url = _validate_endpoint_url(base_url, allow_loopback=allow_loopback)
         resolved_key = api_key if api_key is not None else (os.environ.get(api_key_env, "") if api_key_env else "")
         resolved_key = resolved_key.strip()
         if require_api_key and not resolved_key:
@@ -125,9 +189,11 @@ class _BaseHTTPConnector:
         self._transport: HTTPTransportFn = http_transport or default_urllib_json_transport
 
     def _post_json(self, url: str, headers: dict[str, str], body: dict[str, Any]) -> dict[str, Any]:
-        _validate_endpoint_url(url)
+        _validate_endpoint_url(url, allow_loopback=self._allow_loopback)
         try:
             status, data = self._transport(url, headers, body, self.timeout_seconds)
+        except LLMConnectorSecurityError:
+            raise
         except Exception as exc:  # noqa: BLE001
             raise RuntimeError(_scrub_secret(f"{self.provider_name} transport error: {exc}", self._api_key)) from None
         if status < 200 or status >= 300:
@@ -181,7 +247,11 @@ class OpenAICompatibleConnector(_BaseHTTPConnector):
         }
         data = self._post_json(url, headers, body)
         choices = data.get("choices") or []
-        text = str(choices[0]["message"]["content"]) if choices and isinstance(choices[0], dict) else ""
+        text = ""
+        if choices and isinstance(choices[0], dict):
+            msg = choices[0].get("message")
+            if isinstance(msg, dict) and msg.get("content") is not None:
+                text = str(msg["content"])
         return ExternalLLMResponse(
             provider_name=self.provider_name,
             model_name=self.model_name,
@@ -342,6 +412,7 @@ class OllamaConnector(_BaseHTTPConnector):
             api_key=None,
             api_key_env=None,
             require_api_key=False,
+            allow_loopback=True,
             timeout_seconds=timeout_seconds,
             max_tokens=max_tokens,
             http_transport=http_transport,

@@ -108,6 +108,14 @@ class OrganKeyRegistry:
         entry = self._public_keys.get(key_id)
         return entry[0] if entry else None
 
+    def get_public_key_b64(self, key_id: str) -> str | None:
+        """Return base64-encoded raw Ed25519 public key bytes for a registered key_id."""
+        entry = self._public_keys.get(key_id)
+        if not entry:
+            return None
+        raw = entry[1].public_bytes(Encoding.Raw, PublicFormat.Raw)
+        return base64.b64encode(raw).decode("ascii")
+
     def verify_digest(
         self,
         *,

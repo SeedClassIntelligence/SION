@@ -19,6 +19,7 @@ import concurrent.futures
 import multiprocessing
 import pickle
 import secrets
+import threading
 import time
 from collections import OrderedDict, deque
 from dataclasses import dataclass, field
@@ -189,6 +190,7 @@ class SandboxedToolInvoker:
         self._rate_limit_per_minute = rate_limit_per_minute
 
         # Maps idempotency_key -> (tool_name, args_digest, ToolInvocationResult)
+        self._lock = threading.RLock()
         self._idempotency_cache: OrderedDict[str, tuple[str, str, ToolInvocationResult]] = OrderedDict()
         self._dlq: deque[DLQEntry] = deque(maxlen=self._max_dlq_entries)
         self._consecutive_failures: dict[str, int] = {}
@@ -196,10 +198,12 @@ class SandboxedToolInvoker:
 
     @property
     def dlq(self) -> tuple[DLQEntry, ...]:
-        return tuple(self._dlq)
+        with self._lock:
+            return tuple(self._dlq)
 
     def reset_circuit_breaker(self, tool_name: str) -> None:
-        self._consecutive_failures.pop(tool_name, None)
+        with self._lock:
+            self._consecutive_failures.pop(tool_name, None)
 
     def resolve_jailed_path(self, rel_or_path: str | Path) -> Path:
         """Strictly resolve a path inside workspace_root; block traversal, UNC/extended prefixes,
@@ -255,29 +259,39 @@ class SandboxedToolInvoker:
                 self.resolve_jailed_path(v)
 
     def _record_dlq(self, tool_name: str, idempotency_key: str, error_code: str, error_detail: str) -> None:
-        self._dlq.append(
-            DLQEntry(
-                dlq_id=f"dlq_{secrets.token_hex(6)}",
-                tool_name=tool_name,
-                idempotency_key=idempotency_key,
-                error_code=error_code,
-                error_detail=error_detail,
-                recorded_at=datetime.now(timezone.utc).isoformat(),
+        with self._lock:
+            self._dlq.append(
+                DLQEntry(
+                    dlq_id=f"dlq_{secrets.token_hex(6)}",
+                    tool_name=tool_name,
+                    idempotency_key=idempotency_key,
+                    error_code=error_code,
+                    error_detail=error_detail,
+                    recorded_at=datetime.now(timezone.utc).isoformat(),
+                )
             )
-        )
 
     def _check_rate_limit(self, tool_name: str) -> None:
         if self._rate_limit_per_minute is None:
             return
-        now_t = time.monotonic()
-        dq = self._call_timestamps.setdefault(tool_name, deque())
-        while dq and (now_t - dq[0]) > 60.0:
-            dq.popleft()
-        if len(dq) >= self._rate_limit_per_minute:
-            raise RateLimitExceededError(
-                f"Tool '{tool_name}' exceeded rate limit ({self._rate_limit_per_minute}/min)."
-            )
-        dq.append(now_t)
+        with self._lock:
+            now_t = time.monotonic()
+            dq = self._call_timestamps.setdefault(tool_name, deque())
+            while dq and (now_t - dq[0]) > 60.0:
+                dq.popleft()
+            if len(dq) >= self._rate_limit_per_minute:
+                raise RateLimitExceededError(
+                    f"Tool '{tool_name}' exceeded rate limit ({self._rate_limit_per_minute}/min)."
+                )
+            dq.append(now_t)
+
+    def _record_failure(self, tool_name: str) -> None:
+        with self._lock:
+            self._consecutive_failures[tool_name] = self._consecutive_failures.get(tool_name, 0) + 1
+
+    def _reset_failures(self, tool_name: str) -> None:
+        with self._lock:
+            self._consecutive_failures[tool_name] = 0
 
     def invoke(
         self,
@@ -293,28 +307,31 @@ class SandboxedToolInvoker:
         args_digest = canonical_digest(args_copy)
 
         # 1. Idempotency check bound strictly to (tool_name, args_digest)!
-        if idempotency_key in self._idempotency_cache:
-            orig_tool, orig_digest, cached = self._idempotency_cache[idempotency_key]
-            if orig_tool != tool_name or orig_digest != args_digest:
-                raise IdempotencyConflictError(
-                    f"Idempotency key {idempotency_key!r} already bound to ({orig_tool!r}, {orig_digest[:12]}), "
-                    f"refusing mismatched call ({tool_name!r}, {args_digest[:12]})."
+        with self._lock:
+            if idempotency_key in self._idempotency_cache:
+                orig_tool, orig_digest, cached = self._idempotency_cache[idempotency_key]
+                if orig_tool != tool_name or orig_digest != args_digest:
+                    raise IdempotencyConflictError(
+                        f"Idempotency key {idempotency_key!r} already bound to ({orig_tool!r}, {orig_digest[:12]}), "
+                        f"refusing mismatched call ({tool_name!r}, {args_digest[:12]})."
+                    )
+                self._idempotency_cache.move_to_end(idempotency_key)
+                return ToolInvocationResult(
+                    tool_name=cached.tool_name,
+                    idempotency_key=cached.idempotency_key,
+                    ok=cached.ok,
+                    output=cached.output,
+                    error_code=cached.error_code,
+                    error_detail=cached.error_detail,
+                    replayed_from_idempotency=True,
+                    lifecycle_state=ExecutionLifecycleState.COMPLETED.value,
                 )
-            self._idempotency_cache.move_to_end(idempotency_key)
-            return ToolInvocationResult(
-                tool_name=cached.tool_name,
-                idempotency_key=cached.idempotency_key,
-                ok=cached.ok,
-                output=cached.output,
-                error_code=cached.error_code,
-                error_detail=cached.error_detail,
-                replayed_from_idempotency=True,
-                lifecycle_state=ExecutionLifecycleState.COMPLETED.value,
-            )
 
         # 2. Enforce path-jail on path arguments, circuit breaker, and rate limiter
         self._validate_path_arguments(args_copy)
-        if self._consecutive_failures.get(tool_name, 0) >= self._circuit_breaker_threshold:
+        with self._lock:
+            breaker_open = self._consecutive_failures.get(tool_name, 0) >= self._circuit_breaker_threshold
+        if breaker_open:
             self._record_dlq(tool_name, idempotency_key, "CIRCUIT_BREAKER_OPEN", "Consecutive failure threshold reached.")
             return ToolInvocationResult(
                 tool_name=tool_name,
@@ -344,7 +361,7 @@ class SandboxedToolInvoker:
                 pickle.dumps(handler)
                 pickle.dumps(args_copy)
             except (pickle.PicklingError, TypeError, AttributeError) as exc:
-                self._consecutive_failures[tool_name] = self._consecutive_failures.get(tool_name, 0) + 1
+                self._record_failure(tool_name)
                 self._record_dlq(
                     tool_name,
                     idempotency_key,
@@ -370,7 +387,7 @@ class SandboxedToolInvoker:
                 if proc.is_alive():
                     proc.kill()
                     proc.join(timeout=1.0)
-                self._consecutive_failures[tool_name] = self._consecutive_failures.get(tool_name, 0) + 1
+                self._record_failure(tool_name)
                 self._record_dlq(tool_name, idempotency_key, "PREEMPTIVE_TIMEOUT", f"Subprocess killed after {timeout_seconds}s.")
                 return ToolInvocationResult(
                     tool_name=tool_name,
@@ -381,7 +398,7 @@ class SandboxedToolInvoker:
                     lifecycle_state=ExecutionLifecycleState.FAILED.value,
                 )
             if q.empty():
-                self._consecutive_failures[tool_name] = self._consecutive_failures.get(tool_name, 0) + 1
+                self._record_failure(tool_name)
                 self._record_dlq(tool_name, idempotency_key, "SUBPROCESS_CRASH", "Worker exited without result.")
                 return ToolInvocationResult(
                     tool_name=tool_name,
@@ -393,7 +410,7 @@ class SandboxedToolInvoker:
                 )
             tag, payload = q.get_nowait()
             if tag == "OK":
-                self._consecutive_failures[tool_name] = 0
+                self._reset_failures(tool_name)
                 res = ToolInvocationResult(
                     tool_name=tool_name,
                     idempotency_key=idempotency_key,
@@ -403,7 +420,7 @@ class SandboxedToolInvoker:
                 )
                 self._store_idempotency(idempotency_key, tool_name, args_digest, res)
                 return res
-            self._consecutive_failures[tool_name] = self._consecutive_failures.get(tool_name, 0) + 1
+            self._record_failure(tool_name)
             self._record_dlq(tool_name, idempotency_key, "SUBPROCESS_ERROR", str(payload))
             return ToolInvocationResult(
                 tool_name=tool_name,
@@ -419,7 +436,7 @@ class SandboxedToolInvoker:
         future = executor.submit(handler, args_copy)
         try:
             output = future.result(timeout=timeout_seconds)
-            self._consecutive_failures[tool_name] = 0
+            self._reset_failures(tool_name)
             res = ToolInvocationResult(
                 tool_name=tool_name,
                 idempotency_key=idempotency_key,
@@ -431,7 +448,7 @@ class SandboxedToolInvoker:
             return res
         except concurrent.futures.TimeoutError:
             future.cancel()
-            self._consecutive_failures[tool_name] = self._consecutive_failures.get(tool_name, 0) + 1
+            self._record_failure(tool_name)
             self._record_dlq(tool_name, idempotency_key, "PREEMPTIVE_TIMEOUT", f"Exceeded {timeout_seconds}s timeout.")
             return ToolInvocationResult(
                 tool_name=tool_name,
@@ -442,7 +459,7 @@ class SandboxedToolInvoker:
                 lifecycle_state=ExecutionLifecycleState.FAILED.value,
             )
         except Exception as exc:  # noqa: BLE001
-            self._consecutive_failures[tool_name] = self._consecutive_failures.get(tool_name, 0) + 1
+            self._record_failure(tool_name)
             self._record_dlq(tool_name, idempotency_key, type(exc).__name__, str(exc))
             return ToolInvocationResult(
                 tool_name=tool_name,
@@ -458,9 +475,10 @@ class SandboxedToolInvoker:
     def _store_idempotency(
         self, key: str, tool_name: str, args_digest: str, result: ToolInvocationResult
     ) -> None:
-        self._idempotency_cache[key] = (tool_name, args_digest, result)
-        while len(self._idempotency_cache) > self._max_idempotency_entries:
-            self._idempotency_cache.popitem(last=False)
+        with self._lock:
+            self._idempotency_cache[key] = (tool_name, args_digest, result)
+            while len(self._idempotency_cache) > self._max_idempotency_entries:
+                self._idempotency_cache.popitem(last=False)
 
 
 @dataclass(frozen=True)
@@ -636,7 +654,11 @@ class ToolChainManager:
                 lifecycle_history=tuple(lifecycle),
             )
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=min(max_workers, len(steps))) as pool:
+        active_steps = [st for st in steps if (st.condition_fn is None or bool(st.condition_fn(results)))]
+        completed_steps: list[ToolChainStep] = []
+        rolled_back: list[str] = []
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(max_workers, max(1, len(active_steps)))) as pool:
             fmap = {
                 pool.submit(
                     self.invoker.invoke,
@@ -646,19 +668,50 @@ class ToolChainManager:
                     idempotency_key=st.idempotency_key,
                     timeout_seconds=st.timeout_seconds,
                 ): st
-                for st in steps
+                for st in active_steps
             }
             for fut in concurrent.futures.as_completed(fmap):
                 st = fmap[fut]
-                res = fut.result()
+                try:
+                    res = fut.result()
+                except Exception as exc:  # noqa: BLE001
+                    res = ToolInvocationResult(
+                        tool_name=st.tool_name,
+                        idempotency_key=st.idempotency_key,
+                        ok=False,
+                        error_code=type(exc).__name__,
+                        error_detail=str(exc),
+                        lifecycle_state=ExecutionLifecycleState.FAILED.value,
+                    )
                 results[st.step_id] = res
-                if not res.ok:
+                if res.ok:
+                    completed_steps.append(st)
+                else:
                     errors.append(f"{st.step_id}({st.tool_name}): {res.error_code} - {res.error_detail}")
+
+        # Compensate completed sibling steps in reverse order on partial parallel failure!
+        if errors and completed_steps:
+            for prev_step in reversed(completed_steps):
+                if prev_step.rollback_handler is not None:
+                    try:
+                        prev_step.rollback_handler(dict(prev_step.arguments), results[prev_step.step_id].output)
+                        rolled_back.append(prev_step.step_id)
+                    except Exception as rb_exc:  # noqa: BLE001
+                        errors.append(f"ROLLBACK_FAILED({prev_step.step_id}): {type(rb_exc).__name__}: {rb_exc}")
+                        self.invoker._record_dlq(
+                            prev_step.tool_name,
+                            f"{prev_step.idempotency_key}:rollback",
+                            "ROLLBACK_FAILURE",
+                            str(rb_exc),
+                        )
 
         ok_count = sum(1 for r in results.values() if r.ok)
         if not errors:
             status = "SUCCESS"
             lifecycle.append(ExecutionLifecycleState.COMPLETED.value)
+        elif rolled_back:
+            status = "ROLLED_BACK"
+            lifecycle.append(ExecutionLifecycleState.FAILED.value)
         elif ok_count > 0:
             status = "PARTIAL_SUCCESS"
             lifecycle.append(ExecutionLifecycleState.PARTIAL.value)
@@ -669,7 +722,7 @@ class ToolChainManager:
         return ToolChainOutcome(
             status=status,
             step_results=results,
-            rolled_back_steps=(),
+            rolled_back_steps=tuple(rolled_back),
             verification_checks={
                 "output_valid": ok_count > 0 and not errors,
                 "success_criteria_met": not errors,

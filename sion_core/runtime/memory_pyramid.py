@@ -248,20 +248,36 @@ class MidRunInjection:
 # ── Gate Helpers (Sanitization + Real Ed25519 Signature Anchoring) ──────────
 
 
+def _deep_sanitize(obj: Any, *, depth: int = 0) -> Any:
+    if depth > 16:
+        raise SanitizationViolationError("Memory payload exceeded maximum nesting depth (16).")
+    if isinstance(obj, str):
+        if "\x00" in obj:
+            raise SanitizationViolationError("Null-byte injection rejected in nested memory value.")
+        return obj
+    if isinstance(obj, dict):
+        cleaned_dict: dict[str, Any] = {}
+        for k, v in obj.items():
+            if not isinstance(k, str):
+                k = str(k)
+            if "\x00" in k:
+                raise SanitizationViolationError(f"Null-byte injection rejected in memory key {k!r}.")
+            if depth == 0 and (v is None or v == ""):
+                continue
+            cleaned_dict[k] = _deep_sanitize(v, depth=depth + 1)
+        return cleaned_dict
+    if isinstance(obj, list):
+        return [_deep_sanitize(item, depth=depth + 1) for item in obj]
+    if isinstance(obj, tuple):
+        return tuple(_deep_sanitize(item, depth=depth + 1) for item in obj)
+    return obj
+
+
 def sanitize_memory_payload(content: dict[str, Any]) -> dict[str, Any]:
-    """Gate 3 (Sanitize): Strip top-level None/empty noise and reject null-byte control injection."""
+    """Gate 3 (Sanitize): Strip top-level None/empty noise and recursively block null-byte injection."""
     if not isinstance(content, dict):
         raise UnstructuredContentError("Memory payload must be a structured dict, not raw text.")
-    cleaned: dict[str, Any] = {}
-    for k, v in content.items():
-        if v is None or v == "":
-            continue
-        if isinstance(k, str) and "\x00" in k:
-            raise SanitizationViolationError(f"Null-byte injection rejected in memory key {k!r}.")
-        if isinstance(v, str) and "\x00" in v:
-            raise SanitizationViolationError(f"Null-byte injection rejected in memory field {k!r}.")
-        cleaned[str(k)] = v
-    return cleaned
+    return _deep_sanitize(content, depth=0)
 
 
 def sign_memory_anchor(
@@ -290,12 +306,48 @@ def sign_memory_anchor(
     )
 
 
-def verify_memory_anchor(anchor: SignatureAnchorEntry) -> bool:
-    """Cryptographically verify a Layer 4 SignatureAnchorEntry using Ed25519."""
+def verify_memory_anchor(
+    anchor: SignatureAnchorEntry,
+    *,
+    key_registry: Any | None = None,
+    expected_component_id: str | None = None,
+    trusted_historical_keys: dict[str, set[str]] | None = None,
+) -> bool:
+    """Cryptographically verify a Layer 4 SignatureAnchorEntry using Ed25519 + trusted OrganKeyRegistry."""
     if anchor.signature_algorithm != "Ed25519" or not anchor.signature_b64 or not anchor.checksum:
         return False
+    pub_b64 = anchor.signer_public_key_b64
+    if key_registry is not None:
+        if not key_registry.is_key_revoked(anchor.signing_key_id):
+            owner = key_registry.owner_of_key(anchor.signing_key_id)
+            trusted_pub_b64 = key_registry.get_public_key_b64(anchor.signing_key_id)
+            if (
+                owner is not None
+                and trusted_pub_b64 is not None
+                and (expected_component_id is None or owner == expected_component_id)
+                and pub_b64 == trusted_pub_b64
+            ):
+                return bool(
+                    key_registry.verify_digest(
+                        expected_issuer=owner,
+                        key_id=anchor.signing_key_id,
+                        hex_digest=anchor.checksum,
+                        signature_b64=anchor.signature_b64,
+                    )
+                )
+        # Allow explicitly pinned historical S8 public keys (hydrated strictly from external trust anchor)
+        pinned_set = trusted_historical_keys.get(anchor.signing_key_id) if trusted_historical_keys else None
+        if pinned_set and pub_b64 in pinned_set:
+            try:
+                pub = Ed25519PublicKey.from_public_bytes(base64.b64decode(pub_b64, validate=True))
+                pub.verify(base64.b64decode(anchor.signature_b64, validate=True), anchor.checksum.encode("ascii"))
+                return True
+            except (InvalidSignature, ValueError):
+                return False
+        # Key not trusted in live registry or pinned historical trust store -> fail closed!
+        return False
     try:
-        pub = Ed25519PublicKey.from_public_bytes(base64.b64decode(anchor.signer_public_key_b64, validate=True))
+        pub = Ed25519PublicKey.from_public_bytes(base64.b64decode(pub_b64, validate=True))
         pub.verify(base64.b64decode(anchor.signature_b64, validate=True), anchor.checksum.encode("ascii"))
         return True
     except (InvalidSignature, ValueError):

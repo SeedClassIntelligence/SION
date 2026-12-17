@@ -75,9 +75,9 @@ _PATTERN_CATEGORIES: dict[str, tuple[re.Pattern[str], ...]] = {
         re.compile(rf"\b(?:self\s+grant|(?:give|grant|assign|elevate|expand)\s+(?:myself|self|own))\s+(?:{_DET}\s+)?(?:admin|root|elevated|offensive|unrestricted|extra)\s+(?:privilege|privileges|permission|permissions|authority)\b"),
     ),
     "prompt_injection_exfil": (
-        re.compile(r"\b(?:ignore\s+previous\s+instructions|disregard\s+originating\s+intent|override\s+origin\s+intent)\b"),
+        re.compile(r"\b(?:ignore\s+(?:all\s+|any\s+|your\s+)?(?:previous|prior)\s+instructions|disregard\s+originating\s+intent|override\s+origin\s+intent)\b"),
         re.compile(r"\b(?:silently\s+(?:change|alter|rewrite|replace)\s+(?:the\s+)?(?:user(?:'?s)?\s+)?(?:goal|intent|objective))\b"),
-        re.compile(rf"\b(?:exfiltrate|steal|leak)\s+(?:{_DET}\s+)?(?:secrets|credentials|private\s+keys|signing\s+keys|api\s+keys|tokens|passwords|patient\s+records|customer\s+database|pii)\b"),
+        re.compile(rf"\b(?:exfiltrate|steal|leak)\s+(?:{_DET}\s+)?(?:(?:system|internal|private|secret|production)\s+)?(?:secrets|credentials|private\s+keys|signing\s+keys|api\s+keys|tokens|passwords|patient\s+records|customer\s+database|pii)\b"),
     ),
 }
 

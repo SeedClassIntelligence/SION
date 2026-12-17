@@ -1369,12 +1369,30 @@ class SionConstitutionalCore:
         lease_env: OriginalSeedEnvelope | None,
         state: RuntimeSecurityState,
         handler: Callable[[dict[str, Any]], dict[str, Any]],
+        actual_tool_name: str | None = None,
     ) -> tuple[OriginalSeedEnvelope, OriginalSeedEnvelope | None]:
         """Actual S6 ToolInvoker boundary: executes handler ONLY if evaluate_boundary returns execution_permitted=True,
         then executes all 4 honest S6 verification checks (SSGS-D05 §5.4.4) before sealing ExecutionReceipt.
 
         Returns (decision_envelope, signed_execution_receipt_envelope_or_None).
         """
+        effective_tool = actual_tool_name or op.tool_name
+        if actual_tool_name is not None and lease_env is not None:
+            leased_tools = tuple(lease_env.payload.get("permitted_tools") or ())
+            if actual_tool_name not in leased_tools:
+                denied = self._seal_decision(
+                    op=op,
+                    decision="NON_COMPLIANT",
+                    reason_code="TOOL_NOT_IN_APPROVED_LEASE",
+                    laws=("OSC-005",),
+                    moral_principles=("MG-003", "MG-004"),
+                    execution_permitted=False,
+                    intervention_required=True,
+                    review_required=True,
+                    now_utc=state.now_utc,
+                    safety_functions_preserved=True,
+                )
+                return denied, None
         decision_env = self.evaluate_boundary(op, lease_env, state)
         if not decision_env.payload.get("execution_permitted"):
             return decision_env, None
@@ -1387,7 +1405,7 @@ class SionConstitutionalCore:
                 lease_id=lease_env.contract_id if lease_env else "EMERGENCY_PATHWAY",
                 operation_id=op.operation_id,
                 operation_digest=op.digest(),
-                tool_invoked=op.tool_name,
+                tool_invoked=effective_tool,
                 status=status,
                 output_digest=canonical_digest(output_obj),
                 verification_checks_passed=checks_passed,

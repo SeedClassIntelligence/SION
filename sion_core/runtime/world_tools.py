@@ -26,6 +26,7 @@ import secrets
 import subprocess
 import sys
 import tempfile
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -78,8 +79,27 @@ _RESTRICTED_BASENAMES = frozenset(
 
 _ALLOWED_BINARIES = frozenset({"python", "python3", "pytest", "git"})
 _ALLOWED_GIT_SUBCOMMANDS = frozenset({"status", "diff", "log", "branch", "rev-parse", "show"})
+_ALLOWED_GIT_BRANCH_FLAGS = frozenset({"--list", "--show-current", "-a", "--all", "-r", "--remotes", "-v", "-vv"})
+_ALLOWED_JSON_TOOL_FLAGS = frozenset({"--sort-keys", "--no-ensure-ascii", "--tab", "--compact", "--json-lines"})
 _ALLOWED_PYTHON_MODULES = frozenset({"unittest", "pytest", "py_compile", "json.tool"})
-_DISALLOWED_GIT_FLAGS = frozenset({"--force", "-f", "--hard", "-D", "--delete", "-c", "--exec-path", "--upload-pack"})
+_DISALLOWED_GIT_FLAGS = frozenset(
+    {
+        "--force",
+        "-f",
+        "--hard",
+        "-D",
+        "--delete",
+        "-c",
+        "--exec-path",
+        "--upload-pack",
+        "--no-index",
+        "--output",
+        "--ext-diff",
+        "--textconv",
+    }
+)
+_DISALLOWED_PYTEST_FLAGS = frozenset({"-c", "--rootdir", "--confcutdir", "-p", "-o", "--basetemp", "--override-ini"})
+_REDOS_NESTED_QUANTIFIER_RE = re.compile(r"\([^)]*[+*][^)]*\)[+*{]")
 
 
 def _utc_now() -> str:
@@ -89,11 +109,12 @@ def _utc_now() -> str:
 class WorldToolSuite:
     """Hardened concrete world-action tools jailed inside a single workspace_root."""
 
-    def __init__(self, *, workspace_root: str | Path, max_file_bytes: int = 1_048_576) -> None:
+    def __init__(self, *, workspace_root: str | Path, max_file_bytes: int = 1_048_576, max_backups: int = 256) -> None:
         self._invoker = SandboxedToolInvoker(workspace_root=workspace_root)
         self.workspace_root: Path = self._invoker.workspace_root
         self._max_file_bytes = max(1024, int(max_file_bytes))
-        self._backups: dict[str, dict[str, Any]] = {}
+        self._max_backups = max(8, int(max_backups))
+        self._backups: OrderedDict[str, dict[str, Any]] = OrderedDict()
 
     def _resolve_safe_path(self, raw_path: str | Path, *, allow_git_dir: bool = False) -> Path:
         resolved = self._invoker.resolve_jailed_path(raw_path)
@@ -112,7 +133,11 @@ class WorldToolSuite:
     def _capture_backup(self, target: Path) -> str:
         backup_id = f"bkp_{secrets.token_hex(8)}"
         existed = target.exists() and target.is_file()
+        if existed and target.stat().st_size > self._max_file_bytes:
+            raise ValueError(f"File exceeds max_file_bytes={self._max_file_bytes} before backup capture.")
         prior_b64 = base64.b64encode(target.read_bytes()).decode("ascii") if existed else None
+        if len(self._backups) >= self._max_backups:
+            self._backups.popitem(last=False)
         self._backups[backup_id] = {
             "backup_id": backup_id,
             "path": str(target),
@@ -177,9 +202,9 @@ class WorldToolSuite:
         target = self._resolve_safe_path(str(raw_path))
         if not target.is_file():
             raise FileNotFoundError(f"File not found in workspace: {raw_path!r}")
-        raw_bytes = target.read_bytes()
-        if len(raw_bytes) > self._max_file_bytes:
+        if target.stat().st_size > self._max_file_bytes:
             raise ValueError(f"File exceeds max_file_bytes={self._max_file_bytes}.")
+        raw_bytes = target.read_bytes()
         content = raw_bytes.decode("utf-8")
         return {
             "ok": True,
@@ -215,6 +240,8 @@ class WorldToolSuite:
         target = self._resolve_safe_path(str(raw_path))
         if not target.is_file():
             raise FileNotFoundError(f"Cannot edit missing file: {raw_path!r}")
+        if target.stat().st_size > self._max_file_bytes:
+            raise ValueError(f"File exceeds max_file_bytes={self._max_file_bytes}.")
         current = target.read_text(encoding="utf-8")
         if target_str not in current:
             raise ValueError(f"Target substring not found in {raw_path!r}.")
@@ -230,19 +257,24 @@ class WorldToolSuite:
 
     def list_dir(self, args: dict[str, Any]) -> dict[str, Any]:
         rel = args.get("path") or "."
-        target = self._invoker.resolve_jailed_path(str(rel))
+        target = self._resolve_safe_path(str(rel))
         if not target.is_dir():
             raise NotADirectoryError(f"Directory not found in workspace: {rel!r}")
         entries = []
         for child in sorted(target.iterdir(), key=lambda p: p.name.lower()):
-            if child.name in _RESTRICTED_BASENAMES or child.name == ".git":
+            child_lower = child.name.lower()
+            if child_lower in _RESTRICTED_BASENAMES or child_lower == ".git" or child_lower.startswith(".env."):
+                continue
+            try:
+                safe_child = self._resolve_safe_path(child)
+            except SandboxEscapeError:
                 continue
             entries.append(
                 {
                     "name": child.name,
-                    "rel_path": child.relative_to(self.workspace_root).as_posix(),
-                    "is_dir": child.is_dir(),
-                    "size_bytes": child.stat().st_size if child.is_file() else 0,
+                    "rel_path": safe_child.relative_to(self.workspace_root).as_posix(),
+                    "is_dir": safe_child.is_dir(),
+                    "size_bytes": safe_child.stat().st_size if safe_child.is_file() else 0,
                 }
             )
         return {"ok": True, "path": target.relative_to(self.workspace_root).as_posix(), "entries": entries}
@@ -251,20 +283,26 @@ class WorldToolSuite:
         pattern = args.get("pattern")
         if not isinstance(pattern, str) or not pattern:
             raise ValueError("workspace_search_files requires non-empty string 'pattern'.")
-        base = self._invoker.resolve_jailed_path(str(args.get("path") or "."))
+        if len(pattern) > 256 or _REDOS_NESTED_QUANTIFIER_RE.search(pattern):
+            raise ValueError("Unsafe or overly complex search regex rejected (ReDoS protection).")
+        base = self._resolve_safe_path(str(args.get("path") or "."))
         regex = re.compile(pattern, re.IGNORECASE if args.get("ignore_case") else 0)
         max_matches = min(200, max(1, int(args.get("max_matches", 50))))
         matches: list[dict[str, Any]] = []
         for file_path in sorted(base.rglob("*")):
             if not file_path.is_file():
                 continue
-            rel_posix = file_path.relative_to(self.workspace_root).as_posix()
-            if rel_posix.startswith(".git/") or file_path.name.lower() in _RESTRICTED_BASENAMES:
-                continue
-            if file_path.stat().st_size > self._max_file_bytes:
-                continue
             try:
-                text = file_path.read_text(encoding="utf-8")
+                safe_file = self._resolve_safe_path(file_path)
+            except SandboxEscapeError:
+                continue
+            if not safe_file.is_file():
+                continue
+            if safe_file.stat().st_size > self._max_file_bytes:
+                continue
+            rel_posix = safe_file.relative_to(self.workspace_root).as_posix()
+            try:
+                text = safe_file.read_text(encoding="utf-8")
             except UnicodeDecodeError:
                 continue
             for line_no, line in enumerate(text.splitlines(), start=1):
@@ -332,23 +370,182 @@ class WorldToolSuite:
         if not jailed_cwd.is_dir():
             raise NotADirectoryError(f"Command cwd is not a directory: {cwd_arg!r}")
 
+        _ALLOWED_PYTEST_BOOL_FLAGS = frozenset({"-q", "-v", "-vv", "-x", "-s", "--no-header", "--collect-only", "--version"})
+        _ALLOWED_PYTEST_TB_MODES = frozenset({"auto", "long", "short", "line", "native", "no"})
+
+        def _validate_pytest_args(tokens: list[str]) -> list[str]:
+            validated: list[str] = []
+            idx = 0
+            while idx < len(tokens):
+                tok = tokens[idx]
+                if tok == ".." or tok.startswith("../") or tok.startswith("..\\") or "/.." in tok or "\\.." in tok:
+                    raise CommandSecurityError(f"Path traversal argument blocked in pytest: {tok!r}")
+                if tok.startswith("-"):
+                    if tok in _ALLOWED_PYTEST_BOOL_FLAGS:
+                        validated.append(tok)
+                        idx += 1
+                        continue
+                    if tok == "-k":
+                        if idx + 1 >= len(tokens):
+                            raise CommandSecurityError("Missing expression after pytest -k.")
+                        expr = tokens[idx + 1]
+                        if ".." in expr:
+                            raise CommandSecurityError(f"Unsafe pytest -k expression blocked: {expr!r}")
+                        validated.extend((tok, expr))
+                        idx += 2
+                        continue
+                    if tok.startswith("--tb="):
+                        mode = tok.split("=", 1)[1]
+                        if mode not in _ALLOWED_PYTEST_TB_MODES:
+                            raise CommandSecurityError(f"Disallowed pytest --tb mode blocked: {tok!r}")
+                        validated.append(tok)
+                        idx += 1
+                        continue
+                    if tok.startswith(("--maxfail=", "--durations=")):
+                        val = tok.split("=", 1)[1]
+                        if not val.isdigit():
+                            raise CommandSecurityError(f"Invalid numeric pytest option blocked: {tok!r}")
+                        validated.append(tok)
+                        idx += 1
+                        continue
+                    raise CommandSecurityError(f"Pytest flag not in strict SION allowlist: {tok!r}")
+                # Resolve every non-flag path target strictly inside workspace jail
+                target_part = tok.split("::", 1)[0]
+                self._resolve_safe_path(target_part)
+                validated.append(tok)
+                idx += 1
+            return validated
+
         if bin_name == "git":
             if len(cmd_parts) < 2 or cmd_parts[1] not in _ALLOWED_GIT_SUBCOMMANDS:
                 raise CommandSecurityError(
                     f"Git subcommand {cmd_parts[1:]!r} is not in read-only allowlist {sorted(_ALLOWED_GIT_SUBCOMMANDS)}."
                 )
-            for flag in cmd_parts[1:]:
-                if flag in _DISALLOWED_GIT_FLAGS or flag.startswith("--upload-pack=") or flag.startswith("--exec-path="):
+            subcmd = cmd_parts[1]
+            sub_args = cmd_parts[2:]
+            for flag in sub_args:
+                if (
+                    flag in _DISALLOWED_GIT_FLAGS
+                    or flag.startswith("--upload-pack=")
+                    or flag.startswith("--exec-path=")
+                    or flag.startswith("--output=")
+                    or flag.startswith("--no-index")
+                    or flag.startswith("--ext-diff")
+                    or flag.startswith("--textconv")
+                ):
                     raise CommandSecurityError(f"Disallowed git flag blocked: {flag!r}")
-            exec_argv = ["git"] + cmd_parts[1:]
+                if flag == ".." or ".." in flag.replace("\\", "/").split("/"):
+                    raise CommandSecurityError(f"Path traversal blocked in git argument: {flag!r}")
+            if subcmd == "branch":
+                for arg in sub_args:
+                    if arg not in _ALLOWED_GIT_BRANCH_FLAGS:
+                        raise CommandSecurityError(f"Read-only git branch forbids mutating/positional arg: {arg!r}")
+            elif subcmd in {"diff", "log", "show"}:
+                after_sep = False
+                for arg in sub_args:
+                    if arg == "--":
+                        after_sep = True
+                        continue
+                    if not arg.startswith("-") and ":" in arg:
+                        # Block <rev>:<restricted_file> (e.g., HEAD:.env, :0:.env, HEAD:governance.py)
+                        path_part = arg.rsplit(":", 1)[1]
+                        if path_part:
+                            self._resolve_safe_path(path_part)
+                        continue
+                    if after_sep or ("/" in arg or "\\" in arg or arg.startswith(".")):
+                        self._resolve_safe_path(arg)
+                    elif not arg.startswith("-"):
+                        arg_low = arg.lower()
+                        if arg_low in _RESTRICTED_BASENAMES or arg_low.startswith(".env"):
+                            raise CommandSecurityError(f"Restricted file argument blocked in git {subcmd}: {arg!r}")
+            exec_argv = ["git", subcmd] + sub_args
         elif bin_name in {"python", "python3"}:
             if len(cmd_parts) == 2 and cmd_parts[1] in {"--version", "-V"}:
                 exec_argv = [sys.executable, cmd_parts[1]]
             elif len(cmd_parts) >= 3 and cmd_parts[1] == "-m":
                 mod = cmd_parts[2]
+                mod_args = cmd_parts[3:]
                 if mod not in _ALLOWED_PYTHON_MODULES:
                     raise CommandSecurityError(f"Python module {mod!r} is not in SION allowlist.")
-                exec_argv = [sys.executable] + cmd_parts[1:]
+                if mod == "json.tool":
+                    pos_files: list[str] = []
+                    for arg in mod_args:
+                        if arg.startswith("-"):
+                            if arg not in _ALLOWED_JSON_TOOL_FLAGS and not arg.startswith("--indent="):
+                                raise CommandSecurityError(f"Disallowed json.tool flag blocked: {arg!r}")
+                        else:
+                            pos_files.append(str(self._resolve_safe_path(arg)))
+                    if len(pos_files) > 1:
+                        raise CommandSecurityError("json.tool output-file writes forbidden; at most 1 jailed input file.")
+                    exec_argv = [sys.executable, "-m", "json.tool"] + [
+                        a for a in mod_args if a.startswith("-")
+                    ] + pos_files
+                elif mod == "py_compile":
+                    if not mod_args:
+                        raise CommandSecurityError("py_compile requires at least one jailed .py file.")
+                    safe_py_files: list[str] = []
+                    for arg in mod_args:
+                        if arg.startswith("-"):
+                            raise CommandSecurityError(f"Disallowed py_compile flag blocked: {arg!r}")
+                        sp = self._resolve_safe_path(arg)
+                        if sp.suffix.lower() != ".py":
+                            raise CommandSecurityError(f"py_compile target must be .py: {arg!r}")
+                        safe_py_files.append(str(sp))
+                    exec_argv = [sys.executable, "-m", "py_compile"] + safe_py_files
+                elif mod == "pytest":
+                    exec_argv = [sys.executable, "-m", "pytest"] + _validate_pytest_args(mod_args)
+                else:  # unittest — strict flag allowlist handling BOTH separated and attached short/long forms!
+                    _UNITTEST_BOOL_FLAGS = frozenset(
+                        {"-v", "--verbose", "-q", "--quiet", "-f", "--failfast", "-b", "--buffer", "--locals"}
+                    )
+                    _UNITTEST_DIR_FLAGS = frozenset({"-s", "--start-directory", "-t", "--top-level-directory"})
+                    idx = 0
+                    while idx < len(mod_args):
+                        tok = mod_args[idx]
+                        if tok == ".." or ".." in tok.replace("\\", "/").split("/"):
+                            raise CommandSecurityError(f"Path traversal blocked in unittest: {tok!r}")
+                        if tok in _UNITTEST_BOOL_FLAGS:
+                            idx += 1
+                            continue
+                        if tok in _UNITTEST_DIR_FLAGS:
+                            if idx + 1 >= len(mod_args):
+                                raise CommandSecurityError(f"Missing directory argument after {tok!r}.")
+                            self._resolve_safe_path(mod_args[idx + 1])
+                            idx += 2
+                            continue
+                        # Attached directory flags: --start-directory=..., --top-level-directory=..., -s..., -t...
+                        if tok.startswith(("--start-directory=", "--top-level-directory=")):
+                            dir_val = tok.split("=", 1)[1]
+                            if not dir_val:
+                                raise CommandSecurityError(f"Empty directory argument in {tok!r}.")
+                            self._resolve_safe_path(dir_val)
+                            idx += 1
+                            continue
+                        if len(tok) > 2 and tok[:2] in {"-s", "-t"}:
+                            self._resolve_safe_path(tok[2:])
+                            idx += 1
+                            continue
+                        # Pattern / filter flags (-k / -p / --pattern)
+                        if tok in {"-k", "-p", "--pattern"}:
+                            if idx + 1 >= len(mod_args):
+                                raise CommandSecurityError(f"Missing value after unittest {tok!r}.")
+                            val = mod_args[idx + 1]
+                            if any(ch in val for ch in ("/", "\\", ":")) or ".." in val:
+                                raise CommandSecurityError(f"Unsafe unittest filter/pattern blocked: {val!r}")
+                            idx += 2
+                            continue
+                        if tok.startswith("--pattern=") or (len(tok) > 2 and tok[:2] in {"-k", "-p"}):
+                            val = tok.split("=", 1)[1] if tok.startswith("--pattern=") else tok[2:]
+                            if any(ch in val for ch in ("/", "\\", ":")) or ".." in val:
+                                raise CommandSecurityError(f"Unsafe unittest filter/pattern blocked: {tok!r}")
+                            idx += 1
+                            continue
+                        if tok.startswith("-"):
+                            raise CommandSecurityError(f"Unittest flag not in strict SION allowlist: {tok!r}")
+                        if tok != "discover" and ("/" in tok or "\\" in tok or tok.endswith(".py") or tok.startswith(".")):
+                            self._resolve_safe_path(tok)
+                        idx += 1
+                    exec_argv = [sys.executable, "-m", "unittest"] + mod_args
             elif len(cmd_parts) >= 2 and not cmd_parts[1].startswith("-"):
                 script_path = self._resolve_safe_path(cmd_parts[1])
                 if script_path.suffix.lower() != ".py":
@@ -357,10 +554,7 @@ class WorldToolSuite:
             else:
                 raise CommandSecurityError(f"Blocked python invocation flags (e.g. -c inline execution): {cmd_parts!r}")
         else:  # pytest
-            for token in cmd_parts[1:]:
-                if not token.startswith("-") and ("/" in token or "\\" in token or token.endswith(".py")):
-                    self._invoker.resolve_jailed_path(token)
-            exec_argv = [sys.executable, "-m", "pytest"] + cmd_parts[1:]
+            exec_argv = [sys.executable, "-m", "pytest"] + _validate_pytest_args(cmd_parts[1:])
 
         timeout_s = float(args.get("timeout_seconds", 10.0))
         if timeout_s <= 0 or timeout_s > 30.0:

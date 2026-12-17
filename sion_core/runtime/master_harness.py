@@ -14,7 +14,9 @@ Embodied Ontology (Founder-Ratified 2026-12-14):
 from __future__ import annotations
 
 import secrets
+import shutil
 import tempfile
+import weakref
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -1011,7 +1013,7 @@ class MasterHarness:
             keys_ok
             and mco_ok
             and not self.seedflow.llm_enabled
-            and self.expert_runtime.bionetiks_adapter.roster_size == 37
+            and self.expert_runtime.bionetiks_adapter.verify_all_mounts()
             and self._core.verify_defense_complex_integrity()
         )
 
@@ -1434,6 +1436,46 @@ class MasterHarness:
                 )
                 reentries.append(re_env)
 
+    def issue_governed_registry_access(
+        self,
+        *,
+        mission_id: str,
+        requester_harness: str,
+        allowed_operations: tuple[str, ...],
+        parent_sig_id: str,
+        creator_attribution: OriginalSeedCreatorAttribution,
+        now_utc: str | None = None,
+        expires_at: str | None = None,
+    ) -> HarnessContractEnvelope:
+        """Public H00/H01-governed RegistryAccessAuthorization issuer (zero external private _signer access)."""
+        if self._core.guardian.is_contained(H05_CSS_REGISTRY_COMPONENT) or self._core.guardian.is_contained(requester_harness):
+            raise HarnessContractError(
+                f"H01 Governance blocked CSS Registry access: component contained ({requester_harness})."
+            )
+        resolved_now, resolved_exp = _resolve_utc_window(now_utc, expires_at)
+        auth_id = f"reg_gov_{secrets.token_hex(6)}"
+        auth = RegistryAccessAuthorization(
+            authorization_id=auth_id,
+            requester_harness=requester_harness,
+            allowed_operations=tuple(allowed_operations),
+            issued_at=resolved_now,
+            expires_at=resolved_exp,
+        )
+        return seal_harness_contract(
+            contract_id=auth_id,
+            payload_obj=auth,
+            sig_stage="SIG-TRANSITION",
+            sig_id=f"REG:{auth_id}",
+            parent_sig_id=parent_sig_id,
+            mission_id=mission_id,
+            target_component_id=H05_CSS_REGISTRY_COMPONENT,
+            constitution_version=self._core.doctrine.constitution_version,
+            policy_digest=self._core.doctrine.policy_digest,
+            issued_at=resolved_now,
+            creator_attribution=creator_attribution,
+            signer=self._signer,
+        )
+
     def _issue_registry_access(
         self,
         *,
@@ -1663,9 +1705,11 @@ class MasterHarness:
         # ── Living SRT-1 Continuity Stream + Memory Pyramid Lifecycle A (Pre-Run Injection) ──
         srt1_stream_id = self.srt1.create_continuity_stream(title=mission_id)
         s0_locked = str(s0_env.payload["locked_intent"]).replace("\n", " ").strip()
-        s0_lines = [f"INTENT: {s0_locked}"]
+        # SRT-1 reflection parser splits on '|'; preserve full clarified intent verbatim without truncation
+        s0_srt1_intent = s0_locked.replace(" | ", " - ").replace("|", " - ")
+        s0_lines = [f"INTENT: {s0_srt1_intent}"]
         for con in submission.constraints:
-            c_txt = str(con).replace("\n", " ").strip()
+            c_txt = str(con).replace("\n", " ").replace("|", " - ").strip()
             if c_txt:
                 s0_lines.append(f"CONSTRAINT: {c_txt}")
         self.srt1.observe_continuity_event(
@@ -1685,6 +1729,19 @@ class MasterHarness:
             query=s0_locked,
             constraints=submission.constraints,
         ).to_dict()
+        # Feed any recalled prior constraints from Memory Pyramid pre-run injection into live SRT-1 stream awareness
+        recalled_constraints = [
+            str(c).replace("\n", " ").strip()
+            for c in (pre_run_inj_dict.get("constraints_enforced") or ())
+            if str(c).strip() and str(c).strip() not in set(submission.constraints)
+        ]
+        if recalled_constraints:
+            self.srt1.observe_continuity_event(
+                srt1_stream_id,
+                "\n".join(f"CONSTRAINT: {c}" for c in recalled_constraints),
+                source_type="SYSTEM_EVENT",
+                external_source_id=f"pre_run_injection:{mission_id}",
+            )
 
         try:
             if entry_hard_blocked:
@@ -2197,54 +2254,71 @@ class MasterHarness:
                                 ).to_dict()
                             )
 
-                        # ── S6: SION Executor -> ToolInvoker -> Verified Delivery ─
-                        visited.append("S6")
-                        s6_outcome_env, s6_receipt_envelopes = self._invoke_with_bounded_recovery(
-                            mission_id=mission_id,
-                            state="S6",
-                            component_id=H08_EXECUTION_COMPONENT,
-                            input_contract_id=s4_env.contract_id,
-                            input_sig_id=s4_env.sig_id,
-                            fn=lambda: self.executor.execute(
-                                s4_env,
-                                operation_intent=exec_op,
-                                lease_envelope=s5_lease_env,
+                        if h3.payload.get("action_directive") == "INTERRUPT":
+                            mission_status = "BLOCKED_BY_SRT1_INTERRUPT"
+                            interrupt_notes = str(h3.payload.get("notes") or "SRT-1 MID_EXECUTION continuity interrupt")
+                            user_response = (
+                                f"SION SRT-1 interrupted S6 execution for mission {mission_id} at MID_EXECUTION: "
+                                f"{interrupt_notes} (S6 blocked; Original Seed attribution preserved: {attribution.origin_seed_id})."
+                            )
+                            self._emit_observation(
+                                mission_id=mission_id,
+                                state="S6",
+                                source_component=S7_SRT1_COMPONENT,
+                                event_kind="SRT1_MID_EXECUTION_INTERRUPT",
+                                sig_id=h3.sig_id,
+                                now_utc=now_utc,
+                                metrics={"interrupted": True, "notes": interrupt_notes},
+                            )
+                        else:
+                            # ── S6: SION Executor -> ToolInvoker -> Verified Delivery ─
+                            visited.append("S6")
+                            s6_outcome_env, s6_receipt_envelopes = self._invoke_with_bounded_recovery(
+                                mission_id=mission_id,
+                                state="S6",
+                                component_id=H08_EXECUTION_COMPONENT,
+                                input_contract_id=s4_env.contract_id,
+                                input_sig_id=s4_env.sig_id,
+                                fn=lambda: self.executor.execute(
+                                    s4_env,
+                                    operation_intent=exec_op,
+                                    lease_envelope=s5_lease_env,
+                                    security_state=state,
+                                    creator_attribution=attribution,
+                                    now_utc=now_utc,
+                                ),
                                 security_state=state,
                                 creator_attribution=attribution,
                                 now_utc=now_utc,
-                            ),
-                            security_state=state,
-                            creator_attribution=attribution,
-                            now_utc=now_utc,
-                            activations=activations,
-                            completions=completions,
-                            gov_exchanges=gov_exchanges,
-                            reentries=reentries,
-                            failures=failures,
-                        )
-                        sig_chain.append(s6_outcome_env.sig_id)
-                        stage_envelopes.append(s6_outcome_env)
-                        user_response = str(s6_outcome_env.payload["user_response"])
-                        s6_st = str(s6_outcome_env.payload["status"])
-                        if s6_st == "SUCCESS":
-                            mission_status = "COMPLETED"
-                        elif s6_st == "ROLLED_BACK":
-                            mission_status = "ROLLED_BACK"
-                        elif s6_st == "BLOCKED_BY_S5":
-                            mission_status = "BLOCKED_AT_S5"
-                        elif s6_st == "PARTIAL_SUCCESS":
-                            mission_status = "PARTIAL_SUCCESS"
-                        else:
-                            mission_status = "FAILED_S6"
-                        self._emit_observation(
-                            mission_id=mission_id,
-                            state="S6",
-                            source_component=H08_EXECUTION_COMPONENT,
-                            event_kind="S6_EXECUTION_DELIVERED",
-                            sig_id=s6_outcome_env.sig_id,
-                            now_utc=now_utc,
-                            metrics={"status": s6_st},
-                        )
+                                activations=activations,
+                                completions=completions,
+                                gov_exchanges=gov_exchanges,
+                                reentries=reentries,
+                                failures=failures,
+                            )
+                            sig_chain.append(s6_outcome_env.sig_id)
+                            stage_envelopes.append(s6_outcome_env)
+                            user_response = str(s6_outcome_env.payload["user_response"])
+                            s6_st = str(s6_outcome_env.payload["status"])
+                            if s6_st == "SUCCESS":
+                                mission_status = "COMPLETED"
+                            elif s6_st == "ROLLED_BACK":
+                                mission_status = "ROLLED_BACK"
+                            elif s6_st == "BLOCKED_BY_S5":
+                                mission_status = "BLOCKED_AT_S5"
+                            elif s6_st == "PARTIAL_SUCCESS":
+                                mission_status = "PARTIAL_SUCCESS"
+                            else:
+                                mission_status = "FAILED_S6"
+                            self._emit_observation(
+                                mission_id=mission_id,
+                                state="S6",
+                                source_component=H08_EXECUTION_COMPONENT,
+                                event_kind="S6_EXECUTION_DELIVERED",
+                                sig_id=s6_outcome_env.sig_id,
+                                now_utc=now_utc,
+                                metrics={"status": s6_st},
+                            )
         except Exception as exc:  # noqa: BLE001
             # Fail-closed containment after bounded recovery exhaustion (never mask constitutional errors!)
             if isinstance(exc, (HarnessContractError, StateTransitionViolationError)):
@@ -2592,9 +2666,13 @@ class SionOrganism:
         if workspace_root is None:
             self._ephemeral_sandbox_root: Path | None = Path(tempfile.mkdtemp(prefix="sion_sandbox_"))
             effective_workspace: Path = self._ephemeral_sandbox_root
+            self._sandbox_finalizer: weakref.finalize | None = weakref.finalize(
+                self, shutil.rmtree, str(self._ephemeral_sandbox_root), True
+            )
         else:
             self._ephemeral_sandbox_root = None
             effective_workspace = Path(workspace_root)
+            self._sandbox_finalizer = None
         self.workspace_root: Path = effective_workspace
 
         sandbox_invoker = SandboxedToolInvoker(workspace_root=effective_workspace)
@@ -2629,8 +2707,12 @@ class SionOrganism:
         return self.harness.plug_seedflow_processor(processor)
 
     def close(self) -> None:
-        """Release living SRT-1 database handles cleanly."""
+        """Release living SRT-1 database handles and clean up ephemeral sandbox directory."""
         self.harness.srt1.close()
+        if self._sandbox_finalizer is not None and self._sandbox_finalizer.alive:
+            self._sandbox_finalizer()
+        elif self._ephemeral_sandbox_root is not None:
+            shutil.rmtree(self._ephemeral_sandbox_root, ignore_errors=True)
 
     def __enter__(self) -> "SionOrganism":
         return self

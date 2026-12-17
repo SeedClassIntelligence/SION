@@ -42,6 +42,7 @@ from sion_core.runtime.master_harness import (
     SionOrganism,
     _resolve_utc_window,
 )
+from sion_core.runtime.memory_pyramid import SignatureAnchorEntry, verify_memory_anchor
 from sion_core.runtime.seedflow_greeter import generate_greeter_qa, synthesize_structured_intent_from_qa
 from sion_core.runtime.seedflow_kernel import CognitiveKernelContext
 from sion_core.runtime.seedflow_p1_intent import DeepIntentGoalMotivationEngine
@@ -370,6 +371,25 @@ class SionSQLiteWALStore:
             pub.verify(base64.b64decode(signature_b64, validate=True), hex_digest.encode("ascii"))
         except (InvalidSignature, ValueError) as exc:
             raise StorageIntegrityError(f"Ed25519 verification failed for key {key_id!r}: {exc}") from exc
+
+    def get_pinned_component_public_keys(self, component_id: str) -> dict[str, set[str]]:
+        """Return `{base_key_id: {public_key_b64, ...}}` for keys pinned to `component_id`."""
+        trust_map = self._load_trust_anchor_map()
+        out: dict[str, set[str]] = {}
+        if trust_map is not None:
+            for scoped_id, (comp_id, pub_b64) in trust_map.items():
+                if comp_id == component_id:
+                    base_kid = scoped_id.split("#", 1)[0]
+                    out.setdefault(base_kid, set()).add(pub_b64)
+            return out
+        rows = self._conn.execute(
+            "SELECT key_id, public_key_b64 FROM organ_public_keys WHERE component_id = ?",
+            (component_id,),
+        ).fetchall()
+        for r in rows:
+            base_kid = str(r["key_id"]).split("#", 1)[0]
+            out.setdefault(base_kid, set()).add(str(r["public_key_b64"]))
+        return out
 
     # ── Evidence Ledger (Atomic BEGIN IMMEDIATE Hash-Chained + Signed) ───────
 
@@ -722,7 +742,7 @@ class SionSessionEngine:
             self.hydrate_organism()
 
     def persist_security_state(self, *, now_utc: str | None = None) -> None:
-        """Persist signed constitutional containment & lease revocation state for cold-restart survival."""
+        """Persist signed constitutional containment, lease revocation, and used unlock nonces for cold-restart survival."""
         resolved_now, _ = _resolve_utc_window(now_utc, None)
         self.store.save_memory_record(
             memory_id="security_state_snapshot",
@@ -731,6 +751,7 @@ class SionSessionEngine:
             record={
                 "contained_components": sorted(self.organism.core.contained_components),
                 "revoked_leases": sorted(self.organism.core.revoked_leases),
+                "used_unlock_nonces": sorted(self.organism.core.used_unlock_nonces),
                 "recorded_at": resolved_now,
             },
             recorded_at=resolved_now,
@@ -754,18 +775,33 @@ class SionSessionEngine:
         griot_rows = self.store.load_and_verify_memory("GRIOT")
         lineage_entry_rows = self.store.load_and_verify_memory("LINEAGE_ENTRY")
         sig_anchor_rows = self.store.load_and_verify_memory("SIGNATURE_ANCHOR")
+        pinned_s8_keys = self.store.get_pinned_component_public_keys(S8_MEMORY_COMPONENT)
+        # Cryptographically verify every hydrated Layer 4 SignatureAnchorEntry against trusted S8 keys!
+        for anc_dict in sig_anchor_rows:
+            anc_obj = SignatureAnchorEntry.from_dict(anc_dict)
+            if not verify_memory_anchor(
+                anc_obj,
+                key_registry=self.organism.core.key_registry,
+                expected_component_id=S8_MEMORY_COMPONENT,
+                trusted_historical_keys=pinned_s8_keys,
+            ):
+                raise StorageIntegrityError(
+                    f"Hydrated SignatureAnchorEntry failed Ed25519 trust verification: {anc_obj.anchor_id!r}"
+                )
         self.organism.harness.memory.hydrate_from_verified_records(
             regenerative=regen_rows,
             lineage=lin_rows,
             griot=griot_rows,
             lineage_entries=lineage_entry_rows,
             signature_anchors=sig_anchor_rows,
+            trusted_historical_s8_keys=pinned_s8_keys,
         )
 
         # Restore persisted security state (mutating shared sets in place so Guardian sees them!)
         sec_rows = self.store.load_and_verify_memory("SECURITY_STATE")
         contained_restored = 0
         revoked_restored = 0
+        nonces_restored = 0
         for sec in sec_rows:
             for comp in sec.get("contained_components") or ():
                 if str(comp) not in self.organism.core.contained_components:
@@ -775,6 +811,10 @@ class SionSessionEngine:
                 if str(lid) not in self.organism.core.revoked_leases:
                     self.organism.core.revoked_leases.add(str(lid))
                     revoked_restored += 1
+            for nonce in sec.get("used_unlock_nonces") or ():
+                if str(nonce) not in self.organism.core.used_unlock_nonces:
+                    self.organism.core.used_unlock_nonces.add(str(nonce))
+                    nonces_restored += 1
 
         # Restore verified B01-B09 constitutional ledger records on cold boot
         ledger_entries = self.store.load_and_verify_ledger()
@@ -798,6 +838,7 @@ class SionSessionEngine:
             "griot_records_restored": len(griot_rows),
             "contained_components_restored": contained_restored,
             "revoked_leases_restored": revoked_restored,
+            "used_unlock_nonces_restored": nonces_restored,
             "ledger_records_restored": ledger_restored,
         }
 
@@ -846,10 +887,14 @@ class SionSessionEngine:
         return len(p1.user_declared_gaps) > 0
 
     def _needs_human_approval(self, submission: IntakeSubmission) -> bool:
-        return (
-            submission.human_approval_ref is None
-            and (submission.authority_class in {"A3", "A4"} or submission.risk_tier in {"High", "Critical"})
-        )
+        if submission.human_approval_ref is not None:
+            return False
+        effective_auth = submission.authority_class
+        if submission.requested_tool:
+            reg_tool = self.organism.harness.tool_registry.get(submission.requested_tool)
+            if reg_tool is not None and reg_tool.authority_class in {"A3", "A4"}:
+                effective_auth = reg_tool.authority_class
+        return effective_auth in {"A3", "A4"} or submission.risk_tier in {"High", "Critical"}
 
     def _persist_mission_artifacts(
         self,
@@ -1036,8 +1081,13 @@ class SionSessionEngine:
         )
         sub_dict = asdict(submission)
 
+        # Constitutional Pre-Screen: FORBIDDEN inputs must NEVER pause for user Q&A or human approval —
+        # route directly to SION Entry Governance (B06-B09) for immediate fail-closed block & ledger recording!
+        intake_class = self.organism.harness.intake.classify_precognitive_intake(submission.raw_input, submission)
+        is_forbidden = intake_class == "FORBIDDEN"
+
         # Pause Path 1: WAITING_FOR_USER (Greeter Q&A needed)
-        if self._needs_greeter_qa(submission.raw_input, force_qa=require_greeter_qa) and not submission.clarification_answers:
+        if not is_forbidden and self._needs_greeter_qa(submission.raw_input, force_qa=require_greeter_qa) and not submission.clarification_answers:
             qa_plan = generate_greeter_qa(submission.raw_input)
             sess = SessionRecord(
                 session_id=session_id,
@@ -1077,7 +1127,7 @@ class SionSessionEngine:
             return sess, None
 
         # Pause Path 2: WAITING_FOR_APPROVAL (A3/A4 or High/Critical without human approval ref)
-        if self._needs_human_approval(submission):
+        if not is_forbidden and self._needs_human_approval(submission):
             sess = SessionRecord(
                 session_id=session_id,
                 mission_id=mission_id,
@@ -1185,7 +1235,11 @@ class SionSessionEngine:
             license_terms=sd.get("license_terms"),
         )
 
-        if self._needs_human_approval(resumed_sub):
+        resumed_combined = f"{prev.raw_input} {' '.join(qa_tuple)}"
+        resumed_forbidden = (
+            self.organism.harness.intake.classify_precognitive_intake(resumed_combined, resumed_sub) == "FORBIDDEN"
+        )
+        if not resumed_forbidden and self._needs_human_approval(resumed_sub):
             updated = SessionRecord(
                 session_id=prev.session_id,
                 mission_id=prev.mission_id,
@@ -1205,6 +1259,28 @@ class SionSessionEngine:
                 updated_at=now_utc,
             )
             self.store.save_session(updated, self._master_signer)
+            rsst = self._emit_session_state_contract(
+                session_id=prev.session_id,
+                mission_id=prev.mission_id,
+                status="WAITING_FOR_APPROVAL",
+                current_state="S5",
+                creator_attribution=orig_attr,
+                now_utc=now_utc,
+                pending_prompt="Human sovereign approval required for elevated authority/risk.",
+            )
+            self.store.append_ledger_entry(
+                {
+                    "event": "SESSION_PAUSED_WAITING_FOR_APPROVAL",
+                    "session_id": prev.session_id,
+                    "mission_id": prev.mission_id,
+                    "origin_seed_id": orig_attr.origin_seed_id,
+                    "authority_class": resumed_sub.authority_class,
+                    "risk_tier": resumed_sub.risk_tier,
+                    "session_state_contract": rsst,
+                    "recorded_at": now_utc,
+                },
+                self._master_signer,
+            )
             return updated, None
 
         res = self.organism.process_mission(

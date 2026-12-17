@@ -192,23 +192,24 @@ class CSSRegistryHarness:
         if required_op not in allowed_ops:
             raise HarnessContractError(f"H05 CSS Registry authorization lacks {required_op!r} permission.")
 
-        # Enforce RegistryAccessAuthorization expiry strictly!
-        expires_at = str(auth_envelope.payload.get("expires_at") or "")
-        check_time = now_utc or str(auth_envelope.payload.get("issued_at") or "")
-        if expires_at and check_time:
-            try:
-                exp_dt = datetime.fromisoformat(expires_at.replace("Z", "+00:00"))
-                now_dt = datetime.fromisoformat(check_time.replace("Z", "+00:00"))
-            except ValueError as exc:
-                raise HarnessContractError(f"H05 CSS Registry malformed authorization timestamp: {exc}") from exc
-            if exp_dt.tzinfo is None:
-                exp_dt = exp_dt.replace(tzinfo=timezone.utc)
-            if now_dt.tzinfo is None:
-                now_dt = now_dt.replace(tzinfo=timezone.utc)
-            if now_dt > exp_dt:
-                raise HarnessContractError(
-                    f"H05 CSS Registry denied expired RegistryAccessAuthorization ({expires_at} < {check_time})."
-                )
+        # Enforce RegistryAccessAuthorization expiry strictly (fail closed on missing expires_at or omitted now_utc)!
+        expires_at = str(auth_envelope.payload.get("expires_at") or "").strip()
+        if not expires_at:
+            raise HarnessContractError("H05 CSS Registry denied RegistryAccessAuthorization missing expires_at.")
+        check_time = (now_utc or "").strip() or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        try:
+            exp_dt = datetime.fromisoformat(expires_at.replace("Z", "+00:00"))
+            now_dt = datetime.fromisoformat(check_time.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise HarnessContractError(f"H05 CSS Registry malformed authorization timestamp: {exc}") from exc
+        if exp_dt.tzinfo is None:
+            exp_dt = exp_dt.replace(tzinfo=timezone.utc)
+        if now_dt.tzinfo is None:
+            now_dt = now_dt.replace(tzinfo=timezone.utc)
+        if now_dt > exp_dt:
+            raise HarnessContractError(
+                f"H05 CSS Registry denied expired RegistryAccessAuthorization ({expires_at} < {check_time})."
+            )
 
     def seed_certified_module(self, module: ModularCompetenceRecord) -> None:
         """Bootstrap pre-certified ACTIVE modules during initialization."""
