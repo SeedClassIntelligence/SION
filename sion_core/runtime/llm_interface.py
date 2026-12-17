@@ -39,6 +39,8 @@ class ExternalLLMRequest:
     structured_substrate: dict[str, Any]
     origin_seed_id: str
     constraints: tuple[str, ...] = ()
+    messages: tuple[dict[str, Any], ...] = ()
+    system_prompt: str | None = None
 
 
 @dataclass(frozen=True)

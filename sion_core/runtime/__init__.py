@@ -80,6 +80,14 @@ from sion_core.runtime.expert_runtime import (
     ExpertConsultationSession,
     ExpertRuntimeOrgan,
 )
+from sion_core.runtime.autonomous_agent import (
+    DEFAULT_TOOL_PARAMETER_SCHEMAS,
+    AgentStepRecord,
+    AgentThreadState,
+    AgentTurnResult,
+    SionAutonomousAgent,
+    ToolCallProposal,
+)
 from sion_core.runtime.interactive_loop import SionInteractiveLoop
 from sion_core.runtime.execution_engine import (
     B11ProductEnforcementBoundary,
@@ -97,6 +105,7 @@ from sion_core.runtime.llm_connectors import (
     OllamaConnector,
     OpenAICompatibleConnector,
     XAIConnector,
+    build_llm_connector,
 )
 from sion_core.runtime.llm_interface import (
     AgnosticLLMInterface,
@@ -189,6 +198,9 @@ __all__ = [
     "ACESRMEngine",
     "ALL_RUNTIME_HARNESS_COMPONENTS",
     "ATTRIBUTION_POLICY_NON_STRIPPABLE",
+    "AgentStepRecord",
+    "AgentThreadState",
+    "AgentTurnResult",
     "AgnosticLLMInterface",
     "AnthropicConnector",
     "AttributionViolationError",
@@ -207,6 +219,7 @@ __all__ = [
     "CANONICAL_V2_26_SECTION_IDS",
     "CSSContextPacket",
     "CSSRegistryHarness",
+    "DEFAULT_TOOL_PARAMETER_SCHEMAS",
     "CognitiveHandoffPackage",
     "CommandSecurityError",
     "ConsultationTurn",
@@ -303,6 +316,7 @@ __all__ = [
     "SeedLinkOrgan",
     "SessionRecord",
     "SignatureAnchorEntry",
+    "SionAutonomousAgent",
     "SionExecutorOrgan",
     "SionIntakeOrgan",
     "SionInteractiveLoop",
@@ -313,6 +327,7 @@ __all__ = [
     "StorageIntegrityError",
     "ToolChainManager",
     "ToolChainStep",
+    "ToolCallProposal",
     "ToolEligibilityRecord",
     "ToolRegistry",
     "UnifiedIntelligencePackage",
@@ -322,6 +337,7 @@ __all__ = [
     "WorldToolSuite",
     "XAIConnector",
     "build_creator_attribution",
+    "build_llm_connector",
     "compute_execution_plan_digest",
     "evaluate_tool_eligibility",
     "register_default_world_tools",

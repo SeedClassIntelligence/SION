@@ -45,9 +45,10 @@ def check_push(model: Model, draft: str) -> dict | None:
                 break
 
     # 2. a governing constraint is about to be ignored: "never X" while a clause in the draft affirmatively does X
+    # Split on commas, colons-before-space, and sentence boundaries (including `.Cap`) while preserving filenames & URLs.
     clauses = [
         cl.strip()
-        for cl in re.split(r"[.!?\n;]+|,\s*(?=(?:i|we|they|you|let|it|will|shall|can|should)\b)", draft, flags=re.I)
+        for cl in re.split(r"(?:[!?;\n,]+|:(?=\s|$)|\.(?=\s|$|[A-Z]))", draft)
         if cl.strip()
     ]
     for c in proj["active_constraints"]:

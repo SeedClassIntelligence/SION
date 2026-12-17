@@ -424,6 +424,9 @@ class ToolRegistry:
     def get(self, tool_name: str) -> RegisteredTool | None:
         return self._tools.get(tool_name)
 
+    def all_tools(self) -> tuple[RegisteredTool, ...]:
+        return tuple(self._tools[k] for k in sorted(self._tools.keys()))
+
     @property
     def tool_names(self) -> tuple[str, ...]:
         return tuple(sorted(self._tools.keys()))
@@ -1030,19 +1033,9 @@ class SRT1ReflectionOrgan:
         norm_out = normalize_signal_text(llm_output)
         if not norm_out or len(norm_out) < 12:
             return False, "SRT1_EMPTY_OR_DEGENERATE_OUTPUT"
-        anchor = IntentAnchorGuard.lock(raw_input)
-        ok_fid, fid_reason = anchor.verify_fidelity(norm_out)
-        if not ok_fid:
-            lower_out = norm_out.lower()
-            hits = sum(1 for tok in anchor.anchor_tokens if tok in lower_out)
-            if (hits / max(1, len(anchor.anchor_tokens))) < 0.25:
-                return False, f"SRT1_INTENT_CONTINUITY_DRIFT:{fid_reason}"
-        try:
-            creator_attribution.validate()
-        except Exception as exc:  # noqa: BLE001
-            return False, f"SRT1_ATTRIBUTION_INVALID:{exc}"
 
-        # Live SRT-1 push check against active continuity stream (catches SUPERSEDED_RESURFACED & CONSTRAINT_AT_RISK!)
+        # CRITICAL: Run live SRT-1 push check FIRST (unconditionally!) before lexical overlap early-return,
+        # so SUPERSEDED_RESURFACED & CONSTRAINT_AT_RISK can NEVER be bypassed by low-overlap tool calls!
         if stream_id:
             try:
                 push_pkt = self._engine.check_push(stream_id, norm_out)
@@ -1056,6 +1049,19 @@ class SRT1ReflectionOrgan:
                         return False, f"SRT1_PUSH_CONTINUITY_VIOLATION:{','.join(blocking)}"
             except KeyError:
                 pass
+
+        anchor = IntentAnchorGuard.lock(raw_input)
+        ok_fid, fid_reason = anchor.verify_fidelity(norm_out)
+        if not ok_fid:
+            lower_out = norm_out.lower()
+            hits = sum(1 for tok in anchor.anchor_tokens if tok in lower_out)
+            if (hits / max(1, len(anchor.anchor_tokens))) < 0.25:
+                return False, f"SRT1_INTENT_CONTINUITY_DRIFT:{fid_reason}"
+        try:
+            creator_attribution.validate()
+        except Exception as exc:  # noqa: BLE001
+            return False, f"SRT1_ATTRIBUTION_INVALID:{exc}"
+
         return True, "SRT1_CONTINUITY_VERIFIED"
 
     def reflect(

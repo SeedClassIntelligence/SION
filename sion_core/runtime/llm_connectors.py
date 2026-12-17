@@ -143,6 +143,8 @@ def default_urllib_json_transport(
 
 
 def _build_governed_system_prompt(request: ExternalLLMRequest) -> str:
+    if request.system_prompt and request.system_prompt.strip():
+        return request.system_prompt.strip()
     constraints = "; ".join(request.constraints) if request.constraints else "preserve truth and non-strippable attribution"
     return (
         "You are an external language organ operating strictly beneath SION's Sovereign Constitution and "
@@ -154,6 +156,34 @@ def _build_governed_system_prompt(request: ExternalLLMRequest) -> str:
 def _build_governed_user_prompt(request: ExternalLLMRequest) -> str:
     substrate_json = json.dumps(request.structured_substrate, sort_keys=True, ensure_ascii=False)[:4000]
     return f"Locked Mission Intent:\n{request.raw_input}\n\nSeedFlow Structured Substrate:\n{substrate_json}"
+
+
+def _build_chat_messages(request: ExternalLLMRequest) -> list[dict[str, str]]:
+    """Build normalized alternating multi-turn role/content messages (starting with 'user', coalescing adjacent same roles)."""
+    if request.messages:
+        raw_msgs: list[dict[str, str]] = []
+        for m in request.messages:
+            if not isinstance(m, dict):
+                continue
+            role = str(m.get("role") or "user").strip().lower()
+            if role not in {"user", "assistant"}:
+                role = "user"
+            content = str(m.get("content") or "")
+            if content:
+                raw_msgs.append({"role": role, "content": content})
+        # Drop any leading assistant messages so Anthropic/Gemini strict user-first rule always holds
+        while raw_msgs and raw_msgs[0]["role"] != "user":
+            raw_msgs.pop(0)
+        # Coalesce adjacent same-role messages cleanly
+        coalesced: list[dict[str, str]] = []
+        for msg in raw_msgs:
+            if coalesced and coalesced[-1]["role"] == msg["role"]:
+                coalesced[-1]["content"] = f"{coalesced[-1]['content']}\n\n{msg['content']}"
+            else:
+                coalesced.append(msg)
+        if coalesced:
+            return coalesced
+    return [{"role": "user", "content": _build_governed_user_prompt(request)}]
 
 
 class _BaseHTTPConnector:
@@ -240,10 +270,8 @@ class OpenAICompatibleConnector(_BaseHTTPConnector):
             "model": self.model_name,
             "max_tokens": self.max_tokens,
             "temperature": 0.2,
-            "messages": [
-                {"role": "system", "content": _build_governed_system_prompt(request)},
-                {"role": "user", "content": _build_governed_user_prompt(request)},
-            ],
+            "messages": [{"role": "system", "content": _build_governed_system_prompt(request)}]
+            + _build_chat_messages(request),
         }
         data = self._post_json(url, headers, body)
         choices = data.get("choices") or []
@@ -327,7 +355,7 @@ class AnthropicConnector(_BaseHTTPConnector):
             "model": self.model_name,
             "max_tokens": self.max_tokens,
             "system": _build_governed_system_prompt(request),
-            "messages": [{"role": "user", "content": _build_governed_user_prompt(request)}],
+            "messages": _build_chat_messages(request),
         }
         data = self._post_json(url, headers, body)
         blocks = data.get("content") or []
@@ -371,9 +399,16 @@ class GeminiConnector(_BaseHTTPConnector):
         safe_model = urllib.parse.quote(self.model_name, safe="-_.")
         url = f"{self.base_url}/v1beta/models/{safe_model}:generateContent"
         headers = {"x-goog-api-key": str(self._api_key)}
+        gemini_contents = [
+            {
+                "role": "model" if m["role"] == "assistant" else "user",
+                "parts": [{"text": m["content"]}],
+            }
+            for m in _build_chat_messages(request)
+        ]
         body = {
             "systemInstruction": {"parts": [{"text": _build_governed_system_prompt(request)}]},
-            "contents": [{"role": "user", "parts": [{"text": _build_governed_user_prompt(request)}]}],
+            "contents": gemini_contents,
             "generationConfig": {"maxOutputTokens": self.max_tokens, "temperature": 0.2},
         }
         data = self._post_json(url, headers, body)
@@ -424,10 +459,8 @@ class OllamaConnector(_BaseHTTPConnector):
             "model": self.model_name,
             "stream": False,
             "options": {"num_predict": self.max_tokens, "temperature": 0.2},
-            "messages": [
-                {"role": "system", "content": _build_governed_system_prompt(request)},
-                {"role": "user", "content": _build_governed_user_prompt(request)},
-            ],
+            "messages": [{"role": "system", "content": _build_governed_system_prompt(request)}]
+            + _build_chat_messages(request),
         }
         data = self._post_json(url, {}, body)
         msg = data.get("message") or {}
@@ -440,6 +473,59 @@ class OllamaConnector(_BaseHTTPConnector):
         )
 
 
+def build_llm_connector(
+    provider: str,
+    *,
+    model_name: str | None = None,
+    base_url: str | None = None,
+    api_key: str | None = None,
+    api_key_env: str | None = None,
+    timeout_seconds: float = 45.0,
+    max_tokens: int = 2048,
+    http_transport: HTTPTransportFn | None = None,
+) -> _BaseHTTPConnector:
+    """Factory creating an opt-in HTTPS/loopback connector for one of SION's 5 supported LLM providers."""
+    norm = (provider or "").strip().lower()
+    kwargs: dict[str, Any] = {
+        "timeout_seconds": timeout_seconds,
+        "max_tokens": max_tokens,
+        "http_transport": http_transport,
+    }
+    if model_name:
+        kwargs["model_name"] = model_name
+    if base_url:
+        kwargs["base_url"] = base_url
+    if norm in {"openai", "openai_compatible"}:
+        if api_key is not None:
+            kwargs["api_key"] = api_key
+        if api_key_env:
+            kwargs["api_key_env"] = api_key_env
+        return OpenAICompatibleConnector(**kwargs)
+    if norm == "xai":
+        if api_key is not None:
+            kwargs["api_key"] = api_key
+        if api_key_env:
+            kwargs["api_key_env"] = api_key_env
+        return XAIConnector(**kwargs)
+    if norm == "anthropic":
+        if api_key is not None:
+            kwargs["api_key"] = api_key
+        if api_key_env:
+            kwargs["api_key_env"] = api_key_env
+        return AnthropicConnector(**kwargs)
+    if norm == "gemini":
+        if api_key is not None:
+            kwargs["api_key"] = api_key
+        if api_key_env:
+            kwargs["api_key_env"] = api_key_env
+        return GeminiConnector(**kwargs)
+    if norm == "ollama":
+        return OllamaConnector(**kwargs)
+    raise LLMConnectorConfigError(
+        f"Unsupported LLM provider {provider!r}; expected one of: anthropic, openai, gemini, xai, ollama."
+    )
+
+
 __all__ = [
     "AnthropicConnector",
     "GeminiConnector",
@@ -449,5 +535,6 @@ __all__ = [
     "OllamaConnector",
     "OpenAICompatibleConnector",
     "XAIConnector",
+    "build_llm_connector",
     "default_urllib_json_transport",
 ]

@@ -234,9 +234,24 @@ def _cmd_compliance(args: argparse.Namespace) -> int:
         return 0
 
 
+def _build_optional_provider(args: argparse.Namespace) -> Any | None:
+    provider_name = getattr(args, "provider", None)
+    if not provider_name:
+        return None
+    from sion_core.runtime.llm_connectors import build_llm_connector
+
+    return build_llm_connector(
+        provider_name,
+        model_name=getattr(args, "model", None),
+        base_url=getattr(args, "base_url", None),
+        api_key_env=getattr(args, "api_key_env", None),
+    )
+
+
 def _cmd_interactive(args: argparse.Namespace) -> int:
     from sion_core.runtime.interactive_loop import SionInteractiveLoop
 
+    provider = _build_optional_provider(args)
     with boot_sion_organism(workspace_root=getattr(args, "workspace", None)) as sion, SionSQLiteWALStore(
         args.db, trust_anchor_path=args.trust_anchor
     ) as store:
@@ -247,9 +262,75 @@ def _cmd_interactive(args: argparse.Namespace) -> int:
             session_engine=engine,
             creator_id=args.creator_id,
             creator_display_name=args.creator_name,
+            provider=provider,
+            thread_id=getattr(args, "thread", None),
+            max_steps=int(getattr(args, "max_steps", 12)),
+            require_approval_for_mutations=bool(getattr(args, "approve_mutations", False)),
         )
         loop.run()
     return 0
+
+
+def _cli_tool_approval_callback(creator_id: str):
+    """Interactive stderr/stdin tool approval callback for `python -m sion_core agent --approve-mutations`."""
+    def _approve(proposal: Any) -> tuple[bool, str | None]:
+        print(
+            f"SION Tool Approval Required: tool={proposal.tool_name} "
+            f"(authority={proposal.authority_class}, risk={proposal.risk_tier})",
+            file=sys.stderr,
+        )
+        if proposal.diff_preview:
+            print(f"Diff preview:\n{proposal.diff_preview}", file=sys.stderr)
+        print("Type 'approve [ref]' to authorize or 'deny' to refuse: ", end="", file=sys.stderr, flush=True)
+        try:
+            line = sys.stdin.readline()
+        except OSError:
+            return False, None
+        if not line:
+            return False, None
+        parts = line.strip().split(maxsplit=1)
+        if parts and parts[0].lower() == "approve":
+            ref = parts[1].strip() if len(parts) > 1 and parts[1].strip() else f"HUMAN_SOVEREIGN:{creator_id}"
+            return True, ref
+        return False, None
+
+    return _approve
+
+
+def _cmd_agent(args: argparse.Namespace) -> int:
+    from sion_core.runtime.autonomous_agent import SionAutonomousAgent
+
+    if not (args.input or "").strip():
+        return _emit_error("EMPTY_INPUT", "--input must be non-empty.", as_json=args.json)
+    provider = _build_optional_provider(args)
+    with boot_sion_organism(workspace_root=getattr(args, "workspace", None)) as sion, SionSQLiteWALStore(
+        args.db, trust_anchor_path=args.trust_anchor
+    ) as store:
+        if getattr(args, "world_tools", False):
+            sion.enable_world_tools()
+        engine = SionSessionEngine(sion, store)
+        approve_cb = (
+            _cli_tool_approval_callback(args.creator_id)
+            if (getattr(args, "approve_mutations", False) or args.authority in {"A3", "A4"})
+            else None
+        )
+        agent = SionAutonomousAgent(
+            session_engine=engine,
+            creator_id=args.creator_id,
+            creator_display_name=args.creator_name,
+            provider=provider,
+            thread_id=getattr(args, "thread", None),
+            max_steps=int(getattr(args, "max_steps", 12)),
+            require_approval_for_mutations=bool(getattr(args, "approve_mutations", False)),
+            approval_callback=approve_cb,
+        )
+        res = agent.run_turn(
+            args.input.strip(),
+            authority_class=args.authority,
+            risk_tier=args.risk,
+        )
+        _emit(res.to_dict(), as_json=args.json)
+        return 0 if res.status == "COMPLETED" else 2
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -331,7 +412,34 @@ def build_parser() -> argparse.ArgumentParser:
     p_int.add_argument("--creator-name", default="SION CLI User")
     p_int.add_argument("--world-tools", action="store_true", help="Register hardened sandboxed workspace tools")
     p_int.add_argument("--workspace", default=None, help="Explicit sandboxed workspace root directory")
+    p_int.add_argument("--provider", default=None, choices=("anthropic", "openai", "gemini", "xai", "ollama"))
+    p_int.add_argument("--model", default=None, help="Optional model override for --provider")
+    p_int.add_argument("--base-url", default=None, help="Optional HTTPS/loopback endpoint override")
+    p_int.add_argument("--api-key-env", default=None, help="Optional API key environment variable name")
+    p_int.add_argument("--thread", default=None, help="Optional persistent thread_id to resume")
+    p_int.add_argument("--max-steps", type=int, default=12, help="Max autonomous tool steps per turn (1..25)")
+    p_int.add_argument("--approve-mutations", action="store_true", help="Require interactive approval + diff before mutating tools")
     p_int.set_defaults(func=_cmd_interactive)
+
+    p_agt = sub.add_parser("agent", help="Run one governed autonomous multi-step agent turn on a persistent thread")
+    p_agt.add_argument("--db", required=True, help="SQLite WAL database path")
+    p_agt.add_argument("--trust-anchor", default=None)
+    p_agt.add_argument("--creator-id", default="CREATOR:CLI")
+    p_agt.add_argument("--creator-name", default="SION CLI User")
+    p_agt.add_argument("--input", required=True)
+    p_agt.add_argument("--authority", default="A2", choices=VALID_AUTHORITY_CLASSES)
+    p_agt.add_argument("--risk", default="Medium", choices=VALID_RISK_TIERS)
+    p_agt.add_argument("--world-tools", action="store_true", help="Register hardened sandboxed workspace tools")
+    p_agt.add_argument("--workspace", default=None, help="Explicit sandboxed workspace root directory")
+    p_agt.add_argument("--provider", default=None, choices=("anthropic", "openai", "gemini", "xai", "ollama"))
+    p_agt.add_argument("--model", default=None)
+    p_agt.add_argument("--base-url", default=None)
+    p_agt.add_argument("--api-key-env", default=None)
+    p_agt.add_argument("--thread", default=None)
+    p_agt.add_argument("--max-steps", type=int, default=12)
+    p_agt.add_argument("--approve-mutations", action="store_true")
+    p_agt.add_argument("--json", action="store_true")
+    p_agt.set_defaults(func=_cmd_agent)
 
     return parser
 

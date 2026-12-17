@@ -49,7 +49,7 @@ from sion_core.runtime.seedflow_p1_intent import DeepIntentGoalMotivationEngine
 from sion_core.runtime.seedlink import FourOrganDNA, ModularCompetenceRecord
 
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 _TRUST_FILE_LOCK = threading.Lock()
 
 
@@ -230,6 +230,21 @@ class SionSQLiteWALStore:
             )
             self._conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_s8_memory_kind_mission ON s8_memory (store_kind, mission_id)"
+            )
+            self._conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS agent_threads (
+                    thread_id TEXT PRIMARY KEY,
+                    srt1_stream_id TEXT NOT NULL,
+                    creator_id TEXT NOT NULL,
+                    turn_count INTEGER NOT NULL,
+                    record_json TEXT NOT NULL,
+                    content_digest TEXT NOT NULL,
+                    signature_b64 TEXT NOT NULL,
+                    signing_key_id TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+                """
             )
             self._conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION};")
 
@@ -521,6 +536,90 @@ class SionSQLiteWALStore:
     def list_sessions(self) -> tuple[dict[str, Any], ...]:
         rows = self._conn.execute(
             "SELECT session_id, mission_id, status, updated_at FROM sessions ORDER BY updated_at DESC"
+        ).fetchall()
+        return tuple(dict(r) for r in rows)
+
+    # ── Durable Multi-Turn Autonomous Agent Threads ──────────────────────────
+
+    def save_thread(self, thread_dict: dict[str, Any], signer: OrganKeyPair) -> None:
+        """Persist an Ed25519-signed multi-turn conversation thread record atomically."""
+        scoped_key_id = self.register_organ_key(signer)
+        record_json = json.dumps(thread_dict, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+        digest = canonical_digest(thread_dict)
+        sig_b64 = signer.sign_digest(digest)
+
+        def _upsert() -> None:
+            self._conn.execute(
+                """
+                INSERT INTO agent_threads (
+                    thread_id, srt1_stream_id, creator_id, turn_count,
+                    record_json, content_digest, signature_b64, signing_key_id, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(thread_id) DO UPDATE SET
+                    srt1_stream_id = excluded.srt1_stream_id,
+                    creator_id = excluded.creator_id,
+                    turn_count = excluded.turn_count,
+                    record_json = excluded.record_json,
+                    content_digest = excluded.content_digest,
+                    signature_b64 = excluded.signature_b64,
+                    signing_key_id = excluded.signing_key_id,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    str(thread_dict["thread_id"]),
+                    str(thread_dict["srt1_stream_id"]),
+                    str(thread_dict["creator_id"]),
+                    int(thread_dict.get("turn_count", 0)),
+                    record_json,
+                    digest,
+                    sig_b64,
+                    scoped_key_id,
+                    str(thread_dict["updated_at"]),
+                ),
+            )
+
+        self._run_immediate_tx(_upsert)
+
+    def load_and_verify_thread(self, thread_id: str) -> dict[str, Any]:
+        """Load and cryptographically verify a persisted multi-turn thread record (blocking row-swap tampering)."""
+        row = self._conn.execute(
+            "SELECT thread_id, srt1_stream_id, creator_id, record_json, content_digest, signature_b64, signing_key_id "
+            "FROM agent_threads WHERE thread_id = ?",
+            (thread_id,),
+        ).fetchone()
+        if row is None:
+            raise KeyError(f"Agent thread not found: {thread_id!r}")
+        try:
+            data = json.loads(row["record_json"])
+        except (json.JSONDecodeError, TypeError) as exc:
+            raise StorageIntegrityError(f"Corrupt agent thread JSON for {thread_id!r}: {exc}") from exc
+        if not isinstance(data, dict):
+            raise StorageIntegrityError(f"Corrupt agent thread object for {thread_id!r}")
+        recomputed = canonical_digest(data)
+        if recomputed != row["content_digest"]:
+            raise StorageIntegrityError(f"Agent thread digest tampered for {thread_id!r}")
+        self._verify_ed25519(
+            row["signing_key_id"],
+            recomputed,
+            row["signature_b64"],
+            expected_component_id=H00_MASTER_COMPONENT,
+        )
+        # Prevent row-swap tampering: signed JSON identity columns MUST match SQLite index columns!
+        if str(data.get("thread_id") or "") != thread_id:
+            raise StorageIntegrityError(
+                f"Agent thread row-swap detected: requested {thread_id!r}, signed payload has {data.get('thread_id')!r}"
+            )
+        if str(data.get("srt1_stream_id") or "") != str(row["srt1_stream_id"]):
+            raise StorageIntegrityError(f"Agent thread srt1_stream_id mismatch for {thread_id!r}")
+        if str(data.get("creator_id") or "") != str(row["creator_id"]):
+            raise StorageIntegrityError(f"Agent thread creator_id mismatch for {thread_id!r}")
+        return data
+
+    def list_threads(self) -> tuple[dict[str, Any], ...]:
+        rows = self._conn.execute(
+            "SELECT thread_id, srt1_stream_id, creator_id, turn_count, updated_at "
+            "FROM agent_threads ORDER BY updated_at DESC"
         ).fetchall()
         return tuple(dict(r) for r in rows)
 
@@ -895,6 +994,28 @@ class SionSessionEngine:
             if reg_tool is not None and reg_tool.authority_class in {"A3", "A4"}:
                 effective_auth = reg_tool.authority_class
         return effective_auth in {"A3", "A4"} or submission.risk_tier in {"High", "Critical"}
+
+    def persist_core_ledger_delta(self, *, mission_id: str, now_utc: str | None = None) -> int:
+        """Persist any newly sealed B01-B09 constitutional ledger envelopes and security state to SQLite WAL."""
+        resolved_now, _ = _resolve_utc_window(now_utc, None)
+        core_records = self.organism.core.evidence_ledger.records()
+        new_core_records = core_records[self._persisted_core_ledger_offset :]
+        for rec_env in new_core_records:
+            self.store.append_ledger_entry(
+                {
+                    "event": "CONSTITUTIONAL_LEDGER_RECORD",
+                    "mission_id": mission_id,
+                    "contract_id": rec_env.contract_id,
+                    "contract_type": rec_env.contract_type,
+                    "issuer_component_id": rec_env.issuer_component_id,
+                    "envelope": asdict(rec_env),
+                    "recorded_at": resolved_now,
+                },
+                self._master_signer,
+            )
+        self._persisted_core_ledger_offset = len(core_records)
+        self.persist_security_state(now_utc=resolved_now)
+        return len(new_core_records)
 
     def _persist_mission_artifacts(
         self,
