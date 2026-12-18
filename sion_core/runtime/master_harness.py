@@ -1995,6 +1995,7 @@ class MasterHarness:
                             s1_env,
                             creator_attribution=attribution,
                             now_utc=now_utc,
+                            srt1_stream_id=srt1_stream_id,
                         ),
                         security_state=state,
                         creator_attribution=attribution,
@@ -2302,6 +2303,10 @@ class MasterHarness:
                             s6_st = str(s6_outcome_env.payload["status"])
                             if s6_st == "SUCCESS":
                                 mission_status = "COMPLETED"
+                                if s3_env is not None:
+                                    uip_sol = str(s3_env.payload.get("integrated_solution") or "")
+                                    if "[SCIA 7-Stage LLM Synthesis" in uip_sol:
+                                        user_response = f"{user_response}\n\n{uip_sol}"
                             elif s6_st == "ROLLED_BACK":
                                 mission_status = "ROLLED_BACK"
                             elif s6_st == "BLOCKED_BY_S5":
@@ -2686,12 +2691,23 @@ class SionOrganism:
             organism=self,
             workspace_root=effective_workspace,
         )
-        from sion_core.runtime.llm_interface import AgnosticLLMInterface, DeploymentMode
+        from sion_core.runtime.llm_interface import (
+            AgnosticLLMInterface,
+            DeploymentMode,
+            InterfaceMode,
+            LLMInterfaceEngine,
+        )
 
         self.llm_interface = AgnosticLLMInterface(
             mode=DeploymentMode.NATIVE_SOVEREIGN,
             srt1_organ=self.harness.srt1,
         )
+        # Canonical 7-Stage SCIA LLMInterfaceEngine (defaults strictly to NATIVE zero-LLM mode!)
+        self.llm_engine = LLMInterfaceEngine(
+            mode=InterfaceMode.NATIVE,
+            srt1_organ=self.harness.srt1,
+        )
+        self.harness.expert_runtime.set_llm_interface_engine(self.llm_engine)
 
     def register_tool(self, tool: RegisteredTool) -> None:
         self.harness.tool_registry.register(tool)
@@ -2702,34 +2718,55 @@ class SionOrganism:
 
         return register_default_world_tools(self)
 
-    def enable_dev_tools(self) -> Any:
-        """Register opt-in A3 governed dev/build tools (always require explicit human approval)."""
-        from sion_core.runtime.world_tools import register_dev_tools
-
-        return register_dev_tools(self)
-
-    def enable_web_tools(self, *, get_transport: Any | None = None) -> Any:
-        """Register opt-in SSRF-hardened web_search (A0) and web_fetch (A1) tools."""
-        from sion_core.runtime.mcp_and_web import register_web_tools
-
-        return register_web_tools(self, get_transport=get_transport)
-
-    def attach_mcp_client(
+    def attach_llm_connector(
         self,
+        adapter: Any,
         *,
-        server_name: str,
-        client: Any,
-        default_authority_class: str = "A2",
-    ) -> tuple[str, ...]:
-        """Discover and mount tools from a real MCP stdio/HTTP client strictly behind S5/C16/B01-B09."""
-        from sion_core.runtime.mcp_and_web import attach_mcp_client_to_organism
+        activate_overlay: bool = True,
+    ) -> Any:
+        """Attach an external LLM connector (e.g., OpenRouter, Ollama, Anthropic) beneath SCIA's 7-Stage LLMInterfaceEngine.
 
-        return attach_mcp_client_to_organism(
-            self,
-            server_name=server_name,
-            client=client,
-            default_authority_class=default_authority_class,
+        BOUNDARY LAW: The external LLM NEVER chooses, plans, or executes. Every mission still traverses
+        H00 -> H01 -> H02 -> H03 -> H04 -> H05 -> H06 -> H07 -> S4 ExecutionGraph -> S5 -> H08 -> S7 -> S8.
+        """
+        from sion_core.runtime.llm_interface import (
+            DeploymentMode,
+            ExternalConnectorOrganismBridge,
+            InterfaceMode,
         )
+
+        bridge = ExternalConnectorOrganismBridge(adapter)
+        self.llm_engine.register_connector(bridge)
+        self.llm_interface.register_provider(bridge.provider.value, adapter)
+        self.llm_interface.provider = adapter
+        if activate_overlay:
+            self.llm_engine.mode = InterfaceMode.OVERLAY
+            self.llm_interface.mode = DeploymentMode.OVERLAY
+        return bridge.provider
+
+    def set_native_zero_llm_mode(self) -> None:
+        """Switch SION to strict zero-LLM NATIVE_SOVEREIGN mode (zero external LLM calls)."""
+        from sion_core.runtime.llm_interface import DeploymentMode, InterfaceMode
+
+        self.llm_engine.mode = InterfaceMode.NATIVE
+        self.llm_interface.mode = DeploymentMode.NATIVE_SOVEREIGN
+
+    def set_overlay_llm_mode(self) -> None:
+        """Switch SION to OVERLAY mode through the canonical 7-Stage LLMInterfaceEngine (requires registered connector)."""
+        from sion_core.runtime.llm_interface import DeploymentMode, InterfaceMode, NoOrganismConfigured
+
+        if not self.llm_engine.connectors:
+            raise NoOrganismConfigured("Cannot enable OVERLAY mode: no external LLM connector registered.")
+        self.llm_engine.mode = InterfaceMode.OVERLAY
+        self.llm_interface.mode = DeploymentMode.OVERLAY
+
+    def set_llm_model(self, new_model: str) -> str:
+        """Update the model identifier on the active external LLM organism connector (validated ASCII)."""
+        if not self.llm_engine.connectors:
+            raise ValueError("Cannot change model in zero-LLM NATIVE mode (no external LLM connector attached).")
+        first_conn = next(iter(self.llm_engine.connectors.values()))
+        first_conn.model = new_model
+        return str(first_conn.model)
 
     def load_mikh_directory(
         self,

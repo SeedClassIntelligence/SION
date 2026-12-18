@@ -29,6 +29,13 @@ from sion_core.runtime.contracts import (
     seal_harness_contract,
     verify_harness_contract,
 )
+from sion_core.runtime.llm_interface import (
+    CallerAuthorization,
+    ContextPackage,
+    InterfaceMode,
+    InternalRoutingTarget,
+    LLMInterfaceEngine,
+)
 
 
 @dataclass(frozen=True)
@@ -168,6 +175,7 @@ class ExpertRuntimeOrgan:
         constitution_version: str,
         policy_digest: str,
         bionetiks_adapter: BionetiksEmploymentAdapter | None = None,
+        llm_interface_engine: LLMInterfaceEngine | None = None,
     ) -> None:
         if signer.component_id != H07_EXPERT_RUNTIME_COMPONENT:
             raise ValueError(f"ExpertRuntimeOrgan requires signer {H07_EXPERT_RUNTIME_COMPONENT!r}")
@@ -176,10 +184,19 @@ class ExpertRuntimeOrgan:
         self._constitution_version = constitution_version
         self._policy_digest = policy_digest
         self._bionetiks = bionetiks_adapter or BionetiksEmploymentAdapter()
+        self._llm_engine: LLMInterfaceEngine | None = llm_interface_engine
 
     @property
     def bionetiks_adapter(self) -> BionetiksEmploymentAdapter:
         return self._bionetiks
+
+    @property
+    def llm_interface_engine(self) -> LLMInterfaceEngine | None:
+        return self._llm_engine
+
+    def set_llm_interface_engine(self, engine: LLMInterfaceEngine | None) -> None:
+        """Bind or clear SION's canonical 7-stage LLMInterfaceEngine inside H07 Expert Runtime."""
+        self._llm_engine = engine
 
     def realize(
         self,
@@ -189,6 +206,7 @@ class ExpertRuntimeOrgan:
         creator_attribution: OriginalSeedCreatorAttribution,
         now_utc: str,
         employ_bionetiks: bool = True,
+        srt1_stream_id: str | None = None,
     ) -> HarnessContractEnvelope:
         """Realize SeedLink's MIKH stack via SION Expert Team (+ optional external read-only BIONETIKS) -> SIG-4 UIP."""
         ok_sl, reason_sl = verify_harness_contract(
@@ -307,22 +325,94 @@ class ExpertRuntimeOrgan:
             if council
             else "self-contained (external BIONETIKS not employed) "
         )
+        base_solution = (
+            f"SION Expert Team realized {sl_payload['resolution_mode']} competence ({', '.join(mikh_ids)}) "
+            f"{council_clause}for mission {seedlink_envelope.mission_id}."
+        )
+        evidence_sources: list[str] = [seedflow_envelope.sig_id, seedlink_envelope.sig_id]
+        reasoning_paths_list: list[str] = list(reasoning_paths)
+        conflicts_list: list[str] = list(ethical_flags)
+        llm_invoked_flag = False
+
+        # Optional 7-stage SCIA LLMInterfaceEngine synthesis (ONLY when explicitly in OVERLAY mode with registered organism!).
+        # BOUNDARY LAW: LLM NEVER decides, plans, or alters `steps`/authority_class/risk_tier — SCIA Harness stays 100% sovereign.
+        if (
+            self._llm_engine is not None
+            and self._llm_engine.mode == InterfaceMode.OVERLAY
+            and self._llm_engine.connectors
+        ):
+            llm_invoked_flag = True
+            caller_auth = CallerAuthorization(
+                requesting_organ=H07_EXPERT_RUNTIME_COMPONENT,
+                purpose="synthesize_expert_guidance_for_uip",
+                authorized_by=creator_attribution.origin_seed_id,
+                mission_id=seedlink_envelope.mission_id,
+            )
+            ctx_pkg = ContextPackage(
+                mission_and_goals=primary_intent,
+                current_context_and_state={
+                    "mission_id": seedlink_envelope.mission_id,
+                    "resolution_mode": sl_payload["resolution_mode"],
+                    "coupled_mikh_modules": list(mikh_ids),
+                    "domains": list(domains),
+                    "council": [a.codename for a in council],
+                },
+                constraints_and_policies=[
+                    f"Preserve Original Seed attribution ({creator_attribution.origin_seed_id}).",
+                    "Do not claim to decide, plan, or execute on SCIA's behalf.",
+                    f"Authority ceiling: {authority_class} / Risk tier: {risk_tier}.",
+                ],
+                memory_references=[creator_attribution.origin_seed_id, seedflow_envelope.sig_id, seedlink_envelope.sig_id],
+            )
+            trace = self._llm_engine.run_with_trace(
+                authorization=caller_auth,
+                raw_input=primary_intent,
+                intent_type="analytical",
+                context=ctx_pkg,
+                constraints=ctx_pkg.constraints_and_policies,
+                strict=False,
+                requested_internal_targets=[InternalRoutingTarget.MEMORY_SYSTEM, InternalRoutingTarget.EXECUTION_SYSTEM],
+                creator_attribution=creator_attribution,
+                stream_id=srt1_stream_id,
+            )
+            evidence_sources.append(f"LLM7:{trace.refined.lineage_ref}")
+            if trace.refined.actionable and trace.refined.structured_content.get("content"):
+                sanitized_llm = str(trace.refined.structured_content["content"]).strip()
+                base_solution = (
+                    f"{base_solution}\n\n"
+                    f"[SCIA 7-Stage LLM Synthesis ({trace.routing.selected_provider.value}/{trace.routing.selected_model} | "
+                    f"score={trace.metrics.overall_interface_score} | lineage={trace.refined.lineage_ref})]\n"
+                    f"{sanitized_llm}"
+                )
+                reasoning_paths_list.append(
+                    f"LLM_INTERFACE_7STAGE: Passed all 8 guardrail gates via {trace.routing.selected_provider.value}/"
+                    f"{trace.routing.selected_model} (score={trace.metrics.overall_interface_score}; "
+                    f"targets={[t.value for t in trace.internal_routing.targets]})."
+                )
+            else:
+                failed_names = [g.gate.value for g in trace.filter_result.failed_gates]
+                conflicts_list.append(f"LLM_INTERFACE_RETURN_FILTER_BLOCKED:{','.join(failed_names)}")
+                reasoning_paths_list.append(
+                    f"LLM_INTERFACE_7STAGE_REFUSED: Return Filter blocked external organism output "
+                    f"(failed={failed_names}); routed to MEMORY_SYSTEM only and fell back to deterministic SCIA synthesis."
+                )
+
         uip = UnifiedIntelligencePackage(
             uip_id=uip_id,
             mission_id=seedlink_envelope.mission_id,
-            integrated_solution=(
-                f"SION Expert Team realized {sl_payload['resolution_mode']} competence ({', '.join(mikh_ids)}) "
-                f"{council_clause}for mission {seedlink_envelope.mission_id}."
+            integrated_solution=base_solution,
+            key_reasoning_paths=tuple(reasoning_paths_list),
+            evidence_and_sources=tuple(evidence_sources),
+            confidence_basis=(
+                f"fit={sl_payload['fit_score']}, readiness={sf_payload['readiness_score']}, "
+                f"zero_llm_s1=True, llm_overlay_h07={llm_invoked_flag}"
             ),
-            key_reasoning_paths=reasoning_paths,
-            evidence_and_sources=(seedflow_envelope.sig_id, seedlink_envelope.sig_id),
-            confidence_basis=f"fit={sl_payload['fit_score']}, readiness={sf_payload['readiness_score']}, zero_llm_s1=True",
             identified_risks=ethical_flags or (f"operational_risk_tier:{risk_tier}",),
             recommended_steps=tuple(steps),
             open_questions=tuple(profile.get("ambiguity_gaps") or ()),
             bionetiks_employed=bionetiks_records,
             mikh_module_ids=mikh_ids,
-            conflicts_surfaced=ethical_flags,
+            conflicts_surfaced=tuple(conflicts_list),
         )
 
         return seal_harness_contract(
@@ -388,6 +478,7 @@ class ExpertRuntimeOrgan:
             council=council,
             srt1_organ=srt1_organ,
             srt1_stream_id=srt1_stream_id,
+            llm_interface_engine=self._llm_engine,
         )
 
 
@@ -432,6 +523,7 @@ class ExpertConsultationSession:
         council: tuple[BionetiksAgentSpec, ...],
         srt1_organ: Any | None = None,
         srt1_stream_id: str | None = None,
+        llm_interface_engine: LLMInterfaceEngine | None = None,
     ) -> None:
         self.mission_id = mission_id
         self._sl = seedlink_payload
@@ -440,6 +532,7 @@ class ExpertConsultationSession:
         self._council = council
         self._srt1 = srt1_organ
         self._srt1_stream_id = srt1_stream_id
+        self._llm_engine = llm_interface_engine
         self._turns: list[ConsultationTurn] = []
 
     @property
@@ -506,6 +599,43 @@ class ExpertConsultationSession:
                 f"across {', '.join(mikh_ids) or 'native competence'} for '{clean_q[:120]}' "
                 f"(read-only consultation; execution requires S4/S5 lease; Origin: {self._attr.origin_seed_id})."
             )
+            if (
+                self._llm_engine is not None
+                and self._llm_engine.mode == InterfaceMode.OVERLAY
+                and self._llm_engine.connectors
+            ):
+                auth = CallerAuthorization(
+                    requesting_organ=H07_EXPERT_RUNTIME_COMPONENT,
+                    purpose="read_only_specialist_consultation_turn",
+                    authorized_by=self._attr.origin_seed_id,
+                    mission_id=self.mission_id,
+                )
+                ctx_pkg = ContextPackage(
+                    mission_and_goals=clean_q,
+                    current_context_and_state={"mikh_modules": list(mikh_ids), "turn": turn_num},
+                    constraints_and_policies=[
+                        "Read-only consultation — zero tool execution.",
+                        f"Preserve Original Seed attribution ({self._attr.origin_seed_id}).",
+                    ],
+                )
+                trace = self._llm_engine.run_with_trace(
+                    authorization=auth,
+                    raw_input=clean_q,
+                    intent_type="analytical",
+                    context=ctx_pkg,
+                    constraints=ctx_pkg.constraints_and_policies,
+                    strict=False,
+                    requested_internal_targets=[InternalRoutingTarget.MEMORY_SYSTEM],
+                    creator_attribution=self._attr,
+                    stream_id=self._srt1_stream_id,
+                )
+                if trace.refined.actionable and trace.refined.structured_content.get("content"):
+                    synthesis = (
+                        f"{synthesis}\n\n"
+                        f"[SCIA 7-Stage Consultation Synthesis ({trace.routing.selected_provider.value}/"
+                        f"{trace.routing.selected_model})]\n"
+                        f"{str(trace.refined.structured_content['content']).strip()}"
+                    )
 
         turn = ConsultationTurn(
             turn_number=turn_num,

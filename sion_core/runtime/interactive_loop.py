@@ -1,25 +1,23 @@
-"""Phase 5 — SION Live Interactive Session Loop (`SionInteractiveLoop`).
+"""SION Live Interactive Session Loop (`SionInteractiveLoop`).
 
-Provides a clean, durable, turn-by-turn human-in-the-loop interface over SION's full
-constitutional runtime (`S0..S8`, Greeter Q&A, A3/A4 sovereign approval gates, living
-SRT-1 continuity, 4-Layer Memory Pyramid, H05 CSS Registry context packets, and H07
-multi-turn specialist consultation).
+Runs EVERY turn strictly through SION's canonical 9-Harness Spine (`H00 -> H01 -> H02 -> H03
+-> H04 -> H05 -> H06 -> H07 -> S4 ExecutionGraph -> S5 Authorization -> H08 ToolInvoker /
+ToolChain -> S7 SRT-1 -> S8 Memory`):
+  - Zero-LLM `NATIVE_SOVEREIGN` mode by default.
+  - Optional external LLM (e.g., OpenRouter) runs strictly through SION's 7-Stage
+    `LLMInterfaceEngine` inside `H07 Expert Runtime` behind mandatory `CallerAuthorization`
+    and 8 named guardrail gates (the LLM NEVER chooses, plans, or executes).
+  - Live toggle between `/native` (zero-LLM) and `/overlay` (attached LLM) inside `SION>`.
 """
 from __future__ import annotations
 
-import secrets
 from datetime import datetime, timedelta, timezone
-from typing import Any, Callable
+from typing import Callable
 
 from sion_core.runtime.attribution import build_creator_attribution
-from sion_core.runtime.autonomous_agent import (
-    AgentStepRecord,
-    SionAutonomousAgent,
-    ToolCallProposal,
-)
 from sion_core.runtime.contracts import H05_CSS_REGISTRY_COMPONENT
 from sion_core.runtime.expert_runtime import ExpertConsultationSession
-from sion_core.runtime.llm_interface import ExternalLLMProviderAdapter
+from sion_core.runtime.llm_interface import ExternalLLMProviderAdapter, InterfaceMode
 from sion_core.runtime.master_harness import IntakeSubmission, MissionExecutionResult
 from sion_core.runtime.storage import SionSessionEngine
 
@@ -30,7 +28,7 @@ def _utc_window() -> tuple[str, str]:
 
 
 class SionInteractiveLoop:
-    """Live interactive conversational & execution loop for SION."""
+    """Live interactive session loop strictly over SION's canonical H00-H08 spine."""
 
     def __init__(
         self,
@@ -41,9 +39,6 @@ class SionInteractiveLoop:
         input_fn: Callable[[str], str] = input,
         output_fn: Callable[[str], None] = print,
         provider: ExternalLLMProviderAdapter | None = None,
-        thread_id: str | None = None,
-        max_steps: int = 12,
-        require_approval_for_mutations: bool = False,
     ) -> None:
         self._engine = session_engine
         self._organism = session_engine.organism
@@ -53,26 +48,40 @@ class SionInteractiveLoop:
         self._output = output_fn
         self._last_result: MissionExecutionResult | None = None
         self._active_consultation: ExpertConsultationSession | None = None
-        self._agent = SionAutonomousAgent(
-            session_engine=session_engine,
-            creator_id=creator_id,
-            creator_display_name=creator_display_name,
-            provider=provider,
-            thread_id=thread_id,
-            max_steps=max_steps,
-            require_approval_for_mutations=require_approval_for_mutations,
-            approval_callback=self._interactive_tool_approval,
-            step_observer=self._emit_agent_step,
-        )
+        if provider is not None:
+            self._organism.attach_llm_connector(provider, activate_overlay=True)
 
-    @property
-    def agent(self) -> SionAutonomousAgent:
-        return self._agent
-
-    def _provider_label(self) -> str:
-        if self._agent.provider is not None:
-            return f"{self._agent.provider.provider_name}/{self._agent.provider.model_name}"
+    def _mode_label(self) -> str:
+        eng = self._organism.llm_engine
+        if eng.mode == InterfaceMode.OVERLAY and eng.connectors:
+            conn = next(iter(eng.connectors.values()))
+            return f"OVERLAY ({conn.provider.value}/{conn.model} via H07 7-Stage LLMInterfaceEngine)"
         return "NATIVE_SOVEREIGN (zero-LLM)"
+
+    def _handle_css_query(self, query: str) -> None:
+        now_utc, exp_utc = _utc_window()
+        attr = build_creator_attribution(
+            raw_input=query or "css_query",
+            creator_id=self._creator_id,
+            creator_display_name=self._creator_name,
+            created_at=now_utc,
+            platform_attestation_key_id=self._organism.harness._signer.key_id,
+        )
+        auth_env = self._organism.harness.issue_governed_registry_access(
+            mission_id="interactive_css_lookup",
+            requester_harness=H05_CSS_REGISTRY_COMPONENT,
+            allowed_operations=("READ",),
+            parent_sig_id=attr.origin_seed_id,
+            creator_attribution=attr,
+            now_utc=now_utc,
+            expires_at=exp_utc,
+        )
+        pkt = self._organism.harness.css_registry.build_context_packet(
+            auth_env,
+            query=query,
+            now_utc=now_utc,
+        )
+        self._output(pkt.rendered_text)
 
     def _handle_mikh_command(self, arg_str: str) -> None:
         parts = arg_str.split(maxsplit=1)
@@ -80,9 +89,9 @@ class SionInteractiveLoop:
         if sub in {"", "list"}:
             mods = self._organism.harness.css_registry.all_modules
             if not mods:
-                self._output("MIKH Registry: (no modules loaded)")
+                self._output("H05 CSS Registry: (no modules loaded)")
                 return
-            lines = [f"MIKH / MI / MKH Registry ({len(mods)} modules):"]
+            lines = [f"H05 CSS Registry ({len(mods)} MI/MKH/MIKH modules):"]
             for m in sorted(mods, key=lambda rec: (rec.lifecycle_state != "ACTIVE", rec.module_id)):
                 doms = ", ".join(m.domains[:3])
                 lines.append(f"  - {m.module_id} [{m.module_type}] state={m.lifecycle_state} domains=[{doms}]")
@@ -126,63 +135,6 @@ class SionInteractiveLoop:
             )
             return
         self._output("Usage: /mikh [list | approve <module_id>]")
-
-    def _emit_agent_step(self, step: AgentStepRecord) -> None:
-        if step.action == "tool_call":
-            rcpt = f" receipt={step.receipt_id}" if step.receipt_id else ""
-            self._output(
-                f"  [step {step.step_number}] tool={step.tool_name} ({step.authority_class or '?'}) "
-                f"-> {step.status}{rcpt}"
-            )
-        elif step.action == "blocked_llm_turn":
-            self._output(f"  [step {step.step_number}] FILTER_BLOCKED: {step.observation_summary}")
-
-    def _interactive_tool_approval(self, proposal: ToolCallProposal) -> tuple[bool, str | None]:
-        self._output(
-            f"SION Tool Approval Required: tool={proposal.tool_name} "
-            f"(authority={proposal.authority_class}, risk={proposal.risk_tier})"
-        )
-        if proposal.rationale:
-            self._output(f"  Rationale: {proposal.rationale}")
-        if proposal.diff_preview:
-            self._output(f"  Diff preview:\n{proposal.diff_preview}")
-        self._output("  Type 'approve [ref]' to authorize or 'deny [reason]' to refuse:")
-        try:
-            decision = (self._input("tool-approval> ") or "").strip()
-        except EOFError:
-            self._output("  Input closed during tool approval; refusing execution (fail-closed).")
-            return False, None
-        parts = decision.split(maxsplit=1)
-        verb = parts[0].lower() if parts else ""
-        if verb == "approve":
-            ref = parts[1].strip() if len(parts) > 1 and parts[1].strip() else f"HUMAN_SOVEREIGN:{self._creator_id}"
-            return True, ref
-        return False, None
-
-    def _handle_css_query(self, query: str) -> None:
-        now_utc, exp_utc = _utc_window()
-        attr = build_creator_attribution(
-            raw_input=query or "css_query",
-            creator_id=self._creator_id,
-            creator_display_name=self._creator_name,
-            created_at=now_utc,
-            platform_attestation_key_id=self._organism.harness._signer.key_id,
-        )
-        auth_env = self._organism.harness.issue_governed_registry_access(
-            mission_id="interactive_css_lookup",
-            requester_harness=H05_CSS_REGISTRY_COMPONENT,
-            allowed_operations=("READ",),
-            parent_sig_id=attr.origin_seed_id,
-            creator_attribution=attr,
-            now_utc=now_utc,
-            expires_at=exp_utc,
-        )
-        pkt = self._organism.harness.css_registry.build_context_packet(
-            auth_env,
-            query=query,
-            now_utc=now_utc,
-        )
-        self._output(pkt.rendered_text)
 
     def _run_mission_turn(
         self,
@@ -279,12 +231,6 @@ class SionInteractiveLoop:
             self._active_consultation = None
             if res.status == "COMPLETED":
                 stats["missions_completed"] += 1
-            self._agent.record_native_mission_turn(
-                raw_input=raw_input,
-                user_response=res.user_response,
-                mission_id=res.mission_id,
-                status=res.status,
-            )
             self._output(
                 f"[{res.status}] mission={res.mission_id} | srt1_v={res.srt1_state_version} | "
                 f"anchor={res.signature_anchor_id} | sig_chain={len(res.sig_chain)} links\n"
@@ -294,20 +240,18 @@ class SionInteractiveLoop:
             self._output(f"[{sess.status}] session={sess.session_id}")
 
     def run(self) -> dict[str, int]:
-        """Run the live interactive session loop until `/exit`, `/quit`, or EOF."""
+        """Run the live interactive H00-H08 session loop until `/exit`, `/quit`, or EOF."""
         stats = {
             "missions_completed": 0,
             "qa_sessions_completed": 0,
             "approvals_granted": 0,
             "approvals_denied": 0,
             "consultation_turns": 0,
-            "agent_turns_completed": 0,
-            "agent_tool_calls": 0,
         }
         self._output(
             f"SION Interactive Session ready (Creator: {self._creator_name} / {self._creator_id} | "
-            f"Thread: {self._agent.thread.thread_id} | Mode: {self._provider_label()}). "
-            "Commands: /thread, /threads, /compact, /tools, /mode, /model <id>, /mikh [list|approve <id>], "
+            f"Mode: {self._mode_label()}). "
+            "Commands: /mode, /native, /overlay, /model <id>, /mikh [list|approve <id>], /tools, "
             "/consult <q>, /continuity, /memory, /css <query>, /status, /a3 <mission>, /help, /exit"
         )
         while True:
@@ -327,48 +271,33 @@ class SionInteractiveLoop:
                 break
             if lower == "/help":
                 self._output(
-                    "Commands: /thread | /threads | /compact | /tools | /mode | /model <id> | "
-                    "/mikh [list|approve <id>] | /consult <question> | /continuity | /memory | "
+                    "Commands: /mode | /native (zero-LLM) | /overlay (7-Stage LLM in H07) | /model <id> | "
+                    "/mikh [list|approve <id>] | /tools | /consult <question> | /continuity | /memory | "
                     "/css <query> | /status | /a3 <high-authority mission> | /exit"
                 )
                 continue
             try:
                 if lower == "/mode":
-                    self._output(
-                        f"MODE: {self._agent.mode.value} | provider={self._provider_label()} | "
-                        f"workspace={self._organism.workspace_root}"
-                    )
+                    self._output(f"MODE: {self._mode_label()} | workspace={self._organism.workspace_root}")
+                    continue
+                if lower == "/native":
+                    self._organism.set_native_zero_llm_mode()
+                    self._output(f"MODE SWITCHED: {self._mode_label()}")
+                    continue
+                if lower == "/overlay":
+                    self._organism.set_overlay_llm_mode()
+                    self._output(f"MODE SWITCHED: {self._mode_label()}")
                     continue
                 if lower == "/model" or lower.startswith("/model "):
                     new_model = cmd[6:].strip()
                     if not new_model:
-                        self._output(f"ACTIVE MODEL: {self._provider_label()}")
+                        self._output(f"ACTIVE MODE: {self._mode_label()}")
                     else:
-                        self._agent.set_model(new_model)
-                        self._output(f"MODEL UPDATED: {self._provider_label()}")
+                        self._organism.set_llm_model(new_model)
+                        self._output(f"MODEL UPDATED: {self._mode_label()}")
                     continue
                 if lower == "/mikh" or lower.startswith("/mikh "):
                     self._handle_mikh_command(cmd[5:].strip())
-                    continue
-                if lower == "/thread":
-                    th = self._agent.thread
-                    st = self._organism.harness.srt1.get_living_state(th.srt1_stream_id)
-                    self._output(
-                        f"THREAD {th.thread_id}: turns={th.turn_count} messages={len(th.messages)} "
-                        f"compactions={th.compaction_count} receipts={len(th.turn_receipts)} "
-                        f"srt1={th.srt1_stream_id} (v{st['state_version']})"
-                    )
-                    continue
-                if lower == "/threads":
-                    threads = self._engine.store.list_threads()
-                    self._output(
-                        f"Persisted threads ({len(threads)}): "
-                        f"{[t['thread_id'] + ':turns=' + str(t['turn_count']) for t in threads]}"
-                    )
-                    continue
-                if lower == "/compact":
-                    cres = self._agent.compact_thread()
-                    self._output(f"COMPACT: {cres}")
                     continue
                 if lower == "/tools":
                     tools = self._organism.harness.tool_registry.all_tools()
@@ -386,11 +315,10 @@ class SionInteractiveLoop:
                     self._output(f"MEMORY PYRAMID: {pstat}")
                     continue
                 if lower == "/continuity":
-                    sid = (
-                        self._last_result.srt1_stream_id
-                        if (self._last_result is not None and self._last_result.srt1_stream_id)
-                        else self._agent.thread.srt1_stream_id
-                    )
+                    if self._last_result is None or not self._last_result.srt1_stream_id:
+                        self._output("CONTINUITY: No mission stream active yet.")
+                        continue
+                    sid = self._last_result.srt1_stream_id
                     st = self._organism.harness.srt1.get_living_state(sid)
                     ver = self._organism.harness.srt1.verify_continuity(sid)
                     self._output(
@@ -429,36 +357,10 @@ class SionInteractiveLoop:
                 if lower.startswith("/a3 "):
                     mission_text = cmd[4:].strip()
                     if mission_text:
-                        if self._agent.provider is not None:
-                            ares = self._agent.run_turn(mission_text, authority_class="A3", risk_tier="High")
-                            if ares.status == "COMPLETED":
-                                stats["agent_turns_completed"] += 1
-                                stats["missions_completed"] += 1
-                            stats["agent_tool_calls"] += sum(1 for s in ares.steps if s.action == "tool_call")
-                            self._output(
-                                f"[{ares.status}] thread={ares.thread_id} turn={ares.turn_id} | "
-                                f"steps={len(ares.steps)} receipts={len(ares.receipt_ids)} | "
-                                f"srt1_v={ares.srt1_state_version}\n"
-                                f"{ares.response_text}"
-                            )
-                        else:
-                            self._run_mission_turn(mission_text, authority_class="A3", risk_tier="High", stats=stats)
+                        self._run_mission_turn(mission_text, authority_class="A3", risk_tier="High", stats=stats)
                     continue
 
-                if self._agent.provider is not None:
-                    ares = self._agent.run_turn(cmd, authority_class="A2", risk_tier="Medium")
-                    if ares.status == "COMPLETED":
-                        stats["agent_turns_completed"] += 1
-                        stats["missions_completed"] += 1
-                    stats["agent_tool_calls"] += sum(1 for s in ares.steps if s.action == "tool_call")
-                    self._output(
-                        f"[{ares.status}] thread={ares.thread_id} turn={ares.turn_id} | "
-                        f"steps={len(ares.steps)} receipts={len(ares.receipt_ids)} | "
-                        f"srt1_v={ares.srt1_state_version}\n"
-                        f"{ares.response_text}"
-                    )
-                else:
-                    self._run_mission_turn(cmd, authority_class="A0", risk_tier="Low", stats=stats)
+                self._run_mission_turn(cmd, authority_class="A0", risk_tier="Low", stats=stats)
             except KeyboardInterrupt:
                 self._output("\nTurn aborted by user (Ctrl+C). State preserved cleanly.")
             except Exception as exc:  # noqa: BLE001
