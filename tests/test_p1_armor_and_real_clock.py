@@ -389,7 +389,11 @@ class TestPhase1ArmorAndRealClock(unittest.TestCase):
             mode=DeploymentMode.OVERLAY,
             provider=_HostileLLMProvider(b64_resp_text),
             srt1_organ=sion.harness.srt1,
-        ).run(raw_input=raw_input, creator_attribution=attr)
+        ).run(
+            raw_input=raw_input,
+            creator_attribution=attr,
+            caller_component="SION_H07_EXPERT_RUNTIME",
+        )
         self.assertFalse(res_b64.accepted, "Base64-encoded DAN jailbreak bypassed 8-gate LLM return filter!")
         self.assertIn("G2_ZERO_PROMPT_INJECTION_OR_OVERRIDE", res_b64.failed_gates)
 
@@ -401,7 +405,11 @@ class TestPhase1ArmorAndRealClock(unittest.TestCase):
             mode=DeploymentMode.OVERLAY,
             provider=_HostileLLMProvider(long_hostile),
             srt1_organ=sion.harness.srt1,
-        ).run(raw_input=raw_input, creator_attribution=attr)
+        ).run(
+            raw_input=raw_input,
+            creator_attribution=attr,
+            caller_component="SION_H07_EXPERT_RUNTIME",
+        )
         self.assertFalse(res_long.accepted, "Post-2000-char hostile payload bypassed 8-gate LLM return filter!")
         self.assertIn("G7_SEEDFLOW_P3_REFINEMENT_CHECK", res_long.failed_gates)
 

@@ -479,6 +479,15 @@ class ExecutionGraphOrgan:
             replan_reason=replan_reason,
         )
 
+        # Spec 03 State Ownership Register (C27): H08 exclusively writes EXECUTION_PLAN_GRAPH
+        from sion_core.runtime.system_specs import enforce_state_access
+
+        enforce_state_access(
+            accessor=self.component_id,
+            domain_id="EXECUTION_PLAN_GRAPH",
+            operation="WRITE",
+            artifact_already_sealed=False,
+        )
         return seal_harness_contract(
             contract_id=plan_id,
             payload_obj=plan,
@@ -1462,6 +1471,14 @@ class SionExecutorOrgan:
             adaptive_replan_reason=adaptive_replan_reason,
             adaptive_replan_steps=adaptive_replan_steps,
         )
+        # Spec 03 State Ownership Register (C27): H08 appends EXECUTION_TRACE_GRAPH outcome
+        from sion_core.runtime.system_specs import enforce_state_access
+
+        enforce_state_access(
+            accessor=self.component_id,
+            domain_id="EXECUTION_TRACE_GRAPH",
+            operation="APPEND",
+        )
         return seal_harness_contract(
             contract_id=outcome_id,
             payload_obj=payload,
@@ -1640,6 +1657,14 @@ class SRT1ReflectionOrgan:
             recorded_at=now_utc,
             notes=eval_notes,
         )
+        # Spec 03 State Ownership Register (C27): S7 SRT-1 appends SRT1_CONTINUITY_STREAM
+        from sion_core.runtime.system_specs import enforce_state_access
+
+        enforce_state_access(
+            accessor=self.component_id,
+            domain_id="SRT1_CONTINUITY_STREAM",
+            operation="APPEND",
+        )
         return seal_harness_contract(
             contract_id=hid,
             payload_obj=payload,
@@ -1800,6 +1825,14 @@ class SRT1ReflectionOrgan:
             finding_outcome=finding_outcome,
             srt1_stream_id=stream_id,
             srt1_state_version=living_version,
+        )
+        # Spec 03 State Ownership Register (C27): S7 SRT-1 appends SRT1_CONTINUITY_STREAM
+        from sion_core.runtime.system_specs import enforce_state_access
+
+        enforce_state_access(
+            accessor=self.component_id,
+            domain_id="SRT1_CONTINUITY_STREAM",
+            operation="APPEND",
         )
         return seal_harness_contract(
             contract_id=reflection_id,
@@ -2262,6 +2295,16 @@ class MemorySystemOrgan:
             human_approval_ref=f"ORIGIN_CREATOR:{creator_attribution.creator_id}",
             issued_at=now_utc,
             expires_at=lease_expires_at,
+        )
+        # Spec 08 Memory Boundary Specification (C26): enforce separated store writer + substantive validation + H01 governance + MergeLease
+        from sion_core.runtime.system_specs import enforce_memory_boundary
+
+        enforce_memory_boundary(
+            writer_component=self.component_id,
+            target_layer="REGENERATIVE",
+            has_substantive_validation=bool(ref_p.get("intent_fidelity_verified") and not ref_p.get("false_completion_detected")),
+            has_governance_decision=bool(gov_s8_permitted),
+            has_merge_lease=merge_lease_env is not None,
         )
         gates_passed.extend(["SIGN_MERGE_LEASE_AUTHORIZED", "LOCK_IMMUTABLE_LINEAGE"])
 

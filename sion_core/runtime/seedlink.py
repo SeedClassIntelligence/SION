@@ -258,6 +258,14 @@ class CSSRegistryHarness:
             raise HarnessContractError(
                 f"Governed admission violation: cannot overwrite already-ACTIVE module {module.module_id!r}."
             )
+        # Spec 03 State Ownership Register (C27): H05 exclusively writes CSS_REGISTRY_CATALOG
+        from sion_core.runtime.system_specs import enforce_state_access
+
+        enforce_state_access(
+            accessor=self.component_id,
+            domain_id="CSS_REGISTRY_CATALOG",
+            operation="WRITE",
+        )
         self._modules[module.module_id] = module
         return module
 
@@ -269,6 +277,7 @@ class CSSRegistryHarness:
     ) -> ModularCompetenceRecord:
         """Cryptographically verified H01 promotion bound to exact module_id: REVIEW_REQUIRED -> APPROVED -> INDEXED -> ACTIVE."""
         from sion_core.runtime.contracts import H01_GOVERNANCE_COMPONENT
+        from sion_core.runtime.system_specs import enforce_memory_boundary, enforce_state_access
 
         ok, reason = verify_harness_contract(
             governance_decision_envelope,
@@ -287,6 +296,29 @@ class CSSRegistryHarness:
             )
         if governance_decision_envelope.payload.get("permitted") is not True:
             raise HarnessContractError("H01 Governance decision denied module promotion.")
+        mod = self._modules.get(module_id)
+        if mod is None:
+            raise HarnessContractError(f"Unknown module_id: {module_id!r}")
+        # Substantive validation: MIKH requires all 13 empirical gates passed; MI/MKH require valid 4-organ DNA
+        mod.validate()
+        substantive_ok = (
+            bool(mod.thirteen_gate_results) and all(bool(v) for v in mod.thirteen_gate_results.values())
+            if mod.module_type == "MIKH"
+            else bool(mod.four_organ_dna is not None)
+        )
+        # Spec 08 Memory Boundary (C26) + Spec 03 State Ownership (C27): separated validation, H01 decision, H05 insertion
+        enforce_memory_boundary(
+            writer_component=self.component_id,
+            target_layer="CSS_REGISTRY_ADMISSION",
+            has_substantive_validation=substantive_ok,
+            has_governance_decision=True,
+            has_merge_lease=False,
+        )
+        enforce_state_access(
+            accessor=self.component_id,
+            domain_id="CSS_REGISTRY_CATALOG",
+            operation="WRITE",
+        )
         return self._apply_verified_promotion(module_id)
 
     def promote_module_with_governance_approval(

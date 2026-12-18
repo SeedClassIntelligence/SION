@@ -34,7 +34,22 @@ from sion_core.runtime.attribution import (
 from sion_core.runtime.contract_registry import (
     SeamValidator,
     SeedFlowSocket,
+    validate_contract_exchange,
     validate_contract_sequence,
+)
+from sion_core.runtime.system_specs import (
+    ALLOWED_FORWARD_TRANSITIONS,
+    ArchitecturalComplianceReport,
+    CallAuthorityViolationError,
+    SystemSpecificationViolationError,
+    classify_failure_policy,
+    enforce_call_authority,
+    enforce_loop_reentry,
+    enforce_runtime_transition,
+    enforce_state_access,
+    validate_artifact_registration,
+    validate_signature_stage_policy,
+    verify_architectural_compliance,
 )
 from sion_core.runtime.contracts import (
     ALL_RUNTIME_HARNESS_COMPONENTS,
@@ -117,6 +132,7 @@ _NON_RETRYABLE_SECURITY_OR_CONTRACT_ERRORS = (
     StateTransitionViolationError,
     AttributionViolationError,
     ContractValidationError,
+    SystemSpecificationViolationError,
     PermissionError,
     ValueError,
     TypeError,
@@ -391,6 +407,90 @@ class HandoffPackageHarness:
         # Phase 2 SeamValidator: enforce substantive cognitive & structural content (no placeholder shells / duplicate receipts / tampered plan digests)
         SeamValidator.validate_seam(from_state, to_state, envelope)
 
+        # Module 4 (Spec 01 / Reconciled C01-C33 + Spec 03 State Ownership + Spec 06 Artifact Registry + Spec 07 Signature Policy)
+        enforce_state_access(
+            accessor=H04_HANDOFF_COMPONENT,
+            domain_id="HANDOFF_ACCEPTANCE_AND_CUSTODY",
+            operation="WRITE",
+        )
+        validate_signature_stage_policy(sig_stage=envelope.sig_stage, issuer_component=envelope.issuer_component_id)
+        if (from_state, to_state) == ("S0", "S1"):
+            validate_contract_exchange(
+                "C02",
+                producer_component=envelope.issuer_component_id,
+                consumer_component=H03_SEEDFLOW_COMPONENT,
+                payload=envelope.payload,
+            )
+            validate_artifact_registration(
+                artifact_type="CognitiveHandoffPackage",
+                producer_component=envelope.issuer_component_id,
+                sig_stage=envelope.sig_stage,
+                seed_signature_reference=envelope.sig_id,
+                has_creator_attribution=True,
+            )
+        elif (from_state, to_state) == ("S1", "S2"):
+            validate_contract_exchange(
+                "C05",
+                producer_component=envelope.issuer_component_id,
+                consumer_component=H04_HANDOFF_COMPONENT,
+                payload=envelope.payload,
+            )
+            validate_artifact_registration(
+                artifact_type="EpistemologicalPackage",
+                producer_component=envelope.issuer_component_id,
+                sig_stage=envelope.sig_stage,
+                seed_signature_reference=envelope.sig_id,
+                has_creator_attribution=True,
+            )
+        elif (from_state, to_state) == ("S2", "S3"):
+            validate_contract_exchange(
+                "C09",
+                producer_component=envelope.issuer_component_id,
+                consumer_component=H07_EXPERT_RUNTIME_COMPONENT,
+                payload=envelope.payload,
+            )
+            validate_artifact_registration(
+                artifact_type="ActiveIntelligenceStack",
+                producer_component=envelope.issuer_component_id,
+                sig_stage=envelope.sig_stage,
+                seed_signature_reference=envelope.sig_id,
+                has_creator_attribution=True,
+            )
+        elif (from_state, to_state) == ("S3", "S4"):
+            validate_contract_exchange(
+                "C12",
+                producer_component=envelope.issuer_component_id,
+                consumer_component=H08_EXECUTION_COMPONENT,
+                payload=envelope.payload,
+            )
+            validate_contract_exchange(
+                "C13",
+                producer_component=envelope.issuer_component_id,
+                consumer_component=H08_EXECUTION_COMPONENT,
+                payload=envelope.payload,
+            )
+            validate_artifact_registration(
+                artifact_type="ExpertRuntimeResult",
+                producer_component=envelope.issuer_component_id,
+                sig_stage=envelope.sig_stage,
+                seed_signature_reference=envelope.sig_id,
+                has_creator_attribution=True,
+            )
+        elif (from_state, to_state) == ("S4", "S5"):
+            validate_contract_exchange(
+                "C15",
+                producer_component=envelope.issuer_component_id,
+                consumer_component=H01_GOVERNANCE_COMPONENT,
+                payload=envelope.payload,
+            )
+            validate_artifact_registration(
+                artifact_type="ExecutionPlanGraph",
+                producer_component=envelope.issuer_component_id,
+                sig_stage=envelope.sig_stage,
+                seed_signature_reference=envelope.sig_id,
+                has_creator_attribution=True,
+            )
+
         receipt_id = f"h04_{secrets.token_hex(8)}"
         receipt = FrozenHandoffReceipt(
             receipt_id=receipt_id,
@@ -410,13 +510,29 @@ class HandoffPackageHarness:
             sig_id=f"H04:{receipt_id}",
             parent_sig_id=envelope.sig_id,
             mission_id=envelope.mission_id,
-            target_component_id=H00_MASTER_COMPONENT,
+            target_component_id=H06_SEEDLINK_COMPONENT if (from_state, to_state) == ("S1", "S2") else H00_MASTER_COMPONENT,
             constitution_version=self._core.doctrine.constitution_version,
             policy_digest=self._core.doctrine.policy_digest,
             issued_at=now_utc,
             creator_attribution=creator_attribution,
             signer=self._signer,
         )
+        if (from_state, to_state) == ("S1", "S2"):
+            # Founder U8 ratified: H04 Handoff emits C06 SeedLinkHandoffPackage to H06 SeedLink
+            validate_contract_exchange(
+                "C06",
+                producer_component=H04_HANDOFF_COMPONENT,
+                consumer_component=H06_SEEDLINK_COMPONENT,
+                payload=receipt_env.payload,
+                previous_contract_id="C05",
+            )
+            validate_artifact_registration(
+                artifact_type="SeedLinkHandoffPackage",
+                producer_component=H04_HANDOFF_COMPONENT,
+                sig_stage=receipt_env.sig_stage,
+                seed_signature_reference=receipt_env.sig_id,
+                has_creator_attribution=True,
+            )
         if len(self._frozen_receipts) >= 5000:
             del self._frozen_receipts[:1000]
         self._frozen_receipts.append(receipt_env)
@@ -1107,22 +1223,43 @@ class MasterHarness:
             "h00_isolated": no_centralized_keys,
         }
 
-    def validate_state_transition(self, current_state: str | None, next_state: str) -> None:
-        """Enforce State Machine Law: strict linear S0->S8 progression, zero forward skipping."""
-        if next_state not in CANONICAL_LIVE_STATES:
-            raise StateTransitionViolationError(f"Illegal live target state: {next_state!r}")
+    def verify_architectural_compliance(self, *, repo_root: Path | None = None) -> ArchitecturalComplianceReport:
+        """Run Spec 13 Architectural Compliance Test Standard (all 13 Specs + 23-point gate x 9 harnesses)."""
+        return verify_architectural_compliance(self, repo_root=repo_root)
+
+    def validate_state_transition(
+        self,
+        current_state: str | None,
+        next_state: str,
+        *,
+        transition_type: str = "FORWARD",
+        allow_s5_blocked_to_s7: bool = False,
+        loop_id: str | None = None,
+        loop_iteration: int = 1,
+        governance_approved: bool = False,
+    ) -> None:
+        """Enforce Spec 04 Runtime Transition Matrix & Spec 05 Loop Governance: zero forward skipping or unregistered loops."""
+        valid_targets = frozenset(CANONICAL_LIVE_STATES) | frozenset(
+            t for targets in ALLOWED_FORWARD_TRANSITIONS.values() for t in targets
+        )
+        if next_state not in valid_targets:
+            raise StateTransitionViolationError(f"Illegal target state: {next_state!r}")
         if current_state is None:
             if next_state != "S0":
                 raise StateTransitionViolationError(f"Mission must start at S0, attempted {next_state!r}.")
             return
-        cur_idx = CANONICAL_LIVE_STATES.index(current_state)
-        nxt_idx = CANONICAL_LIVE_STATES.index(next_state)
-        # Allow S5->S7 jump ONLY when S5 explicitly blocked S6 (S6 unreachable), handled explicitly by caller;
-        # standard forward progression forbids skipping any state.
-        if nxt_idx > cur_idx + 1:
-            raise StateTransitionViolationError(
-                f"Forward state skipping prohibited: attempted {current_state} -> {next_state}."
+        try:
+            enforce_runtime_transition(
+                current_state,
+                next_state,
+                transition_type=transition_type,
+                allow_s5_blocked_to_s7=allow_s5_blocked_to_s7,
+                loop_id=loop_id,
+                loop_iteration=loop_iteration,
+                governance_approved=governance_approved,
             )
+        except SystemSpecificationViolationError as exc:
+            raise StateTransitionViolationError(str(exc)) from exc
 
     def _emit_observation(
         self,
@@ -1159,9 +1296,25 @@ class MasterHarness:
         creator_attribution: OriginalSeedCreatorAttribution,
         now_utc: str,
         allow_s5_blocked_to_s7: bool = False,
+        transition_type: str = "FORWARD",
+        loop_id: str | None = None,
+        loop_iteration: int = 1,
     ) -> HarnessContractEnvelope:
-        if not (allow_s5_blocked_to_s7 and from_state == "S5" and to_state == "S7"):
-            self.validate_state_transition(from_state, to_state)
+        self.validate_state_transition(
+            from_state,
+            to_state,
+            transition_type=transition_type,
+            allow_s5_blocked_to_s7=allow_s5_blocked_to_s7,
+            loop_id=loop_id,
+            loop_iteration=loop_iteration,
+            governance_approved=governance_approved,
+        )
+        # Spec 03 State Ownership Register (C27): H00 exclusively mutates RUNTIME_LIFECYCLE_STAGE
+        enforce_state_access(
+            accessor=H00_MASTER_COMPONENT,
+            domain_id="RUNTIME_LIFECYCLE_STAGE",
+            operation="WRITE",
+        )
         tid = f"trn_{secrets.token_hex(6)}"
         trn = RuntimeTransitionContract(
             transition_id=tid,
@@ -1197,6 +1350,8 @@ class MasterHarness:
         creator_attribution: OriginalSeedCreatorAttribution,
         now_utc: str,
     ) -> HarnessContractEnvelope:
+        # Spec 02 Call-Authority Matrix: H00 may activate ONLY authorized subordinate targets
+        enforce_call_authority(H00_MASTER_COMPONENT, target_harness, operation=f"ACTIVATE:{state}")
         act_id = f"act_{secrets.token_hex(6)}"
         payload = HarnessActivationContract(
             activation_id=act_id,
@@ -1379,7 +1534,21 @@ class MasterHarness:
                 is_recoverable_type = isinstance(exc, _RECOVERABLE_ORGAN_ERRORS) and not isinstance(
                     exc, _NON_RETRYABLE_SECURITY_OR_CONTRACT_ERRORS
                 )
-                can_retry = (attempt < max_reentries) and is_recoverable_type
+                # Spec 11 Failure & Escalation Register (C30/C31): consult formal failure policy
+                if isinstance(exc, (CallAuthorityViolationError, SystemSpecificationViolationError, PermissionError)):
+                    fail_cat = "AUTHORITY_OR_CALL_VIOLATION"
+                elif isinstance(exc, (HarnessContractError, StateTransitionViolationError, ContractValidationError)):
+                    fail_cat = "CONTRACT_OR_SEAM_VIOLATION"
+                elif is_recoverable_type:
+                    fail_cat = "TRANSIENT_ORGAN_FAULT"
+                else:
+                    fail_cat = "SECURITY_OR_COVENANT_VIOLATION"
+                fail_policy = classify_failure_policy(fail_cat)
+                can_retry = (
+                    (attempt < max_reentries)
+                    and is_recoverable_type
+                    and (fail_policy.recoverability != "NON_RECOVERABLE")
+                )
                 fail_env = seal_harness_contract(
                     contract_id=fail_id,
                     payload_obj=RuntimeFailureContract(
@@ -1433,6 +1602,15 @@ class MasterHarness:
                 gov_exchanges.extend((greq_env, gdec_env))
                 if not gdec_env.payload.get("recovery_permitted"):
                     raise
+                # Spec 05 Loop Governance Register: enforce bounded transient same-stage re-entry
+                enforce_loop_reentry(
+                    loop_id="LOOP_TRANSIENT_ORGAN_RECOVERY",
+                    from_state=state,
+                    to_state=state,
+                    iteration=attempt,
+                    governance_approved=True,
+                    max_iterations_override=max_reentries,
+                )
                 re_id = f"re_{secrets.token_hex(6)}"
                 re_env = seal_harness_contract(
                     contract_id=re_id,
@@ -1470,6 +1648,15 @@ class MasterHarness:
         expires_at: str | None = None,
     ) -> HarnessContractEnvelope:
         """Public H00/H01-governed RegistryAccessAuthorization issuer (zero external private _signer access)."""
+        # Spec 02 Call-Authority Matrix & C07 Owner Law: ONLY H06 SeedLink, H05 CSS (under H00 custody), or H00 Master may request CSS access.
+        # H04 Handoff, H02 Intake, H03 SeedFlow, H07 Expert Runtime, and H08 Executor are strictly prohibited from querying CSS directly!
+        if requester_harness not in {H06_SEEDLINK_COMPONENT, H05_CSS_REGISTRY_COMPONENT, H00_MASTER_COMPONENT}:
+            raise CallAuthorityViolationError(
+                f"Spec 02 / C07 violation: {requester_harness!r} is PROHIBITED from requesting CSS Registry access "
+                "(only H06 SeedLink Assembly or H00/H05 governed custody may query CSS)."
+            )
+        if requester_harness != H05_CSS_REGISTRY_COMPONENT:
+            enforce_call_authority(requester_harness, H05_CSS_REGISTRY_COMPONENT, operation="C07_REGISTRY_ACCESS")
         if self._core.guardian.is_contained(H05_CSS_REGISTRY_COMPONENT) or self._core.guardian.is_contained(requester_harness):
             raise HarnessContractError(
                 f"H01 Governance blocked CSS Registry access: component contained ({requester_harness})."
@@ -2504,6 +2691,16 @@ class MasterHarness:
                             if not gdec_env.payload.get("recovery_permitted"):
                                 break
 
+                            # Spec 05 Loop Governance Register: enforce bounded S6 -> S4 ADAPTIVE replan loop
+                            enforce_loop_reentry(
+                                loop_id="LOOP_ADAPTIVE_EXECUTION_REPLAN",
+                                from_state="S6",
+                                to_state="S4",
+                                iteration=adaptive_replans_used,
+                                governance_approved=True,
+                                max_iterations_override=max_adaptive_replans,
+                            )
+
                             # 2. Seal Ed25519-signed H00 LoopReentryContract (S6 -> S4)
                             re_id = f"re_{secrets.token_hex(6)}"
                             re_env = seal_harness_contract(
@@ -2538,6 +2735,9 @@ class MasterHarness:
                                     governance_approved=True,
                                     creator_attribution=attribution,
                                     now_utc=now_utc,
+                                    transition_type="LOOP_RETURN",
+                                    loop_id="LOOP_ADAPTIVE_EXECUTION_REPLAN",
+                                    loop_iteration=adaptive_replans_used,
                                 )
                             )
 
@@ -2590,6 +2790,7 @@ class MasterHarness:
                                 )
                             except (HarnessContractError, ValueError, TypeError) as rp_exc:
                                 fail_id = f"fail_{secrets.token_hex(6)}"
+                                rp_policy = classify_failure_policy("ADAPTIVE_REPLAN_EXHAUSTED")
                                 failures.append(
                                     seal_harness_contract(
                                         contract_id=fail_id,
@@ -2598,7 +2799,7 @@ class MasterHarness:
                                             state="S4",
                                             component_id=H08_EXECUTION_COMPONENT,
                                             reason_code="ADAPTIVE_REPLAN_REJECTED",
-                                            recoverable=False,
+                                            recoverable=(rp_policy.recoverability != "NON_RECOVERABLE"),
                                             recorded_at=now_utc,
                                             details=str(rp_exc),
                                         ),
@@ -2767,6 +2968,13 @@ class MasterHarness:
                     )
                 )
                 sig_chain.append(s7_reflection_env.sig_id)
+                validate_artifact_registration(
+                    artifact_type="ReflectionArtifact",
+                    producer_component=s7_reflection_env.issuer_component_id,
+                    sig_stage=s7_reflection_env.sig_stage,
+                    seed_signature_reference=s7_reflection_env.sig_id,
+                    has_creator_attribution=True,
+                )
                 self._emit_observation(
                     mission_id=mission_id,
                     state="S7",
@@ -2863,6 +3071,21 @@ class MasterHarness:
                     )
                 )
                 sig_chain.append(s8_memory_env.sig_id)
+                validate_artifact_registration(
+                    artifact_type="MemoryCommitRecord",
+                    producer_component=s8_memory_env.issuer_component_id,
+                    sig_stage=s8_memory_env.sig_stage,
+                    seed_signature_reference=s8_memory_env.sig_id,
+                    has_creator_attribution=True,
+                )
+                if s8_offline_handoff_env is not None:
+                    validate_artifact_registration(
+                        artifact_type="PostRuntimeHandoff",
+                        producer_component=s8_offline_handoff_env.issuer_component_id,
+                        sig_stage=s8_offline_handoff_env.sig_stage,
+                        seed_signature_reference=s8_offline_handoff_env.sig_id,
+                        has_creator_attribution=True,
+                    )
                 self._emit_observation(
                     mission_id=mission_id,
                     state="S8",
@@ -2890,6 +3113,30 @@ class MasterHarness:
             except Exception:  # noqa: BLE001
                 if active_constitutional_exc is None:
                     raise
+
+        # Spec 01 Live Contract Sequence Audit: verify observed mission spine obeyed canonical C01..C25 ordering!
+        observed_cids: list[str] = ["C01", "C02"]
+        if s1_env is not None:
+            observed_cids.extend(("C03", "C05", "C06"))
+        if s2_env is not None:
+            observed_cids.extend(("C07", "C08", "C09"))
+        if s3_env is not None:
+            observed_cids.extend(("C10", "C11", "C12", "C13"))
+        if s4_env is not None:
+            observed_cids.append("C15")
+        if s5_lease_env is not None:
+            observed_cids.append("C14")
+        if s6_outcome_env is not None:
+            if s5_lease_env is not None:
+                observed_cids.append("C16")
+                if s6_receipt_envelopes:
+                    observed_cids.extend(("C17", "C20"))
+            observed_cids.extend(("C21", "C22"))
+        if s7_reflection_env is not None:
+            observed_cids.append("C24")
+        if s8_memory_env is not None:
+            observed_cids.append("C25")
+        validate_contract_sequence(observed_cids)
 
         fin_id = f"fin_{secrets.token_hex(8)}"
         fin_payload = RuntimeFinalizationContract(
@@ -3182,6 +3429,10 @@ class SionOrganism:
 
     def verify_organism_integrity(self) -> bool:
         return self.core.verify_defense_complex_integrity() and self.harness.verify_runtime_spine_integrity()
+
+    def verify_architectural_compliance(self, *, repo_root: Path | None = None) -> ArchitecturalComplianceReport:
+        """Run Spec 13 Architectural Compliance Test Standard across all 13 Specs & 9 Harnesses."""
+        return self.harness.verify_architectural_compliance(repo_root=repo_root)
 
     def process_mission(
         self,

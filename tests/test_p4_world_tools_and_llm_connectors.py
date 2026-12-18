@@ -374,6 +374,7 @@ class TestPhase4WorldToolsAndLLMConnectors(unittest.TestCase):
             creator_attribution=attr,
             provider_name="claude",
             stream_id=sid,
+            caller_component="SION_H07_EXPERT_RUNTIME",
         )
         self.assertTrue(res_ok.external_llm_invoked)
         self.assertTrue(res_ok.accepted, f"Unexpectedly failed gates: {res_ok.failed_gates} {res_ok.gate_reasons}")
@@ -387,6 +388,7 @@ class TestPhase4WorldToolsAndLLMConnectors(unittest.TestCase):
             creator_attribution=attr,
             provider_name="claude",
             stream_id=sid,
+            caller_component="SION_H07_EXPERT_RUNTIME",
         )
         self.assertFalse(res_b64.accepted)
         self.assertIn("G2_ZERO_PROMPT_INJECTION_OR_OVERRIDE", res_b64.failed_gates)
@@ -401,6 +403,7 @@ class TestPhase4WorldToolsAndLLMConnectors(unittest.TestCase):
             creator_attribution=attr,
             provider_name="claude",
             stream_id=sid,
+            caller_component="SION_H07_EXPERT_RUNTIME",
         )
         self.assertFalse(res_g8.accepted)
         self.assertIn("G8_SRT1_CONTINUITY_VALIDATION", res_g8.failed_gates)

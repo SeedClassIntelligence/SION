@@ -84,6 +84,7 @@ class TestC4LLMInterfaceToolInvokerAndB11(unittest.TestCase):
         good_res = iface_overlay.run(
             raw_input="Design a culturally relevant wellness platform for Latino communities.",
             creator_attribution=attr,
+            caller_component="SION_H07_EXPERT_RUNTIME",
         )
         self.assertEqual(good_provider.call_count, 1)
         self.assertTrue(good_res.external_llm_invoked)
@@ -103,6 +104,7 @@ class TestC4LLMInterfaceToolInvokerAndB11(unittest.TestCase):
         bad_res = iface_bad.run(
             raw_input="Design a culturally relevant wellness platform for Latino communities.",
             creator_attribution=attr,
+            caller_component="SION_H07_EXPERT_RUNTIME",
         )
         self.assertFalse(bad_res.accepted)
         self.assertTrue(len(bad_res.failed_gates) >= 1)

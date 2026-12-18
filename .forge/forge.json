@@ -55,6 +55,38 @@
       "note": "Added hostile CAS audit regression tests test_06..test_07 for Module 3 remediation.",
       "by": "owner",
       "at": "2026-12-18T10:56:41Z"
+    },
+    {
+      "id": "A7",
+      "kind": "rebind",
+      "ref": "C4:7ac191f69d64",
+      "note": "Added explicit U4 caller_component=SION_H07_EXPERT_RUNTIME on OVERLAY AgnosticLLMInterface.run calls to close Hostile CAS Audit HIGH #1",
+      "by": "owner",
+      "at": "2026-12-18T13:05:39Z"
+    },
+    {
+      "id": "A8",
+      "kind": "rebind",
+      "ref": "C11:556e5a34e1e4",
+      "note": "Added explicit U4 caller_component=SION_H07_EXPERT_RUNTIME on OVERLAY AgnosticLLMInterface.run calls to close Hostile CAS Audit HIGH #1",
+      "by": "owner",
+      "at": "2026-12-18T13:05:39Z"
+    },
+    {
+      "id": "A9",
+      "kind": "rebind",
+      "ref": "C12:f7f88c5eb302",
+      "note": "Added explicit U4 caller_component=SION_H07_EXPERT_RUNTIME on OVERLAY AgnosticLLMInterface.run calls to close Hostile CAS Audit HIGH #1",
+      "by": "owner",
+      "at": "2026-12-18T13:05:39Z"
+    },
+    {
+      "id": "A10",
+      "kind": "rebind",
+      "ref": "C15:3fcbc6f140b5",
+      "note": "Added explicit U4 caller_component=SION_H07_EXPERT_RUNTIME on OVERLAY AgnosticLLMInterface.run calls to close Hostile CAS Audit HIGH #1",
+      "by": "owner",
+      "at": "2026-12-18T13:05:40Z"
     }
   ],
   "capabilities": {
@@ -159,6 +191,21 @@
           "at": "2026-12-18T10:58:55Z",
           "exit": 0,
           "tail": "\": [],\n    \"raw_input\": \"Design a transparent community charter with quarterly review milestones.\",\n    \"requested_arguments\": {},\n    \"requested_tool\": null,\n    \"risk_tier\": \"Low\",\n    \"source_channel\": \"user\"\n  },\n  \"updated_at\": \"2026-12-18T10:58:40Z\",\n  \"user_response\": \"SION delivered verified result for mission msn_4c054ab385529d38 (Attributed to SION CLI User / SIG-0:14b63f5c6bb88041).\"\n}\n"
+        },
+        {
+          "at": "2026-12-18T13:03:37Z",
+          "exit": 0,
+          "tail": "\": [],\n    \"raw_input\": \"Design a transparent community charter with quarterly review milestones.\",\n    \"requested_arguments\": {},\n    \"requested_tool\": null,\n    \"risk_tier\": \"Low\",\n    \"source_channel\": \"user\"\n  },\n  \"updated_at\": \"2026-12-18T13:03:23Z\",\n  \"user_response\": \"SION delivered verified result for mission msn_9b01a9baa05f13f8 (Attributed to SION CLI User / SIG-0:14b63f5c6bb88041).\"\n}\n"
+        },
+        {
+          "at": "2026-12-18T13:06:16Z",
+          "exit": 0,
+          "tail": "\": [],\n    \"raw_input\": \"Design a transparent community charter with quarterly review milestones.\",\n    \"requested_arguments\": {},\n    \"requested_tool\": null,\n    \"risk_tier\": \"Low\",\n    \"source_channel\": \"user\"\n  },\n  \"updated_at\": \"2026-12-18T13:06:02Z\",\n  \"user_response\": \"SION delivered verified result for mission msn_ef2c22e69bfebb74 (Attributed to SION CLI User / SIG-0:14b63f5c6bb88041).\"\n}\n"
+        },
+        {
+          "at": "2026-12-18T13:07:46Z",
+          "exit": 0,
+          "tail": "\": [],\n    \"raw_input\": \"Design a transparent community charter with quarterly review milestones.\",\n    \"requested_arguments\": {},\n    \"requested_tool\": null,\n    \"risk_tier\": \"Low\",\n    \"source_channel\": \"user\"\n  },\n  \"updated_at\": \"2026-12-18T13:07:31Z\",\n  \"user_response\": \"SION delivered verified result for mission msn_a213d89a721cc959 (Attributed to SION CLI User / SIG-0:14b63f5c6bb88041).\"\n}\n"
         }
       ],
       "test": {
@@ -460,6 +507,21 @@
           "at": "2026-12-18T10:58:57Z",
           "exit": 0,
           "tail": "bracketed_by_signed_activation_and_completion_and_4_h01_checkpoints) ... ok\ntest_03_bounded_loop_reentry_recovery_and_runtime_failure_containment (tests.test_c2_master_governance_contracts.TestC2MasterAndGovernanceContracts.test_03_bounded_loop_reentry_recovery_and_runtime_failure_containment) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.317s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:03:39Z",
+          "exit": 0,
+          "tail": "bracketed_by_signed_activation_and_completion_and_4_h01_checkpoints) ... ok\ntest_03_bounded_loop_reentry_recovery_and_runtime_failure_containment (tests.test_c2_master_governance_contracts.TestC2MasterAndGovernanceContracts.test_03_bounded_loop_reentry_recovery_and_runtime_failure_containment) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.308s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:06:17Z",
+          "exit": 0,
+          "tail": "bracketed_by_signed_activation_and_completion_and_4_h01_checkpoints) ... ok\ntest_03_bounded_loop_reentry_recovery_and_runtime_failure_containment (tests.test_c2_master_governance_contracts.TestC2MasterAndGovernanceContracts.test_03_bounded_loop_reentry_recovery_and_runtime_failure_containment) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.309s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:07:47Z",
+          "exit": 0,
+          "tail": "bracketed_by_signed_activation_and_completion_and_4_h01_checkpoints) ... ok\ntest_03_bounded_loop_reentry_recovery_and_runtime_failure_containment (tests.test_c2_master_governance_contracts.TestC2MasterAndGovernanceContracts.test_03_bounded_loop_reentry_recovery_and_runtime_failure_containment) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.304s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0
@@ -603,6 +665,21 @@
           "at": "2026-12-18T10:58:59Z",
           "exit": 0,
           "tail": "_pause_and_cold_restart_resume_preserves_attribution) ... ok\ntest_03_waiting_for_approval_a3_pause_and_cold_restart_approve_and_deny (tests.test_c3_sqlite_wal_persistence_and_sessions.TestC3SQLiteWALPersistenceAndSessions.test_03_waiting_for_approval_a3_pause_and_cold_restart_approve_and_deny) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 1.444s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:03:41Z",
+          "exit": 0,
+          "tail": "_pause_and_cold_restart_resume_preserves_attribution) ... ok\ntest_03_waiting_for_approval_a3_pause_and_cold_restart_approve_and_deny (tests.test_c3_sqlite_wal_persistence_and_sessions.TestC3SQLiteWALPersistenceAndSessions.test_03_waiting_for_approval_a3_pause_and_cold_restart_approve_and_deny) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 1.438s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:06:20Z",
+          "exit": 0,
+          "tail": "_pause_and_cold_restart_resume_preserves_attribution) ... ok\ntest_03_waiting_for_approval_a3_pause_and_cold_restart_approve_and_deny (tests.test_c3_sqlite_wal_persistence_and_sessions.TestC3SQLiteWALPersistenceAndSessions.test_03_waiting_for_approval_a3_pause_and_cold_restart_approve_and_deny) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 1.374s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:07:50Z",
+          "exit": 0,
+          "tail": "_pause_and_cold_restart_resume_preserves_attribution) ... ok\ntest_03_waiting_for_approval_a3_pause_and_cold_restart_approve_and_deny (tests.test_c3_sqlite_wal_persistence_and_sessions.TestC3SQLiteWALPersistenceAndSessions.test_03_waiting_for_approval_a3_pause_and_cold_restart_approve_and_deny) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 1.504s\n\nOK\n"
         }
       ],
       "rebinds": [
@@ -629,109 +706,24 @@
           "tests/test_c4_llm_interface_toolinvoker_b11.py"
         ],
         "files": {
-          "tests/test_c4_llm_interface_toolinvoker_b11.py": "f73b53fde159633494217c09beac13fea77a016371fdc8fafb03a6951a327646"
+          "tests/test_c4_llm_interface_toolinvoker_b11.py": "461b9137db39ee2bdcb715a427d8dab0e82e0464ae0c8053ef4eeecdc21c774b"
         },
-        "sha256": "f73b53fde159633494217c09beac13fea77a016371fdc8fafb03a6951a327646",
-        "cmd": "python -m unittest tests/test_c4_llm_interface_toolinvoker_b11.py -v",
-        "bound_at": "2026-12-17T10:48:48Z",
+        "sha256": "461b9137db39ee2bdcb715a427d8dab0e82e0464ae0c8053ef4eeecdc21c774b",
+        "cmd": "python -m unittest tests.test_c4_llm_interface_toolinvoker_b11 -v",
+        "bound_at": "2026-12-18T13:04:40Z",
         "build_files_at_bind": [],
-        "rebind_reason": "Phase 1 Armor Hardening: locked B11ProductEnforcementBoundary strict_crypto=True default; upgraded test_c4 to pass real S5-signed ExecutionLease"
+        "rebind_reason": "Added explicit U4 caller_component=SION_H07_EXPERT_RUNTIME on OVERLAY AgnosticLLMInterface.run calls to close Hostile CAS Audit HIGH #1"
       },
       "runs": [
         {
-          "at": "2026-12-17T10:49:14Z",
+          "at": "2026-12-18T13:06:21Z",
           "exit": 0,
-          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.154s\n\nOK\n"
+          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.150s\n\nOK\n"
         },
         {
-          "at": "2026-12-17T11:14:42Z",
+          "at": "2026-12-18T13:07:51Z",
           "exit": 0,
-          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.151s\n\nOK\n"
-        },
-        {
-          "at": "2026-12-17T11:39:01Z",
-          "exit": 0,
-          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.139s\n\nOK\n"
-        },
-        {
-          "at": "2026-12-17T16:22:45Z",
-          "exit": 0,
-          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.229s\n\nOK\n"
-        },
-        {
-          "at": "2026-12-17T21:50:48Z",
-          "exit": 0,
-          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.175s\n\nOK\n"
-        },
-        {
-          "at": "2026-12-17T22:12:39Z",
-          "exit": 0,
-          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.146s\n\nOK\n"
-        },
-        {
-          "at": "2026-12-17T22:41:28Z",
-          "exit": 0,
-          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.141s\n\nOK\n"
-        },
-        {
-          "at": "2026-12-17T22:51:33Z",
-          "exit": 0,
-          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.354s\n\nOK\n"
-        },
-        {
-          "at": "2026-12-17T22:54:33Z",
-          "exit": 0,
-          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.449s\n\nOK\n"
-        },
-        {
-          "at": "2026-12-17T23:54:56Z",
-          "exit": 0,
-          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.159s\n\nOK\n"
-        },
-        {
-          "at": "2026-12-17T23:56:05Z",
-          "exit": 0,
-          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.166s\n\nOK\n"
-        },
-        {
-          "at": "2026-12-18T02:09:08Z",
-          "exit": 0,
-          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.143s\n\nOK\n"
-        },
-        {
-          "at": "2026-12-18T02:10:31Z",
-          "exit": 0,
-          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.159s\n\nOK\n"
-        },
-        {
-          "at": "2026-12-18T06:38:49Z",
-          "exit": 0,
-          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.160s\n\nOK\n"
-        },
-        {
-          "at": "2026-12-18T06:40:24Z",
-          "exit": 0,
-          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.173s\n\nOK\n"
-        },
-        {
-          "at": "2026-12-18T09:17:37Z",
-          "exit": 0,
-          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.162s\n\nOK\n"
-        },
-        {
-          "at": "2026-12-18T09:19:46Z",
-          "exit": 0,
-          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.142s\n\nOK\n"
-        },
-        {
-          "at": "2026-12-18T10:57:25Z",
-          "exit": 0,
-          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.163s\n\nOK\n"
-        },
-        {
-          "at": "2026-12-18T10:59:01Z",
-          "exit": 0,
-          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.160s\n\nOK\n"
+          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.155s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0,
@@ -740,6 +732,14 @@
           "at": "2026-12-17T10:48:48Z",
           "reason": "Phase 1 Armor Hardening: locked B11ProductEnforcementBoundary strict_crypto=True default; upgraded test_c4 to pass real S5-signed ExecutionLease",
           "ref": "C4:a5bfcfd69d1a",
+          "files": [
+            "tests/test_c4_llm_interface_toolinvoker_b11.py"
+          ]
+        },
+        {
+          "at": "2026-12-18T13:04:40Z",
+          "reason": "Added explicit U4 caller_component=SION_H07_EXPERT_RUNTIME on OVERLAY AgnosticLLMInterface.run calls to close Hostile CAS Audit HIGH #1",
+          "ref": "C4:7ac191f69d64",
           "files": [
             "tests/test_c4_llm_interface_toolinvoker_b11.py"
           ]
@@ -769,6 +769,125 @@
           "exit": 0,
           "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.143s\n\nOK\n",
           "under_test_sha": "0d7afae50eb9"
+        },
+        {
+          "at": "2026-12-17T10:49:14Z",
+          "exit": 0,
+          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.154s\n\nOK\n",
+          "under_test_sha": "f73b53fde159"
+        },
+        {
+          "at": "2026-12-17T11:14:42Z",
+          "exit": 0,
+          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.151s\n\nOK\n",
+          "under_test_sha": "f73b53fde159"
+        },
+        {
+          "at": "2026-12-17T11:39:01Z",
+          "exit": 0,
+          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.139s\n\nOK\n",
+          "under_test_sha": "f73b53fde159"
+        },
+        {
+          "at": "2026-12-17T16:22:45Z",
+          "exit": 0,
+          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.229s\n\nOK\n",
+          "under_test_sha": "f73b53fde159"
+        },
+        {
+          "at": "2026-12-17T21:50:48Z",
+          "exit": 0,
+          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.175s\n\nOK\n",
+          "under_test_sha": "f73b53fde159"
+        },
+        {
+          "at": "2026-12-17T22:12:39Z",
+          "exit": 0,
+          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.146s\n\nOK\n",
+          "under_test_sha": "f73b53fde159"
+        },
+        {
+          "at": "2026-12-17T22:41:28Z",
+          "exit": 0,
+          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.141s\n\nOK\n",
+          "under_test_sha": "f73b53fde159"
+        },
+        {
+          "at": "2026-12-17T22:51:33Z",
+          "exit": 0,
+          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.354s\n\nOK\n",
+          "under_test_sha": "f73b53fde159"
+        },
+        {
+          "at": "2026-12-17T22:54:33Z",
+          "exit": 0,
+          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.449s\n\nOK\n",
+          "under_test_sha": "f73b53fde159"
+        },
+        {
+          "at": "2026-12-17T23:54:56Z",
+          "exit": 0,
+          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.159s\n\nOK\n",
+          "under_test_sha": "f73b53fde159"
+        },
+        {
+          "at": "2026-12-17T23:56:05Z",
+          "exit": 0,
+          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.166s\n\nOK\n",
+          "under_test_sha": "f73b53fde159"
+        },
+        {
+          "at": "2026-12-18T02:09:08Z",
+          "exit": 0,
+          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.143s\n\nOK\n",
+          "under_test_sha": "f73b53fde159"
+        },
+        {
+          "at": "2026-12-18T02:10:31Z",
+          "exit": 0,
+          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.159s\n\nOK\n",
+          "under_test_sha": "f73b53fde159"
+        },
+        {
+          "at": "2026-12-18T06:38:49Z",
+          "exit": 0,
+          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.160s\n\nOK\n",
+          "under_test_sha": "f73b53fde159"
+        },
+        {
+          "at": "2026-12-18T06:40:24Z",
+          "exit": 0,
+          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.173s\n\nOK\n",
+          "under_test_sha": "f73b53fde159"
+        },
+        {
+          "at": "2026-12-18T09:17:37Z",
+          "exit": 0,
+          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.162s\n\nOK\n",
+          "under_test_sha": "f73b53fde159"
+        },
+        {
+          "at": "2026-12-18T09:19:46Z",
+          "exit": 0,
+          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.142s\n\nOK\n",
+          "under_test_sha": "f73b53fde159"
+        },
+        {
+          "at": "2026-12-18T10:57:25Z",
+          "exit": 0,
+          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.163s\n\nOK\n",
+          "under_test_sha": "f73b53fde159"
+        },
+        {
+          "at": "2026-12-18T10:59:01Z",
+          "exit": 0,
+          "tail": "voker_path_jail_timeout_idempotency_dlq_and_rollback) ... ok\ntest_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety (tests.test_c4_llm_interface_toolinvoker_b11.TestC4LLMInterfaceToolInvokerAndB11.test_03_b11_product_enforcement_boundary_safe_non_operation_and_life_safety) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.160s\n\nOK\n",
+          "under_test_sha": "f73b53fde159"
+        },
+        {
+          "at": "2026-12-18T13:03:41Z",
+          "result": "test file changed after binding \u2014 rebind with a stated reason: tests/test_c4_llm_interface_toolinvoker_b11.py",
+          "under_test_sha": "f73b53fde159"
         }
       ]
     },
@@ -900,6 +1019,21 @@
           "at": "2026-12-18T10:59:11Z",
           "exit": 0,
           "tail": "5CanonicalCLIAndCompliance.test_02_cli_a3_hold_approve_and_deny_across_cold_subprocesses) ... ok\ntest_03_cli_standalone_seedflow_organ_and_honest_compliance (tests.test_c5_canonical_cli_and_compliance.TestC5CanonicalCLIAndCompliance.test_03_cli_standalone_seedflow_organ_and_honest_compliance) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 10.288s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:03:53Z",
+          "exit": 0,
+          "tail": "5CanonicalCLIAndCompliance.test_02_cli_a3_hold_approve_and_deny_across_cold_subprocesses) ... ok\ntest_03_cli_standalone_seedflow_organ_and_honest_compliance (tests.test_c5_canonical_cli_and_compliance.TestC5CanonicalCLIAndCompliance.test_03_cli_standalone_seedflow_organ_and_honest_compliance) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 11.334s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:06:31Z",
+          "exit": 0,
+          "tail": "C5CanonicalCLIAndCompliance.test_02_cli_a3_hold_approve_and_deny_across_cold_subprocesses) ... ok\ntest_03_cli_standalone_seedflow_organ_and_honest_compliance (tests.test_c5_canonical_cli_and_compliance.TestC5CanonicalCLIAndCompliance.test_03_cli_standalone_seedflow_organ_and_honest_compliance) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 9.865s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:08:02Z",
+          "exit": 0,
+          "tail": "5CanonicalCLIAndCompliance.test_02_cli_a3_hold_approve_and_deny_across_cold_subprocesses) ... ok\ntest_03_cli_standalone_seedflow_organ_and_honest_compliance (tests.test_c5_canonical_cli_and_compliance.TestC5CanonicalCLIAndCompliance.test_03_cli_standalone_seedflow_organ_and_honest_compliance) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 10.026s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0
@@ -1093,6 +1227,21 @@
           "at": "2026-12-18T10:59:13Z",
           "exit": 0,
           "tail": "el.test_typed_ontological_graph_and_temporal_dependency_cycle_detection) ... ok\ntest_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps (tests.test_seedflow_kernel_and_p1_stage1.TestSharedCognitiveKernel.test_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 0.176s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:03:54Z",
+          "exit": 0,
+          "tail": "el.test_typed_ontological_graph_and_temporal_dependency_cycle_detection) ... ok\ntest_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps (tests.test_seedflow_kernel_and_p1_stage1.TestSharedCognitiveKernel.test_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 0.168s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:06:32Z",
+          "exit": 0,
+          "tail": "el.test_typed_ontological_graph_and_temporal_dependency_cycle_detection) ... ok\ntest_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps (tests.test_seedflow_kernel_and_p1_stage1.TestSharedCognitiveKernel.test_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 0.232s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:08:03Z",
+          "exit": 0,
+          "tail": "el.test_typed_ontological_graph_and_temporal_dependency_cycle_detection) ... ok\ntest_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps (tests.test_seedflow_kernel_and_p1_stage1.TestSharedCognitiveKernel.test_uncertainty_store_never_suppresses_and_reflexive_audit_catches_gaps) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 0.167s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0,
@@ -1294,6 +1443,21 @@
           "at": "2026-12-18T10:59:14Z",
           "exit": 0,
           "tail": "erminism (tests.test_seedflow_phase1_complete.TestSeedFlowPhase1Complete.test_affordable_housing_phase1_boundaries_exclusions_and_determinism) ... ok\ntest_returning_citizens_full_phase1_ucs (tests.test_seedflow_phase1_complete.TestSeedFlowPhase1Complete.test_returning_citizens_full_phase1_ucs) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.038s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:03:55Z",
+          "exit": 0,
+          "tail": "erminism (tests.test_seedflow_phase1_complete.TestSeedFlowPhase1Complete.test_affordable_housing_phase1_boundaries_exclusions_and_determinism) ... ok\ntest_returning_citizens_full_phase1_ucs (tests.test_seedflow_phase1_complete.TestSeedFlowPhase1Complete.test_returning_citizens_full_phase1_ucs) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.032s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:06:34Z",
+          "exit": 0,
+          "tail": "erminism (tests.test_seedflow_phase1_complete.TestSeedFlowPhase1Complete.test_affordable_housing_phase1_boundaries_exclusions_and_determinism) ... ok\ntest_returning_citizens_full_phase1_ucs (tests.test_seedflow_phase1_complete.TestSeedFlowPhase1Complete.test_returning_citizens_full_phase1_ucs) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.037s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:08:04Z",
+          "exit": 0,
+          "tail": "erminism (tests.test_seedflow_phase1_complete.TestSeedFlowPhase1Complete.test_affordable_housing_phase1_boundaries_exclusions_and_determinism) ... ok\ntest_returning_citizens_full_phase1_ucs (tests.test_seedflow_phase1_complete.TestSeedFlowPhase1Complete.test_returning_citizens_full_phase1_ucs) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.038s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0
@@ -1461,6 +1625,21 @@
           "at": "2026-12-18T10:59:15Z",
           "exit": 0,
           "tail": "terminism_on_affordable_housing (tests.test_seedflow_phase2_complete.TestSeedFlowPhase2Complete.test_phase2_determinism_on_affordable_housing) ... ok\ntest_returning_citizens_full_phase2_vrm (tests.test_seedflow_phase2_complete.TestSeedFlowPhase2Complete.test_returning_citizens_full_phase2_vrm) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.077s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:03:56Z",
+          "exit": 0,
+          "tail": "terminism_on_affordable_housing (tests.test_seedflow_phase2_complete.TestSeedFlowPhase2Complete.test_phase2_determinism_on_affordable_housing) ... ok\ntest_returning_citizens_full_phase2_vrm (tests.test_seedflow_phase2_complete.TestSeedFlowPhase2Complete.test_returning_citizens_full_phase2_vrm) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.039s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:06:35Z",
+          "exit": 0,
+          "tail": "terminism_on_affordable_housing (tests.test_seedflow_phase2_complete.TestSeedFlowPhase2Complete.test_phase2_determinism_on_affordable_housing) ... ok\ntest_returning_citizens_full_phase2_vrm (tests.test_seedflow_phase2_complete.TestSeedFlowPhase2Complete.test_returning_citizens_full_phase2_vrm) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.040s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:08:05Z",
+          "exit": 0,
+          "tail": "terminism_on_affordable_housing (tests.test_seedflow_phase2_complete.TestSeedFlowPhase2Complete.test_phase2_determinism_on_affordable_housing) ... ok\ntest_returning_citizens_full_phase2_vrm (tests.test_seedflow_phase2_complete.TestSeedFlowPhase2Complete.test_returning_citizens_full_phase2_vrm) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.038s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0
@@ -1618,6 +1797,21 @@
           "at": "2026-12-18T10:59:16Z",
           "exit": 0,
           "tail": "FlowPhase3AndFullWiring.test_full_15_engine_wiring_inside_sion_organism_seedflow_organ) ... ok\ntest_returning_citizens_full_3phase_pipeline_and_all_43_receipts (tests.test_seedflow_phase3_complete.TestSeedFlowPhase3AndFullWiring.test_returning_citizens_full_3phase_pipeline_and_all_43_receipts) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.409s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:03:58Z",
+          "exit": 0,
+          "tail": "FlowPhase3AndFullWiring.test_full_15_engine_wiring_inside_sion_organism_seedflow_organ) ... ok\ntest_returning_citizens_full_3phase_pipeline_and_all_43_receipts (tests.test_seedflow_phase3_complete.TestSeedFlowPhase3AndFullWiring.test_returning_citizens_full_3phase_pipeline_and_all_43_receipts) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.249s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:06:36Z",
+          "exit": 0,
+          "tail": "FlowPhase3AndFullWiring.test_full_15_engine_wiring_inside_sion_organism_seedflow_organ) ... ok\ntest_returning_citizens_full_3phase_pipeline_and_all_43_receipts (tests.test_seedflow_phase3_complete.TestSeedFlowPhase3AndFullWiring.test_returning_citizens_full_3phase_pipeline_and_all_43_receipts) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.232s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:08:06Z",
+          "exit": 0,
+          "tail": "FlowPhase3AndFullWiring.test_full_15_engine_wiring_inside_sion_organism_seedflow_organ) ... ok\ntest_returning_citizens_full_3phase_pipeline_and_all_43_receipts (tests.test_seedflow_phase3_complete.TestSeedFlowPhase3AndFullWiring.test_returning_citizens_full_3phase_pipeline_and_all_43_receipts) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.231s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0
@@ -1770,6 +1964,21 @@
           "at": "2026-12-18T10:59:18Z",
           "exit": 0,
           "tail": "and_generates_contextual_greeter_qa) ... ok\ntest_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap (tests.test_seedflow_v2_deep_maria_and_ab43.TestSeedFlowV2MariaJourneyAnd43Parity.test_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.203s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:03:59Z",
+          "exit": 0,
+          "tail": "and_generates_contextual_greeter_qa) ... ok\ntest_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap (tests.test_seedflow_v2_deep_maria_and_ab43.TestSeedFlowV2MariaJourneyAnd43Parity.test_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.088s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:06:37Z",
+          "exit": 0,
+          "tail": "and_generates_contextual_greeter_qa) ... ok\ntest_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap (tests.test_seedflow_v2_deep_maria_and_ab43.TestSeedFlowV2MariaJourneyAnd43Parity.test_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.087s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:08:07Z",
+          "exit": 0,
+          "tail": "and_generates_contextual_greeter_qa) ... ok\ntest_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap (tests.test_seedflow_v2_deep_maria_and_ab43.TestSeedFlowV2MariaJourneyAnd43Parity.test_maria_turn2_post_qa_produces_mission_specific_architecture_options_and_roadmap) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.199s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0
@@ -1785,104 +1994,24 @@
           "tests/test_c11_cas_audit_remediation.py"
         ],
         "files": {
-          "tests/test_c11_cas_audit_remediation.py": "73ff161f0dd8deb5b4ae5fab40acbe4b4171327091cc19220036fa0cef666bff"
+          "tests/test_c11_cas_audit_remediation.py": "d18d83cc2e05d59d607d766aaa6d3a76744b01d5dad23e6bd67f658e227ea552"
         },
-        "sha256": "73ff161f0dd8deb5b4ae5fab40acbe4b4171327091cc19220036fa0cef666bff",
-        "cmd": "python -m unittest tests/test_c11_cas_audit_remediation.py -v",
-        "bound_at": "2026-12-17T11:14:17Z",
+        "sha256": "d18d83cc2e05d59d607d766aaa6d3a76744b01d5dad23e6bd67f658e227ea552",
+        "cmd": "python -m unittest tests.test_c11_cas_audit_remediation -v",
+        "bound_at": "2026-12-18T13:04:41Z",
         "build_files_at_bind": [],
-        "rebind_reason": "Phase 2 enforces real cryptographic C15 plan_digest verification at S6; updated test_s6_multi_tool_execution_lease_bypass_blocked to compute canonical compute_execution_plan_digest over its exact synthetic nodes/edges/rollback_map so the unleased-tool bypass test exercises a valid C15 plan."
+        "rebind_reason": "Added explicit U4 caller_component=SION_H07_EXPERT_RUNTIME on OVERLAY AgnosticLLMInterface.run calls to close Hostile CAS Audit HIGH #1"
       },
       "runs": [
         {
-          "at": "2026-12-17T11:15:00Z",
+          "at": "2026-12-18T13:06:40Z",
           "exit": 0,
-          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 2.412s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n"
+          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.692s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n"
         },
         {
-          "at": "2026-12-17T11:39:19Z",
+          "at": "2026-12-18T13:08:10Z",
           "exit": 0,
-          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.872s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n"
-        },
-        {
-          "at": "2026-12-17T16:23:08Z",
-          "exit": 0,
-          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.836s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n"
-        },
-        {
-          "at": "2026-12-17T21:51:06Z",
-          "exit": 0,
-          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.513s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n"
-        },
-        {
-          "at": "2026-12-17T22:12:57Z",
-          "exit": 0,
-          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.994s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n"
-        },
-        {
-          "at": "2026-12-17T22:41:45Z",
-          "exit": 0,
-          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.546s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n"
-        },
-        {
-          "at": "2026-12-17T22:52:32Z",
-          "exit": 0,
-          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 2.687s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n"
-        },
-        {
-          "at": "2026-12-17T22:55:27Z",
-          "exit": 0,
-          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 3.791s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n"
-        },
-        {
-          "at": "2026-12-17T23:55:14Z",
-          "exit": 0,
-          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.677s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n"
-        },
-        {
-          "at": "2026-12-17T23:56:22Z",
-          "exit": 0,
-          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.541s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n"
-        },
-        {
-          "at": "2026-12-18T02:09:26Z",
-          "exit": 0,
-          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.587s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n"
-        },
-        {
-          "at": "2026-12-18T02:10:49Z",
-          "exit": 0,
-          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.591s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n"
-        },
-        {
-          "at": "2026-12-18T06:39:09Z",
-          "exit": 0,
-          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.670s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n"
-        },
-        {
-          "at": "2026-12-18T06:40:45Z",
-          "exit": 0,
-          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 2.368s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n"
-        },
-        {
-          "at": "2026-12-18T09:18:02Z",
-          "exit": 0,
-          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 2.160s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n"
-        },
-        {
-          "at": "2026-12-18T09:20:15Z",
-          "exit": 0,
-          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 2.640s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n"
-        },
-        {
-          "at": "2026-12-18T10:57:46Z",
-          "exit": 0,
-          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.684s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n"
-        },
-        {
-          "at": "2026-12-18T10:59:21Z",
-          "exit": 0,
-          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.691s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n"
+          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.736s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n"
         }
       ],
       "tests_added_since_bind": 0,
@@ -1899,6 +2028,14 @@
           "at": "2026-12-17T11:14:17Z",
           "reason": "Phase 2 enforces real cryptographic C15 plan_digest verification at S6; updated test_s6_multi_tool_execution_lease_bypass_blocked to compute canonical compute_execution_plan_digest over its exact synthetic nodes/edges/rollback_map so the unleased-tool bypass test exercises a valid C15 plan.",
           "ref": "C11:cbe205658f66",
+          "files": [
+            "tests/test_c11_cas_audit_remediation.py"
+          ]
+        },
+        {
+          "at": "2026-12-18T13:04:41Z",
+          "reason": "Added explicit U4 caller_component=SION_H07_EXPERT_RUNTIME on OVERLAY AgnosticLLMInterface.run calls to close Hostile CAS Audit HIGH #1",
+          "ref": "C11:556e5a34e1e4",
           "files": [
             "tests/test_c11_cas_audit_remediation.py"
           ]
@@ -1922,6 +2059,119 @@
           "exit": 0,
           "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.386s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n",
           "under_test_sha": "3212e2f3c115"
+        },
+        {
+          "at": "2026-12-17T11:15:00Z",
+          "exit": 0,
+          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 2.412s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n",
+          "under_test_sha": "73ff161f0dd8"
+        },
+        {
+          "at": "2026-12-17T11:39:19Z",
+          "exit": 0,
+          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.872s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n",
+          "under_test_sha": "73ff161f0dd8"
+        },
+        {
+          "at": "2026-12-17T16:23:08Z",
+          "exit": 0,
+          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.836s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n",
+          "under_test_sha": "73ff161f0dd8"
+        },
+        {
+          "at": "2026-12-17T21:51:06Z",
+          "exit": 0,
+          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.513s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n",
+          "under_test_sha": "73ff161f0dd8"
+        },
+        {
+          "at": "2026-12-17T22:12:57Z",
+          "exit": 0,
+          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.994s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n",
+          "under_test_sha": "73ff161f0dd8"
+        },
+        {
+          "at": "2026-12-17T22:41:45Z",
+          "exit": 0,
+          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.546s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n",
+          "under_test_sha": "73ff161f0dd8"
+        },
+        {
+          "at": "2026-12-17T22:52:32Z",
+          "exit": 0,
+          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 2.687s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n",
+          "under_test_sha": "73ff161f0dd8"
+        },
+        {
+          "at": "2026-12-17T22:55:27Z",
+          "exit": 0,
+          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 3.791s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n",
+          "under_test_sha": "73ff161f0dd8"
+        },
+        {
+          "at": "2026-12-17T23:55:14Z",
+          "exit": 0,
+          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.677s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n",
+          "under_test_sha": "73ff161f0dd8"
+        },
+        {
+          "at": "2026-12-17T23:56:22Z",
+          "exit": 0,
+          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.541s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n",
+          "under_test_sha": "73ff161f0dd8"
+        },
+        {
+          "at": "2026-12-18T02:09:26Z",
+          "exit": 0,
+          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.587s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n",
+          "under_test_sha": "73ff161f0dd8"
+        },
+        {
+          "at": "2026-12-18T02:10:49Z",
+          "exit": 0,
+          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.591s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n",
+          "under_test_sha": "73ff161f0dd8"
+        },
+        {
+          "at": "2026-12-18T06:39:09Z",
+          "exit": 0,
+          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.670s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n",
+          "under_test_sha": "73ff161f0dd8"
+        },
+        {
+          "at": "2026-12-18T06:40:45Z",
+          "exit": 0,
+          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 2.368s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n",
+          "under_test_sha": "73ff161f0dd8"
+        },
+        {
+          "at": "2026-12-18T09:18:02Z",
+          "exit": 0,
+          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 2.160s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n",
+          "under_test_sha": "73ff161f0dd8"
+        },
+        {
+          "at": "2026-12-18T09:20:15Z",
+          "exit": 0,
+          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 2.640s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n",
+          "under_test_sha": "73ff161f0dd8"
+        },
+        {
+          "at": "2026-12-18T10:57:46Z",
+          "exit": 0,
+          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.684s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n",
+          "under_test_sha": "73ff161f0dd8"
+        },
+        {
+          "at": "2026-12-18T10:59:21Z",
+          "exit": 0,
+          "tail": "udit_remediation.TestC11CasAuditRemediation.test_sqlite_wal_concurrent_writes_and_pinned_trust_anchor) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.691s\n\nOK\n{\n  \"error\": \"--input must be non-empty.\",\n  \"error_code\": \"EMPTY_INPUT\",\n  \"ok\": false\n}\n{\n  \"error\": \"\\\"Session not found: 'ses_nonexistent'\\\"\",\n  \"error_code\": \"KeyError\",\n  \"ok\": false\n}\n",
+          "under_test_sha": "73ff161f0dd8"
+        },
+        {
+          "at": "2026-12-18T13:03:59Z",
+          "result": "test file changed after binding \u2014 rebind with a stated reason: tests/test_c11_cas_audit_remediation.py",
+          "under_test_sha": "73ff161f0dd8"
         }
       ]
     },
@@ -1936,111 +2186,158 @@
           "tests/test_p1_armor_and_real_clock.py"
         ],
         "files": {
-          "tests/test_p1_armor_and_real_clock.py": "334b9f1697b50a75836a527dc28bba093e78110d074b60778332b546f1628b10"
+          "tests/test_p1_armor_and_real_clock.py": "94de28e26d505b5c465444bfb3f0e6a4c8fac9d32754504b122cebeb338dabaa"
         },
-        "sha256": "334b9f1697b50a75836a527dc28bba093e78110d074b60778332b546f1628b10",
-        "cmd": "python -m unittest tests/test_p1_armor_and_real_clock.py -v",
-        "bound_at": "2026-12-17T10:48:49Z",
-        "build_files_at_bind": []
+        "sha256": "94de28e26d505b5c465444bfb3f0e6a4c8fac9d32754504b122cebeb338dabaa",
+        "cmd": "python -m unittest tests.test_p1_armor_and_real_clock -v",
+        "bound_at": "2026-12-18T13:04:41Z",
+        "build_files_at_bind": [],
+        "rebind_reason": "Added explicit U4 caller_component=SION_H07_EXPERT_RUNTIME on OVERLAY AgnosticLLMInterface.run calls to close Hostile CAS Audit HIGH #1"
       },
       "runs": [
         {
+          "at": "2026-12-18T13:06:42Z",
+          "exit": 0,
+          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.421s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:08:12Z",
+          "exit": 0,
+          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.425s\n\nOK\n"
+        }
+      ],
+      "tests_added_since_bind": 0,
+      "rebinds": [
+        {
+          "at": "2026-12-18T13:04:41Z",
+          "reason": "Added explicit U4 caller_component=SION_H07_EXPERT_RUNTIME on OVERLAY AgnosticLLMInterface.run calls to close Hostile CAS Audit HIGH #1",
+          "ref": "C12:f7f88c5eb302",
+          "files": [
+            "tests/test_p1_armor_and_real_clock.py"
+          ]
+        }
+      ],
+      "history": [
+        {
           "at": "2026-12-17T10:49:34Z",
           "exit": 0,
-          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.203s\n\nOK\n"
+          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.203s\n\nOK\n",
+          "under_test_sha": "334b9f1697b5"
         },
         {
           "at": "2026-12-17T11:15:02Z",
           "exit": 0,
-          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.119s\n\nOK\n"
+          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.119s\n\nOK\n",
+          "under_test_sha": "334b9f1697b5"
         },
         {
           "at": "2026-12-17T11:39:21Z",
           "exit": 0,
-          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.348s\n\nOK\n"
+          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.348s\n\nOK\n",
+          "under_test_sha": "334b9f1697b5"
         },
         {
           "at": "2026-12-17T16:23:12Z",
           "exit": 0,
-          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 2.402s\n\nOK\n"
+          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 2.402s\n\nOK\n",
+          "under_test_sha": "334b9f1697b5"
         },
         {
           "at": "2026-12-17T21:51:09Z",
           "exit": 0,
-          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.287s\n\nOK\n"
+          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.287s\n\nOK\n",
+          "under_test_sha": "334b9f1697b5"
         },
         {
           "at": "2026-12-17T22:12:59Z",
           "exit": 0,
-          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.427s\n\nOK\n"
+          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.427s\n\nOK\n",
+          "under_test_sha": "334b9f1697b5"
         },
         {
           "at": "2026-12-17T22:41:48Z",
           "exit": 0,
-          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.340s\n\nOK\n"
+          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.340s\n\nOK\n",
+          "under_test_sha": "334b9f1697b5"
         },
         {
           "at": "2026-12-17T22:52:38Z",
           "exit": 0,
-          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 4.507s\n\nOK\n"
+          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 4.507s\n\nOK\n",
+          "under_test_sha": "334b9f1697b5"
         },
         {
           "at": "2026-12-17T22:55:33Z",
           "exit": 0,
-          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 2.834s\n\nOK\n"
+          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 2.834s\n\nOK\n",
+          "under_test_sha": "334b9f1697b5"
         },
         {
           "at": "2026-12-17T23:55:16Z",
           "exit": 0,
-          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.344s\n\nOK\n"
+          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.344s\n\nOK\n",
+          "under_test_sha": "334b9f1697b5"
         },
         {
           "at": "2026-12-17T23:56:24Z",
           "exit": 0,
-          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.351s\n\nOK\n"
+          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.351s\n\nOK\n",
+          "under_test_sha": "334b9f1697b5"
         },
         {
           "at": "2026-12-18T02:09:28Z",
           "exit": 0,
-          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.332s\n\nOK\n"
+          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.332s\n\nOK\n",
+          "under_test_sha": "334b9f1697b5"
         },
         {
           "at": "2026-12-18T02:10:52Z",
           "exit": 0,
-          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.326s\n\nOK\n"
+          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.326s\n\nOK\n",
+          "under_test_sha": "334b9f1697b5"
         },
         {
           "at": "2026-12-18T06:39:13Z",
           "exit": 0,
-          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 2.488s\n\nOK\n"
+          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 2.488s\n\nOK\n",
+          "under_test_sha": "334b9f1697b5"
         },
         {
           "at": "2026-12-18T06:40:47Z",
           "exit": 0,
-          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.414s\n\nOK\n"
+          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.414s\n\nOK\n",
+          "under_test_sha": "334b9f1697b5"
         },
         {
           "at": "2026-12-18T09:18:05Z",
           "exit": 0,
-          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.566s\n\nOK\n"
+          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.566s\n\nOK\n",
+          "under_test_sha": "334b9f1697b5"
         },
         {
           "at": "2026-12-18T09:20:20Z",
           "exit": 0,
-          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 3.053s\n\nOK\n"
+          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 3.053s\n\nOK\n",
+          "under_test_sha": "334b9f1697b5"
         },
         {
           "at": "2026-12-18T10:57:49Z",
           "exit": 0,
-          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.440s\n\nOK\n"
+          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.440s\n\nOK\n",
+          "under_test_sha": "334b9f1697b5"
         },
         {
           "at": "2026-12-18T10:59:23Z",
           "exit": 0,
-          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.403s\n\nOK\n"
+          "tail": "_component_pinning_domains_and_security_hydration) ... ok\ntest_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure (tests.test_p1_armor_and_real_clock.TestPhase1ArmorAndRealClock.test_09_compliance_rejects_fake_core_and_preemptive_lambda_returns_structured_failure) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.403s\n\nOK\n",
+          "under_test_sha": "334b9f1697b5"
+        },
+        {
+          "at": "2026-12-18T13:03:59Z",
+          "result": "test file changed after binding \u2014 rebind with a stated reason: tests/test_p1_armor_and_real_clock.py",
+          "under_test_sha": "334b9f1697b5"
         }
-      ],
-      "tests_added_since_bind": 0
+      ]
     },
     "C13": {
       "statement": "Phase 2 9-Harness Boundaries, C01-C33 Contract Registry, SeamValidator, Pluggable H03 SeedFlow Socket, 7-Step ExecutionGraph (C15) -> Exact-Version C14 Approval -> C16 Tool Eligibility -> C17 Execution & Separate Append-Only ExecutionTraceGraph",
@@ -2150,6 +2447,21 @@
           "at": "2026-12-18T10:59:24Z",
           "exit": 0,
           "tail": "orces_availability_is_not_permission) ... ok\ntest_07_nine_harness_topology_and_end_to_end_c15_c14_c16_trace_separation (tests.test_p2_harnesses_contracts_and_execution_graph.TestPhase2HarnessesContractsAndExecutionGraph.test_07_nine_harness_topology_and_end_to_end_c15_c14_c16_trace_separation) ... ok\n\n----------------------------------------------------------------------\nRan 7 tests in 0.300s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:04:00Z",
+          "exit": 0,
+          "tail": "orces_availability_is_not_permission) ... ok\ntest_07_nine_harness_topology_and_end_to_end_c15_c14_c16_trace_separation (tests.test_p2_harnesses_contracts_and_execution_graph.TestPhase2HarnessesContractsAndExecutionGraph.test_07_nine_harness_topology_and_end_to_end_c15_c14_c16_trace_separation) ... ok\n\n----------------------------------------------------------------------\nRan 7 tests in 0.290s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:06:43Z",
+          "exit": 0,
+          "tail": "orces_availability_is_not_permission) ... ok\ntest_07_nine_harness_topology_and_end_to_end_c15_c14_c16_trace_separation (tests.test_p2_harnesses_contracts_and_execution_graph.TestPhase2HarnessesContractsAndExecutionGraph.test_07_nine_harness_topology_and_end_to_end_c15_c14_c16_trace_separation) ... ok\n\n----------------------------------------------------------------------\nRan 7 tests in 0.312s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:08:14Z",
+          "exit": 0,
+          "tail": "orces_availability_is_not_permission) ... ok\ntest_07_nine_harness_topology_and_end_to_end_c15_c14_c16_trace_separation (tests.test_p2_harnesses_contracts_and_execution_graph.TestPhase2HarnessesContractsAndExecutionGraph.test_07_nine_harness_topology_and_end_to_end_c15_c14_c16_trace_separation) ... ok\n\n----------------------------------------------------------------------\nRan 7 tests in 0.289s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0
@@ -2257,6 +2569,21 @@
           "at": "2026-12-18T10:59:26Z",
           "exit": 0,
           "tail": "am_pre_run_mid_run_and_signature_anchor) ... ok\ntest_06_cold_restart_hydrates_living_srt1_and_all_four_memory_layers_from_sqlite_wal (tests.test_p3_srt1_and_memory_pyramid.TestPhase3LivingSRT1AndMemoryPyramid.test_06_cold_restart_hydrates_living_srt1_and_all_four_memory_layers_from_sqlite_wal) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 1.013s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:04:02Z",
+          "exit": 0,
+          "tail": "am_pre_run_mid_run_and_signature_anchor) ... ok\ntest_06_cold_restart_hydrates_living_srt1_and_all_four_memory_layers_from_sqlite_wal (tests.test_p3_srt1_and_memory_pyramid.TestPhase3LivingSRT1AndMemoryPyramid.test_06_cold_restart_hydrates_living_srt1_and_all_four_memory_layers_from_sqlite_wal) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.952s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:06:45Z",
+          "exit": 0,
+          "tail": "am_pre_run_mid_run_and_signature_anchor) ... ok\ntest_06_cold_restart_hydrates_living_srt1_and_all_four_memory_layers_from_sqlite_wal (tests.test_p3_srt1_and_memory_pyramid.TestPhase3LivingSRT1AndMemoryPyramid.test_06_cold_restart_hydrates_living_srt1_and_all_four_memory_layers_from_sqlite_wal) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.950s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:08:16Z",
+          "exit": 0,
+          "tail": "am_pre_run_mid_run_and_signature_anchor) ... ok\ntest_06_cold_restart_hydrates_living_srt1_and_all_four_memory_layers_from_sqlite_wal (tests.test_p3_srt1_and_memory_pyramid.TestPhase3LivingSRT1AndMemoryPyramid.test_06_cold_restart_hydrates_living_srt1_and_all_four_memory_layers_from_sqlite_wal) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.934s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0
@@ -2272,96 +2599,140 @@
           "tests/test_p4_world_tools_and_llm_connectors.py"
         ],
         "files": {
-          "tests/test_p4_world_tools_and_llm_connectors.py": "9f8b41a85b11a9414a6964e5168e4c190e1942b6d3451c789d5aa3f5fdb654d5"
+          "tests/test_p4_world_tools_and_llm_connectors.py": "d2d4088b44e34b5d683672e34aeb0ddb959d9625ab1d4fc88e928a4574d4fdb1"
         },
-        "sha256": "9f8b41a85b11a9414a6964e5168e4c190e1942b6d3451c789d5aa3f5fdb654d5",
-        "cmd": "python -m unittest tests/test_p4_world_tools_and_llm_connectors.py -v",
-        "bound_at": "2026-12-17T16:22:12Z",
-        "build_files_at_bind": []
+        "sha256": "d2d4088b44e34b5d683672e34aeb0ddb959d9625ab1d4fc88e928a4574d4fdb1",
+        "cmd": "python -m unittest tests.test_p4_world_tools_and_llm_connectors -v",
+        "bound_at": "2026-12-18T13:04:42Z",
+        "build_files_at_bind": [],
+        "rebind_reason": "Added explicit U4 caller_component=SION_H07_EXPERT_RUNTIME on OVERLAY AgnosticLLMInterface.run calls to close Hostile CAS Audit HIGH #1"
       },
       "runs": [
         {
+          "at": "2026-12-18T13:06:47Z",
+          "exit": 0,
+          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.392s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:08:17Z",
+          "exit": 0,
+          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.412s\n\nOK\n"
+        }
+      ],
+      "tests_added_since_bind": 0,
+      "rebinds": [
+        {
+          "at": "2026-12-18T13:04:42Z",
+          "reason": "Added explicit U4 caller_component=SION_H07_EXPERT_RUNTIME on OVERLAY AgnosticLLMInterface.run calls to close Hostile CAS Audit HIGH #1",
+          "ref": "C15:3fcbc6f140b5",
+          "files": [
+            "tests/test_p4_world_tools_and_llm_connectors.py"
+          ]
+        }
+      ],
+      "history": [
+        {
           "at": "2026-12-17T16:23:20Z",
           "exit": 0,
-          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.908s\n\nOK\n"
+          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.908s\n\nOK\n",
+          "under_test_sha": "9f8b41a85b11"
         },
         {
           "at": "2026-12-17T21:51:13Z",
           "exit": 0,
-          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.300s\n\nOK\n"
+          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.300s\n\nOK\n",
+          "under_test_sha": "9f8b41a85b11"
         },
         {
           "at": "2026-12-17T22:13:04Z",
           "exit": 0,
-          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.296s\n\nOK\n"
+          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.296s\n\nOK\n",
+          "under_test_sha": "9f8b41a85b11"
         },
         {
           "at": "2026-12-17T22:41:52Z",
           "exit": 0,
-          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.362s\n\nOK\n"
+          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.362s\n\nOK\n",
+          "under_test_sha": "9f8b41a85b11"
         },
         {
           "at": "2026-12-17T22:52:47Z",
           "exit": 0,
-          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.615s\n\nOK\n"
+          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.615s\n\nOK\n",
+          "under_test_sha": "9f8b41a85b11"
         },
         {
           "at": "2026-12-17T22:55:41Z",
           "exit": 0,
-          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.545s\n\nOK\n"
+          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.545s\n\nOK\n",
+          "under_test_sha": "9f8b41a85b11"
         },
         {
           "at": "2026-12-17T23:55:21Z",
           "exit": 0,
-          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.472s\n\nOK\n"
+          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.472s\n\nOK\n",
+          "under_test_sha": "9f8b41a85b11"
         },
         {
           "at": "2026-12-17T23:56:29Z",
           "exit": 0,
-          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.385s\n\nOK\n"
+          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.385s\n\nOK\n",
+          "under_test_sha": "9f8b41a85b11"
         },
         {
           "at": "2026-12-18T02:09:32Z",
           "exit": 0,
-          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.336s\n\nOK\n"
+          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.336s\n\nOK\n",
+          "under_test_sha": "9f8b41a85b11"
         },
         {
           "at": "2026-12-18T02:10:56Z",
           "exit": 0,
-          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.397s\n\nOK\n"
+          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.397s\n\nOK\n",
+          "under_test_sha": "9f8b41a85b11"
         },
         {
           "at": "2026-12-18T06:39:18Z",
           "exit": 0,
-          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.444s\n\nOK\n"
+          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.444s\n\nOK\n",
+          "under_test_sha": "9f8b41a85b11"
         },
         {
           "at": "2026-12-18T06:40:52Z",
           "exit": 0,
-          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.423s\n\nOK\n"
+          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.423s\n\nOK\n",
+          "under_test_sha": "9f8b41a85b11"
         },
         {
           "at": "2026-12-18T09:18:10Z",
           "exit": 0,
-          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.442s\n\nOK\n"
+          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.442s\n\nOK\n",
+          "under_test_sha": "9f8b41a85b11"
         },
         {
           "at": "2026-12-18T09:20:29Z",
           "exit": 0,
-          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.617s\n\nOK\n"
+          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.617s\n\nOK\n",
+          "under_test_sha": "9f8b41a85b11"
         },
         {
           "at": "2026-12-18T10:57:54Z",
           "exit": 0,
-          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.423s\n\nOK\n"
+          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.423s\n\nOK\n",
+          "under_test_sha": "9f8b41a85b11"
         },
         {
           "at": "2026-12-18T10:59:28Z",
           "exit": 0,
-          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.387s\n\nOK\n"
+          "tail": "t_payloads_enforce_https_and_scrub_secrets) ... ok\ntest_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8 (tests.test_p4_world_tools_and_llm_connectors.TestPhase4WorldToolsAndLLMConnectors.test_06_live_connectors_governed_by_native_default_8_gate_filter_and_srt1_gate8) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.387s\n\nOK\n",
+          "under_test_sha": "9f8b41a85b11"
+        },
+        {
+          "at": "2026-12-18T13:04:02Z",
+          "result": "test file changed after binding \u2014 rebind with a stated reason: tests/test_p4_world_tools_and_llm_connectors.py",
+          "under_test_sha": "9f8b41a85b11"
         }
-      ],
-      "tests_added_since_bind": 0
+      ]
     },
     "C16": {
       "statement": "Phase 5 Native MI/MKH/MIKH CSS Registry (Retrieval Map, Bounded Context Packet Builder, Governed Factory Import), Optional Read-Only 37-Entity External BIONETIKS Employment + Multi-Turn H07 Specialist Consultation, and Live Interactive Session Loop (python -m sion_core interactive)",
@@ -2456,6 +2827,21 @@
           "at": "2026-12-18T10:59:31Z",
           "exit": 0,
           "tail": "interactive_session_loop_handles_qa_commands_approval_deny_and_exit) ... ok\ntest_05_cli_interactive_subcommand_runs_cleanly_in_subprocess (tests.test_p5_css_mikh_expert_and_interactive_loop.TestPhase5CSSMIKHExpertAndInteractiveLoop.test_05_cli_interactive_subcommand_runs_cleanly_in_subprocess) ... ok\n\n----------------------------------------------------------------------\nRan 5 tests in 2.071s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:04:05Z",
+          "exit": 0,
+          "tail": "interactive_session_loop_handles_qa_commands_approval_deny_and_exit) ... ok\ntest_05_cli_interactive_subcommand_runs_cleanly_in_subprocess (tests.test_p5_css_mikh_expert_and_interactive_loop.TestPhase5CSSMIKHExpertAndInteractiveLoop.test_05_cli_interactive_subcommand_runs_cleanly_in_subprocess) ... ok\n\n----------------------------------------------------------------------\nRan 5 tests in 1.931s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:06:50Z",
+          "exit": 0,
+          "tail": "interactive_session_loop_handles_qa_commands_approval_deny_and_exit) ... ok\ntest_05_cli_interactive_subcommand_runs_cleanly_in_subprocess (tests.test_p5_css_mikh_expert_and_interactive_loop.TestPhase5CSSMIKHExpertAndInteractiveLoop.test_05_cli_interactive_subcommand_runs_cleanly_in_subprocess) ... ok\n\n----------------------------------------------------------------------\nRan 5 tests in 2.075s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:08:20Z",
+          "exit": 0,
+          "tail": "interactive_session_loop_handles_qa_commands_approval_deny_and_exit) ... ok\ntest_05_cli_interactive_subcommand_runs_cleanly_in_subprocess (tests.test_p5_css_mikh_expert_and_interactive_loop.TestPhase5CSSMIKHExpertAndInteractiveLoop.test_05_cli_interactive_subcommand_runs_cleanly_in_subprocess) ... ok\n\n----------------------------------------------------------------------\nRan 5 tests in 1.915s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0
@@ -2548,6 +2934,21 @@
           "at": "2026-12-18T10:59:32Z",
           "exit": 0,
           "tail": "ail_closed) ... ok\ntest_04_end_to_end_live_mission_to_offline_s9_aces_rm_datacraft_and_review_required_admission (tests.test_p6_offline_aces_rm_datacraft_admission.TestPhase6OfflineACESRMAndDataCraft.test_04_end_to_end_live_mission_to_offline_s9_aces_rm_datacraft_and_review_required_admission) ... ok\n\n----------------------------------------------------------------------\nRan 4 tests in 0.170s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:04:06Z",
+          "exit": 0,
+          "tail": "ail_closed) ... ok\ntest_04_end_to_end_live_mission_to_offline_s9_aces_rm_datacraft_and_review_required_admission (tests.test_p6_offline_aces_rm_datacraft_admission.TestPhase6OfflineACESRMAndDataCraft.test_04_end_to_end_live_mission_to_offline_s9_aces_rm_datacraft_and_review_required_admission) ... ok\n\n----------------------------------------------------------------------\nRan 4 tests in 0.168s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:06:51Z",
+          "exit": 0,
+          "tail": "ail_closed) ... ok\ntest_04_end_to_end_live_mission_to_offline_s9_aces_rm_datacraft_and_review_required_admission (tests.test_p6_offline_aces_rm_datacraft_admission.TestPhase6OfflineACESRMAndDataCraft.test_04_end_to_end_live_mission_to_offline_s9_aces_rm_datacraft_and_review_required_admission) ... ok\n\n----------------------------------------------------------------------\nRan 4 tests in 0.175s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:08:21Z",
+          "exit": 0,
+          "tail": "ail_closed) ... ok\ntest_04_end_to_end_live_mission_to_offline_s9_aces_rm_datacraft_and_review_required_admission (tests.test_p6_offline_aces_rm_datacraft_admission.TestPhase6OfflineACESRMAndDataCraft.test_04_end_to_end_live_mission_to_offline_s9_aces_rm_datacraft_and_review_required_admission) ... ok\n\n----------------------------------------------------------------------\nRan 4 tests in 0.178s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0
@@ -2591,6 +2992,21 @@
           "at": "2026-12-18T10:59:35Z",
           "exit": 0,
           "tail": "er_harness_srt1_interrupt_ephemeral_sandbox_cleanup_and_offline_replay) ... ok\ntest_08_storage_nonces_forbidden_prescreen_interactive_loop_and_concurrency (tests.test_p6_cas_audit_remediation.TestP6CASAuditRemediation.test_08_storage_nonces_forbidden_prescreen_interactive_loop_and_concurrency) ... ok\n\n----------------------------------------------------------------------\nRan 8 tests in 1.555s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:04:09Z",
+          "exit": 0,
+          "tail": "er_harness_srt1_interrupt_ephemeral_sandbox_cleanup_and_offline_replay) ... ok\ntest_08_storage_nonces_forbidden_prescreen_interactive_loop_and_concurrency (tests.test_p6_cas_audit_remediation.TestP6CASAuditRemediation.test_08_storage_nonces_forbidden_prescreen_interactive_loop_and_concurrency) ... ok\n\n----------------------------------------------------------------------\nRan 8 tests in 1.364s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:06:53Z",
+          "exit": 0,
+          "tail": "er_harness_srt1_interrupt_ephemeral_sandbox_cleanup_and_offline_replay) ... ok\ntest_08_storage_nonces_forbidden_prescreen_interactive_loop_and_concurrency (tests.test_p6_cas_audit_remediation.TestP6CASAuditRemediation.test_08_storage_nonces_forbidden_prescreen_interactive_loop_and_concurrency) ... ok\n\n----------------------------------------------------------------------\nRan 8 tests in 1.331s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:08:24Z",
+          "exit": 0,
+          "tail": "er_harness_srt1_interrupt_ephemeral_sandbox_cleanup_and_offline_replay) ... ok\ntest_08_storage_nonces_forbidden_prescreen_interactive_loop_and_concurrency (tests.test_p6_cas_audit_remediation.TestP6CASAuditRemediation.test_08_storage_nonces_forbidden_prescreen_interactive_loop_and_concurrency) ... ok\n\n----------------------------------------------------------------------\nRan 8 tests in 1.338s\n\nOK\n"
         }
       ],
       "tests_added_since_bind": 0,
@@ -2718,6 +3134,21 @@
           "at": "2026-12-18T10:59:37Z",
           "exit": 0,
           "tail": "nSpine.test_03_full_h00_to_h08_spine_native_zero_llm_and_overlay_via_h07) ... ok\ntest_04_interactive_loop_strict_h00_h08_native_overlay_model_swap (tests.test_scia_llm_interface_7stage_in_spine.TestSCIALLMInterface7StageInSpine.test_04_interactive_loop_strict_h00_h08_native_overlay_model_swap) ... ok\n\n----------------------------------------------------------------------\nRan 4 tests in 1.293s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:04:11Z",
+          "exit": 0,
+          "tail": "nSpine.test_03_full_h00_to_h08_spine_native_zero_llm_and_overlay_via_h07) ... ok\ntest_04_interactive_loop_strict_h00_h08_native_overlay_model_swap (tests.test_scia_llm_interface_7stage_in_spine.TestSCIALLMInterface7StageInSpine.test_04_interactive_loop_strict_h00_h08_native_overlay_model_swap) ... ok\n\n----------------------------------------------------------------------\nRan 4 tests in 1.198s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:06:56Z",
+          "exit": 0,
+          "tail": "nSpine.test_03_full_h00_to_h08_spine_native_zero_llm_and_overlay_via_h07) ... ok\ntest_04_interactive_loop_strict_h00_h08_native_overlay_model_swap (tests.test_scia_llm_interface_7stage_in_spine.TestSCIALLMInterface7StageInSpine.test_04_interactive_loop_strict_h00_h08_native_overlay_model_swap) ... ok\n\n----------------------------------------------------------------------\nRan 4 tests in 1.237s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:08:26Z",
+          "exit": 0,
+          "tail": "nSpine.test_03_full_h00_to_h08_spine_native_zero_llm_and_overlay_via_h07) ... ok\ntest_04_interactive_loop_strict_h00_h08_native_overlay_model_swap (tests.test_scia_llm_interface_7stage_in_spine.TestSCIALLMInterface7StageInSpine.test_04_interactive_loop_strict_h00_h08_native_overlay_model_swap) ... ok\n\n----------------------------------------------------------------------\nRan 4 tests in 1.327s\n\nOK\n"
         }
       ],
       "rebinds": [
@@ -2823,6 +3254,21 @@
           "at": "2026-12-18T10:59:43Z",
           "exit": 0,
           "tail": "\": [],\n    \"raw_input\": \"Design a transparent community charter with quarterly review milestones.\",\n    \"requested_arguments\": {},\n    \"requested_tool\": null,\n    \"risk_tier\": \"Low\",\n    \"source_channel\": \"user\"\n  },\n  \"updated_at\": \"2026-12-18T10:59:42Z\",\n  \"user_response\": \"SION delivered verified result for mission msn_584a929978ce828e (Attributed to SION CLI User / SIG-0:14b63f5c6bb88041).\"\n}\n"
+        },
+        {
+          "at": "2026-12-18T13:04:16Z",
+          "exit": 0,
+          "tail": "\": [],\n    \"raw_input\": \"Design a transparent community charter with quarterly review milestones.\",\n    \"requested_arguments\": {},\n    \"requested_tool\": null,\n    \"risk_tier\": \"Low\",\n    \"source_channel\": \"user\"\n  },\n  \"updated_at\": \"2026-12-18T13:04:15Z\",\n  \"user_response\": \"SION delivered verified result for mission msn_cad7ad7e76237641 (Attributed to SION CLI User / SIG-0:14b63f5c6bb88041).\"\n}\n"
+        },
+        {
+          "at": "2026-12-18T13:07:01Z",
+          "exit": 0,
+          "tail": "\": [],\n    \"raw_input\": \"Design a transparent community charter with quarterly review milestones.\",\n    \"requested_arguments\": {},\n    \"requested_tool\": null,\n    \"risk_tier\": \"Low\",\n    \"source_channel\": \"user\"\n  },\n  \"updated_at\": \"2026-12-18T13:07:00Z\",\n  \"user_response\": \"SION delivered verified result for mission msn_d7fc2c22139619aa (Attributed to SION CLI User / SIG-0:14b63f5c6bb88041).\"\n}\n"
+        },
+        {
+          "at": "2026-12-18T13:08:31Z",
+          "exit": 0,
+          "tail": "\": [],\n    \"raw_input\": \"Design a transparent community charter with quarterly review milestones.\",\n    \"requested_arguments\": {},\n    \"requested_tool\": null,\n    \"risk_tier\": \"Low\",\n    \"source_channel\": \"user\"\n  },\n  \"updated_at\": \"2026-12-18T13:08:31Z\",\n  \"user_response\": \"SION delivered verified result for mission msn_eeb80f4ff28181c2 (Attributed to SION CLI User / SIG-0:14b63f5c6bb88041).\"\n}\n"
         }
       ],
       "rebinds": [
@@ -2906,6 +3352,21 @@
           "at": "2026-12-18T10:59:46Z",
           "exit": 0,
           "tail": "erved) ... ok\ntest_07_direct_5word_greeting_clarification_non_locking_word_boundaries_and_bounds (tests.test_module2_universal_natural_interface_and_silent_srt1.TestModule2UniversalNaturalInterfaceAndSilentSRT1.test_07_direct_5word_greeting_clarification_non_locking_word_boundaries_and_bounds) ... ok\n\n----------------------------------------------------------------------\nRan 7 tests in 2.031s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:04:19Z",
+          "exit": 0,
+          "tail": "erved) ... ok\ntest_07_direct_5word_greeting_clarification_non_locking_word_boundaries_and_bounds (tests.test_module2_universal_natural_interface_and_silent_srt1.TestModule2UniversalNaturalInterfaceAndSilentSRT1.test_07_direct_5word_greeting_clarification_non_locking_word_boundaries_and_bounds) ... ok\n\n----------------------------------------------------------------------\nRan 7 tests in 1.922s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:07:04Z",
+          "exit": 0,
+          "tail": "erved) ... ok\ntest_07_direct_5word_greeting_clarification_non_locking_word_boundaries_and_bounds (tests.test_module2_universal_natural_interface_and_silent_srt1.TestModule2UniversalNaturalInterfaceAndSilentSRT1.test_07_direct_5word_greeting_clarification_non_locking_word_boundaries_and_bounds) ... ok\n\n----------------------------------------------------------------------\nRan 7 tests in 1.949s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:08:34Z",
+          "exit": 0,
+          "tail": "erved) ... ok\ntest_07_direct_5word_greeting_clarification_non_locking_word_boundaries_and_bounds (tests.test_module2_universal_natural_interface_and_silent_srt1.TestModule2UniversalNaturalInterfaceAndSilentSRT1.test_07_direct_5word_greeting_clarification_non_locking_word_boundaries_and_bounds) ... ok\n\n----------------------------------------------------------------------\nRan 7 tests in 2.009s\n\nOK\n"
         }
       ],
       "rebinds": [
@@ -2950,6 +3411,21 @@
           "at": "2026-12-18T10:59:51Z",
           "exit": 0,
           "tail": "ormed_replans) ... ok\ntest_07_cas_audit_remediation_nan_schema_s6_mco_summary_and_post_rollback_break (tests.test_module3_execution_system_modes_and_adaptive_replan.TestModule3ExecutionSystemModesAndAdaptiveReplan.test_07_cas_audit_remediation_nan_schema_s6_mco_summary_and_post_rollback_break) ... ok\n\n----------------------------------------------------------------------\nRan 7 tests in 3.665s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:04:23Z",
+          "exit": 0,
+          "tail": "ormed_replans) ... ok\ntest_07_cas_audit_remediation_nan_schema_s6_mco_summary_and_post_rollback_break (tests.test_module3_execution_system_modes_and_adaptive_replan.TestModule3ExecutionSystemModesAndAdaptiveReplan.test_07_cas_audit_remediation_nan_schema_s6_mco_summary_and_post_rollback_break) ... ok\n\n----------------------------------------------------------------------\nRan 7 tests in 3.253s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:07:08Z",
+          "exit": 0,
+          "tail": "ormed_replans) ... ok\ntest_07_cas_audit_remediation_nan_schema_s6_mco_summary_and_post_rollback_break (tests.test_module3_execution_system_modes_and_adaptive_replan.TestModule3ExecutionSystemModesAndAdaptiveReplan.test_07_cas_audit_remediation_nan_schema_s6_mco_summary_and_post_rollback_break) ... ok\n\n----------------------------------------------------------------------\nRan 7 tests in 3.433s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:08:39Z",
+          "exit": 0,
+          "tail": "ormed_replans) ... ok\ntest_07_cas_audit_remediation_nan_schema_s6_mco_summary_and_post_rollback_break (tests.test_module3_execution_system_modes_and_adaptive_replan.TestModule3ExecutionSystemModesAndAdaptiveReplan.test_07_cas_audit_remediation_nan_schema_s6_mco_summary_and_post_rollback_break) ... ok\n\n----------------------------------------------------------------------\nRan 7 tests in 3.315s\n\nOK\n"
         }
       ],
       "rebinds": [
@@ -2963,6 +3439,43 @@
         }
       ],
       "history": [],
+      "tests_added_since_bind": 0
+    },
+    "C23": {
+      "statement": "SCIA Module 4: 13 System-Wide Specifications Runtime Enforcement (Call-Authority Matrix, State Ownership Register, Runtime Transition Matrix, Loop Governance Register, Artifact Registry, Seed Signature Spec, Memory Boundary Spec, LLM Participation Authority U4, Regenerative Intelligence Spec, Failure & Escalation Register, Folder & Package Authority, Reconciled C01-C33 Contract Registry U8, 23-Point Architectural Compliance Test Standard) wired live into H00 MasterHarness, H01 GovernanceHarness, and LLMInterfaceEngine",
+      "origin": "intent",
+      "evidence": "",
+      "status": "passed",
+      "test": {
+        "file": "tests/test_module4_system_specifications_and_c01_c33.py",
+        "specs": [
+          "tests/test_module4_system_specifications_and_c01_c33.py"
+        ],
+        "files": {
+          "tests/test_module4_system_specifications_and_c01_c33.py": "e01daa9913f2696a870b9a4d74b308c457fffd0a0abfa3467ecb93d645f4b2c1"
+        },
+        "sha256": "e01daa9913f2696a870b9a4d74b308c457fffd0a0abfa3467ecb93d645f4b2c1",
+        "cmd": "python -m unittest tests.test_module4_system_specifications_and_c01_c33 -v",
+        "bound_at": "2026-12-18T13:02:53Z",
+        "build_files_at_bind": []
+      },
+      "runs": [
+        {
+          "at": "2026-12-18T13:04:24Z",
+          "exit": 0,
+          "tail": "_and_mutability_probes) ... ok\ntest_09_hostile_cas_audit_remediation_transitions_bools_and_non_vacuous_compliance (tests.test_module4_system_specifications_and_c01_c33.TestModule4SystemSpecificationsAndC01ToC33.test_09_hostile_cas_audit_remediation_transitions_bools_and_non_vacuous_compliance) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 0.220s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:07:10Z",
+          "exit": 0,
+          "tail": "_and_mutability_probes) ... ok\ntest_09_hostile_cas_audit_remediation_transitions_bools_and_non_vacuous_compliance (tests.test_module4_system_specifications_and_c01_c33.TestModule4SystemSpecificationsAndC01ToC33.test_09_hostile_cas_audit_remediation_transitions_bools_and_non_vacuous_compliance) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 0.245s\n\nOK\n"
+        },
+        {
+          "at": "2026-12-18T13:08:40Z",
+          "exit": 0,
+          "tail": "_and_mutability_probes) ... ok\ntest_09_hostile_cas_audit_remediation_transitions_bools_and_non_vacuous_compliance (tests.test_module4_system_specifications_and_c01_c33.TestModule4SystemSpecificationsAndC01ToC33.test_09_hostile_cas_audit_remediation_transitions_bools_and_non_vacuous_compliance) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 0.227s\n\nOK\n"
+        }
+      ],
       "tests_added_since_bind": 0
     }
   },

@@ -303,6 +303,9 @@ class AgnosticLLMInterface:
         risk_tier: str = "Medium",
         provider_name: str | None = None,
         stream_id: str | None = None,
+        caller_component: str | None = None,
+        caller_purpose: str | None = None,
+        caller_authorization: CallerAuthorization | None = None,
     ) -> LLMInterfaceResult:
         # Step 1: ALWAYS run deterministic zero-LLM 3-phase SeedFlow filter first!
         sf_res = run_full_3phase_filter(
@@ -329,6 +332,32 @@ class AgnosticLLMInterface:
                 return_gate_results={},
                 failed_gates=(),
                 creator_attribution=creator_attribution.to_dict(),
+            )
+
+        # Spec 09 / Founder U4 Enforcement: EVERY non-native external LLM invocation MUST carry a permitted U4 caller!
+        from sion_core.runtime.system_specs import _H02_ALIASES, is_permitted_llm_caller
+
+        effective_caller: str = ""
+        effective_purpose: str | None = caller_purpose
+        if caller_authorization is not None:
+            if not isinstance(caller_authorization, CallerAuthorization) or not caller_authorization.is_valid():
+                raise MissingAuthorization(
+                    "AgnosticLLMInterface refuses non-native call: invalid CallerAuthorization."
+                )
+            effective_caller = caller_authorization.requesting_organ
+            effective_purpose = caller_authorization.purpose
+        elif caller_component is not None:
+            effective_caller = caller_component
+        # Belt-and-suspenders U4: H02 MUST supply an explicit greeting/clarification purpose (never omitted!)
+        check_purpose = (
+            (effective_purpose if effective_purpose is not None else "")
+            if effective_caller.strip().upper() in _H02_ALIASES
+            else effective_purpose
+        )
+        permitted_u4, u4_reason = is_permitted_llm_caller(effective_caller, purpose=check_purpose)
+        if not permitted_u4:
+            raise MissingAuthorization(
+                f"AgnosticLLMInterface blocked external LLM invocation under Spec 09 / Founder U4: {u4_reason}"
             )
 
         # Resolve named or default external provider; fail CLOSED if absent!
@@ -1193,6 +1222,14 @@ class LLMInterfaceEngine:
                 "Per boundary law, this organ never chooses, plans, or executes on its own initiative — "
                 "every call must name requesting_organ, purpose, and authorized_by."
             )
+        from sion_core.runtime.system_specs import is_permitted_llm_caller
+
+        permitted, reason = is_permitted_llm_caller(
+            authorization.requesting_organ,
+            purpose=authorization.purpose,
+        )
+        if not permitted:
+            raise MissingAuthorization(reason)
 
     # ── Stage 1: Input Adaptation ────────────────────────────────────────────
 

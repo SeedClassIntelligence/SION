@@ -498,10 +498,35 @@ class OfflineMetabolismCoordinator:
             capabilities=("analyze", "verify", "synthesize"),
             creator_attribution=creator_attribution,
         )
+        # Spec 10 Regenerative Intelligence Specification (REC-04): enforce BEFORE mutating H05 catalog!
+        from sion_core.runtime.system_specs import (
+            OFFLINE_S9_METABOLISM_SERVICE,
+            enforce_regenerative_separation,
+        )
+
+        orig_seed_rec = self.aces_rm._original_seed_registry.get(exam.source_id)
+        seed_mutated = (
+            orig_seed_rec is None
+            or orig_seed_rec.content_sha256 != canonical_digest({"source_id": exam.source_id, "raw_content": source_summary})
+        )
+        enforce_regenerative_separation(
+            actor_component=OFFLINE_S9_METABOLISM_SERVICE,
+            action="EMIT_CANDIDATE",
+            mutates_original_seed=seed_mutated,
+            target_status=str(candidate.lifecycle_state),
+            blocks_live_spine=(p.get("offline_only") is not True),
+        )
         admitted = self._organism.harness.css_registry.register_constructed_candidate(
             registry_auth_envelope,
             candidate,
             now_utc=ts,
+        )
+        enforce_regenerative_separation(
+            actor_component=OFFLINE_S9_METABOLISM_SERVICE,
+            action="INGEST_OFFLINE_ASSET",
+            mutates_original_seed=False,
+            target_status=str(admitted.lifecycle_state),
+            blocks_live_spine=(p.get("offline_only") is not True),
         )
         result = OfflineAdmissionResult(
             handoff_id=handoff_id,
