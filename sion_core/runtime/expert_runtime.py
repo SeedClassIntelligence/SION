@@ -207,6 +207,7 @@ class ExpertRuntimeOrgan:
         now_utc: str,
         employ_bionetiks: bool = True,
         srt1_stream_id: str | None = None,
+        planned_steps: tuple[dict[str, Any], ...] = (),
     ) -> HarnessContractEnvelope:
         """Realize SeedLink's MIKH stack via SION Expert Team (+ optional external read-only BIONETIKS) -> SIG-4 UIP."""
         ok_sl, reason_sl = verify_harness_contract(
@@ -274,7 +275,44 @@ class ExpertRuntimeOrgan:
         )
         action_frames = sf_payload["eri"].get("prioritized_action_frames") or []
         steps: list[dict[str, Any]] = []
-        if requested_tool:
+        if planned_steps:
+            for idx, raw_step in enumerate(planned_steps, start=1):
+                if not isinstance(raw_step, dict) or not raw_step.get("tool_name"):
+                    raise HarnessContractError(f"H07 rejected invalid planned_step at index {idx}: missing tool_name.")
+                step_auth = str(raw_step.get("authority_class") or authority_class)
+                step_risk = str(raw_step.get("risk_tier") or risk_tier)
+                step_entry: dict[str, Any] = {
+                    "step_id": str(raw_step.get("step_id") or f"STEP-{idx:02d}"),
+                    "description": str(
+                        raw_step.get("description")
+                        or f"Execute authorized tool {raw_step['tool_name']!r} for locked intent: {primary_intent}"
+                    ),
+                    "tool_name": str(raw_step["tool_name"]),
+                    "authority_class": step_auth,
+                    "risk_tier": step_risk,
+                    "requires_rollback": bool(
+                        raw_step.get("requires_rollback")
+                        or step_risk in {"Medium", "High", "Critical"}
+                        or step_auth in {"A3", "A4"}
+                    ),
+                }
+                for opt_k in (
+                    "arguments",
+                    "depends_on",
+                    "max_retries",
+                    "timeout_seconds",
+                    "fallback_tool_name",
+                    "compensation_tool_name",
+                    "condition_on_step",
+                    "condition_key",
+                    "condition_equals",
+                    "parallel_group",
+                    "on_failure_replan_steps",
+                ):
+                    if opt_k in raw_step and raw_step[opt_k] is not None:
+                        step_entry[opt_k] = raw_step[opt_k]
+                steps.append(step_entry)
+        elif requested_tool:
             steps.append(
                 {
                     "step_id": "STEP-01",

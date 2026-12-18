@@ -890,11 +890,40 @@ class SionSessionEngine:
         if submission.human_approval_ref is not None:
             return False
         effective_auth = submission.authority_class
-        if submission.requested_tool:
-            reg_tool = self.organism.harness.tool_registry.get(submission.requested_tool)
-            if reg_tool is not None and reg_tool.authority_class in {"A3", "A4"}:
-                effective_auth = reg_tool.authority_class
-        return effective_auth in {"A3", "A4"} or submission.risk_tier in {"High", "Critical"}
+        effective_risk = submission.risk_tier
+        seen_tools: set[str] = set()
+
+        def _inspect_tool_chain(tool_name: str | None) -> None:
+            nonlocal effective_auth
+            if not tool_name or tool_name in seen_tools:
+                return
+            seen_tools.add(tool_name)
+            rt = self.organism.harness.tool_registry.get(tool_name)
+            if rt is None:
+                return
+            if rt.authority_class in {"A3", "A4"}:
+                effective_auth = rt.authority_class
+            _inspect_tool_chain(rt.fallback_tool_id)
+            _inspect_tool_chain(rt.compensation_tool_id)
+
+        def _inspect_steps(steps: tuple[dict[str, Any], ...] | list[dict[str, Any]]) -> None:
+            nonlocal effective_auth, effective_risk
+            for step in steps:
+                if not isinstance(step, dict):
+                    continue
+                if str(step.get("authority_class") or "") in {"A3", "A4"}:
+                    effective_auth = str(step["authority_class"])
+                if str(step.get("risk_tier") or "") in {"High", "Critical"}:
+                    effective_risk = str(step["risk_tier"])
+                for tk in ("tool_name", "fallback_tool_name", "compensation_tool_name"):
+                    if step.get(tk):
+                        _inspect_tool_chain(str(step[tk]))
+                if isinstance(step.get("on_failure_replan_steps"), (list, tuple)):
+                    _inspect_steps(step["on_failure_replan_steps"])
+
+        _inspect_tool_chain(submission.requested_tool)
+        _inspect_steps(submission.planned_steps)
+        return effective_auth in {"A3", "A4"} or effective_risk in {"High", "Critical"}
 
     def persist_core_ledger_delta(self, *, mission_id: str, now_utc: str | None = None) -> int:
         """Persist any newly sealed B01-B09 constitutional ledger envelopes and security state to SQLite WAL."""
@@ -1258,6 +1287,9 @@ class SionSessionEngine:
             creator_signature_b64=sd.get("creator_signature_b64"),
             creator_public_key_b64=sd.get("creator_public_key_b64"),
             license_terms=sd.get("license_terms"),
+            planned_steps=tuple(sd.get("planned_steps") or ()),
+            execution_mode=sd.get("execution_mode"),
+            max_adaptive_replans=int(sd.get("max_adaptive_replans", 2)),
         )
 
         resumed_combined = f"{prev.raw_input} {' '.join(qa_tuple)}"
@@ -1409,6 +1441,9 @@ class SionSessionEngine:
             creator_signature_b64=sd.get("creator_signature_b64"),
             creator_public_key_b64=sd.get("creator_public_key_b64"),
             license_terms=sd.get("license_terms"),
+            planned_steps=tuple(sd.get("planned_steps") or ()),
+            execution_mode=sd.get("execution_mode"),
+            max_adaptive_replans=int(sd.get("max_adaptive_replans", 2)),
         )
         res = self.organism.process_mission(
             approved_sub,

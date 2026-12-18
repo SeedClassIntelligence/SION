@@ -17,7 +17,10 @@ Enforces Hard Constitutional Invariants:
 """
 from __future__ import annotations
 
+import concurrent.futures
+import math
 import secrets
+import threading
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -75,6 +78,109 @@ from sion_core.runtime.srt1 import SRT1, Result as SRT1Result, SourceEvent as SR
 
 _AUTH_RANK = {"A0": 0, "A1": 1, "A2": 2, "A3": 3, "A4": 4}
 _RISK_RANK = {"Low": 0, "Medium": 1, "High": 2, "Critical": 3}
+_VALID_EXECUTION_MODES = frozenset({"SINGLE_ACTION", "CHAIN", "PARALLEL", "ADAPTIVE"})
+_SCHEMA_TYPE_MAP: dict[str, type | tuple[type, ...]] = {
+    "str": str,
+    "string": str,
+    "int": int,
+    "integer": int,
+    "float": (int, float),
+    "number": (int, float),
+    "bool": bool,
+    "boolean": bool,
+    "list": list,
+    "array": list,
+    "dict": dict,
+    "object": dict,
+}
+
+
+def _check_schema_type(expected_type: str, value: Any) -> bool:
+    """Strict type checker rejecting `bool` masquerading as `int`/`number` AND non-finite `NaN`/`Inf` floats."""
+    exp = str(expected_type).strip().lower()
+    if exp in {"int", "integer", "float", "number"}:
+        if isinstance(value, bool):
+            return False
+        if isinstance(value, float) and not math.isfinite(value):
+            return False
+    py_type = _SCHEMA_TYPE_MAP.get(exp)
+    if py_type is None:
+        return True
+    return isinstance(value, py_type)
+
+
+def validate_tool_input_schema(tool: "RegisteredTool", arguments: dict[str, Any]) -> tuple[bool, str]:
+    """Validate tool parameters against Founder's ToolRegistry input_schema (ToolInvoker Validate step)."""
+    schema = tool.input_schema or tool.parameter_schema
+    if not schema:
+        return True, "NO_SCHEMA_DECLARED"
+    if not isinstance(arguments, dict):
+        return False, f"Tool '{tool.tool_name}': arguments must be a dict"
+
+    # Support optional top-level `any_of_required` groups (e.g. ('path', 'file_path'))
+    any_of = schema.get("__any_of_required__")
+    if isinstance(any_of, (list, tuple)):
+        for group in any_of:
+            if isinstance(group, (list, tuple)) and not any(
+                k in arguments and arguments[k] is not None and arguments[k] != "" for k in group
+            ):
+                return False, f"Tool '{tool.tool_name}': requires one of {list(group)}"
+
+    for pname, spec in schema.items():
+        if str(pname).startswith("__") or not isinstance(spec, dict):
+            continue
+        required = bool(spec.get("required", False))
+        if required and (pname not in arguments or arguments[pname] is None):
+            return False, f"Tool '{tool.tool_name}': missing required parameter '{pname}'"
+        if pname in arguments and arguments[pname] is not None:
+            val = arguments[pname]
+            exp_type = spec.get("type")
+            if exp_type and not _check_schema_type(str(exp_type), val):
+                return (
+                    False,
+                    f"Tool '{tool.tool_name}': parameter '{pname}' expected type '{exp_type}', got '{type(val).__name__}'",
+                )
+            if isinstance(val, (int, float)) and not isinstance(val, bool):
+                min_v = spec.get("min")
+                max_v = spec.get("max")
+                if min_v is not None and val < min_v:
+                    return False, f"Tool '{tool.tool_name}': parameter '{pname}'={val} below min {min_v}"
+                if max_v is not None and val > max_v:
+                    return False, f"Tool '{tool.tool_name}': parameter '{pname}'={val} above max {max_v}"
+            if isinstance(val, str):
+                min_len = spec.get("min_length")
+                max_len = spec.get("max_length")
+                if min_len is not None and len(val) < int(min_len):
+                    return False, f"Tool '{tool.tool_name}': parameter '{pname}' shorter than min_length={min_len}"
+                if max_len is not None and len(val) > int(max_len):
+                    return False, f"Tool '{tool.tool_name}': parameter '{pname}' exceeds max_length={max_len}"
+            allowed = spec.get("allowed")
+            if isinstance(allowed, (list, tuple, set, frozenset)) and val not in allowed:
+                return False, f"Tool '{tool.tool_name}': parameter '{pname}'={val!r} not in allowed={list(allowed)}"
+    return True, "INPUT_SCHEMA_VALID"
+
+
+def validate_tool_output_schema(tool: "RegisteredTool", output: Any) -> tuple[bool, str]:
+    """Validate returned tool output against ToolRegistry output_schema (ToolInvoker Verify step)."""
+    if not tool.output_schema:
+        return True, "NO_OUTPUT_SCHEMA_DECLARED"
+    if not isinstance(output, dict):
+        return False, f"Tool '{tool.tool_name}': output must be a dict, got '{type(output).__name__}'"
+    for k, spec in tool.output_schema.items():
+        if isinstance(spec, dict):
+            req = bool(spec.get("required", True))
+            if req and k not in output:
+                return False, f"Tool '{tool.tool_name}': missing declared output key '{k}'"
+            if k in output and output[k] is not None and spec.get("type"):
+                if not _check_schema_type(str(spec["type"]), output[k]):
+                    return (
+                        False,
+                        f"Tool '{tool.tool_name}': output key '{k}' expected type '{spec['type']}', got '{type(output[k]).__name__}'",
+                    )
+        else:
+            if k not in output:
+                return False, f"Tool '{tool.tool_name}': missing declared output key '{k}'"
+    return True, "OUTPUT_SCHEMA_VALID"
 
 
 # ── S4: ExecutionGraph ──────────────────────────────────────────────────────
@@ -121,11 +227,14 @@ class ExecutionGraphOrgan:
         creator_attribution: OriginalSeedCreatorAttribution,
         now_utc: str,
         plan_version: str = "1.0.0",
+        execution_mode: str | None = None,
         parent_plan_id: str | None = None,
         replan_reason: str | None = None,
     ) -> HarnessContractEnvelope:
         if not steps:
             raise HarnessContractError("ExecutionGraph refuses empty action steps — intent required.")
+        if execution_mode is not None and execution_mode not in _VALID_EXECUTION_MODES:
+            raise HarnessContractError(f"ExecutionGraph refused invalid execution_mode: {execution_mode!r}")
 
         nodes: list[dict[str, Any]] = [
             {"node_id": "START", "node_type": "START", "risk_tier": "Low", "authority_class": "A0"},
@@ -170,18 +279,38 @@ class ExecutionGraphOrgan:
             if _RISK_RANK.get(risk, 0) > _RISK_RANK.get(highest_risk, 0):
                 highest_risk = risk
 
-            nodes.append(
-                {
-                    "node_id": act_id,
-                    "step_id": str(step.get("step_id") or act_id),
-                    "node_type": "ACTION",
-                    "description": str(step["description"]),
-                    "tool_name": str(step["tool_name"]),
-                    "authority_class": auth,
-                    "risk_tier": risk,
-                    "arguments": {**dict(requested_arguments), **dict(step.get("arguments") or {})},
-                }
-            )
+            act_node: dict[str, Any] = {
+                "node_id": act_id,
+                "step_id": str(step.get("step_id") or act_id),
+                "node_type": "ACTION",
+                "description": str(step["description"]),
+                "tool_name": str(step["tool_name"]),
+                "authority_class": auth,
+                "risk_tier": risk,
+                "arguments": {**dict(requested_arguments), **dict(step.get("arguments") or {})},
+            }
+            if step.get("max_retries") is not None:
+                act_node["max_retries"] = max(0, min(3, int(step["max_retries"])))
+            if step.get("timeout_seconds") is not None:
+                raw_to = float(step["timeout_seconds"])
+                if not math.isfinite(raw_to):
+                    raise HarnessContractError(f"ExecutionGraph rejected non-finite timeout_seconds={raw_to!r} on step {act_id!r}.")
+                act_node["timeout_seconds"] = max(0.1, min(30.0, raw_to))
+            if step.get("fallback_tool_name"):
+                act_node["fallback_tool_name"] = str(step["fallback_tool_name"])
+            if step.get("compensation_tool_name"):
+                act_node["compensation_tool_name"] = str(step["compensation_tool_name"])
+            if step.get("condition_on_step"):
+                act_node["condition_on_step"] = str(step["condition_on_step"])
+            if step.get("condition_key"):
+                act_node["condition_key"] = str(step["condition_key"])
+            if "condition_equals" in step:
+                act_node["condition_equals"] = step["condition_equals"]
+            if step.get("parallel_group"):
+                act_node["parallel_group"] = str(step["parallel_group"])
+            if isinstance(step.get("on_failure_replan_steps"), (list, tuple)) and step["on_failure_replan_steps"]:
+                act_node["on_failure_replan_steps"] = [dict(rs) for rs in step["on_failure_replan_steps"]]
+            nodes.append(act_node)
 
             if has_explicit_deps:
                 raw_deps = list(step.get("depends_on") or ())
@@ -275,6 +404,48 @@ class ExecutionGraphOrgan:
                 }
             )
 
+        # Resolve ExecutionMode (SINGLE_ACTION | CHAIN | PARALLEL | ADAPTIVE) matching Execution System blueprint
+        if execution_mode is not None:
+            resolved_mode = execution_mode
+        elif any(
+            s.get("condition_on_step") or s.get("on_failure_replan_steps")
+            for s in steps
+        ):
+            resolved_mode = "ADAPTIVE"
+        elif len(steps) == 1:
+            resolved_mode = "SINGLE_ACTION"
+        elif has_explicit_deps and sum(1 for s in steps if not (s.get("depends_on") or ())) >= 2:
+            resolved_mode = "PARALLEL"
+        else:
+            resolved_mode = "CHAIN"
+
+        # Blueprint Step 7 QualityMetrics (from scia_isolated/core_architecture/execution_graph/graph_engine.py)
+        high_or_med_actions = [
+            n for n in nodes if n.get("node_type") == "ACTION" and n.get("risk_tier") in {"Medium", "High", "Critical"}
+        ]
+        completeness_score = 100.0 if len(nodes) >= 5 else 60.0
+        dependency_accuracy = 100.0 if len(tagged_edges) >= (len(nodes) - 1) else 70.0
+        risk_coverage_score = (
+            100.0
+            if all(str(n["node_id"]) in rollback_map for n in high_or_med_actions)
+            else 0.0
+        )
+        verification_coverage = 100.0 if len(ver_checkpoints) == len(steps) else 0.0
+        plan_fitness_score = (completeness_score + dependency_accuracy) / 2.0
+        overall_quality_score = round(
+            (completeness_score + dependency_accuracy + risk_coverage_score + verification_coverage + plan_fitness_score)
+            / 5.0,
+            2,
+        )
+        quality_metrics = {
+            "completeness_score": completeness_score,
+            "dependency_accuracy": dependency_accuracy,
+            "risk_coverage_score": risk_coverage_score,
+            "verification_coverage": verification_coverage,
+            "plan_fitness_score": plan_fitness_score,
+            "overall_quality_score": overall_quality_score,
+        }
+
         primary_tool = str(steps[0]["tool_name"])
         plan_id = f"plan_{secrets.token_hex(8)}"
         plan_digest = compute_execution_plan_digest(
@@ -299,6 +470,8 @@ class ExecutionGraphOrgan:
             primary_arguments=dict(requested_arguments),
             plan_digest=plan_digest,
             plan_version=plan_version,
+            execution_mode=resolved_mode,
+            quality_metrics=quality_metrics,
             verification_checkpoints=tuple(ver_checkpoints),
             signature_checkpoints=tuple(sig_checkpoints),
             srt1_checkpoints=tuple(srt1_checkpoints),
@@ -328,6 +501,7 @@ class ExecutionGraphOrgan:
         requested_arguments: dict[str, Any],
         creator_attribution: OriginalSeedCreatorAttribution,
         now_utc: str,
+        execution_mode: str | None = None,
     ) -> HarnessContractEnvelope:
         ok, reason = verify_harness_contract(
             uip_envelope,
@@ -352,7 +526,50 @@ class ExecutionGraphOrgan:
             creator_attribution=creator_attribution,
             now_utc=now_utc,
             plan_version="1.0.0",
+            execution_mode=execution_mode,
         )
+
+    def dispatch_to_execution(
+        self,
+        plan_envelope: HarnessContractEnvelope,
+        *,
+        creator_attribution: OriginalSeedCreatorAttribution,
+    ) -> dict[str, Any]:
+        """Blueprint Plan -> Execution 6-step handoff gate (Enforcement Rules 1 & 2: no unvalidated execution)."""
+        ok, err = verify_harness_contract(
+            plan_envelope,
+            self._key_registry,
+            expected_constitution_version=self._constitution_version,
+            expected_policy_digest=self._policy_digest,
+            expected_attribution=creator_attribution,
+            allowed_issuers=frozenset({H08_EXECUTION_COMPONENT}),
+            expected_contract_type="ExecutionPlanPackage",
+        )
+        if not ok:
+            raise HarnessContractError(f"ExecutionGraph refused dispatch of unverified plan: {err}")
+        p = plan_envelope.payload
+        planned_tools = tuple(
+            dict.fromkeys(
+                str(n["tool_name"])
+                for n in p.get("nodes", ())
+                if n.get("node_type") == "ACTION" and n.get("tool_name")
+            )
+        )
+        return {
+            "signed_plan": True,
+            "signature": plan_envelope.sig_id,
+            "validation_pass": True,
+            "execution_mode": str(p.get("execution_mode") or "CHAIN"),
+            "resource_lock": list(planned_tools),
+            "context_snapshot": {
+                "mission_id": plan_envelope.mission_id,
+                "plan_id": p["plan_id"],
+                "plan_version": p.get("plan_version", "1.0.0"),
+                "plan_digest": p["plan_digest"],
+            },
+            "dispatch_target": "SionExecutorOrgan.ToolInvoker/ToolChain",
+            "execution_start_node": p["critical_path"][0] if p.get("critical_path") else "START",
+        }
 
     def replan_subgraph(
         self,
@@ -363,6 +580,7 @@ class ExecutionGraphOrgan:
         creator_attribution: OriginalSeedCreatorAttribution,
         now_utc: str,
         reason: str,
+        execution_mode: str | None = None,
     ) -> HarnessContractEnvelope:
         """Create a new versioned immutable ExecutionPlanPackage (invalidating prior C14 approval!)."""
         ok, err = verify_harness_contract(
@@ -388,6 +606,7 @@ class ExecutionGraphOrgan:
             creator_attribution=creator_attribution,
             now_utc=now_utc,
             plan_version=next_ver,
+            execution_mode=execution_mode or str(prior_p.get("execution_mode") or "ADAPTIVE"),
             parent_plan_id=str(prior_p["plan_id"]),
             replan_reason=reason,
         )
@@ -403,10 +622,49 @@ class RegisteredTool:
     authority_class: str
     handler: Callable[[dict[str, Any]], Any]
     parameter_schema: dict[str, Any] = field(default_factory=dict)
+    input_schema: dict[str, Any] = field(default_factory=dict)
+    output_schema: dict[str, Any] = field(default_factory=dict)
+    version: str = "1.0.0"
+    owner: str = "SION_H08_EXECUTION_SYSTEM"
+    capabilities: tuple[str, ...] = ()
+    connector_protocol: str = "local"
+    rate_limit_per_minute: int | None = None
+    cost_per_call: float = 0.0
+    required_permissions: tuple[str, ...] = ()
+    health: str = "healthy"
+    available: bool = True
+    idempotent: bool = False
+    is_destructive: bool = False
+    compensation_tool_id: str | None = None
+    fallback_tool_id: str | None = None
+    rollback_handler: Callable[[dict[str, Any], Any], None] | None = None
+
+    def to_metadata_dict(self) -> dict[str, Any]:
+        return {
+            "tool_name": self.tool_name,
+            "version": self.version,
+            "description": self.description,
+            "owner": self.owner,
+            "authority_class": self.authority_class,
+            "capabilities": list(self.capabilities),
+            "input_schema": dict(self.input_schema or self.parameter_schema),
+            "output_schema": dict(self.output_schema),
+            "connector_protocol": self.connector_protocol,
+            "policies": {
+                "rate_limit_per_minute": self.rate_limit_per_minute,
+                "cost_per_call": self.cost_per_call,
+                "required_permissions": list(self.required_permissions),
+            },
+            "status": {"health": self.health, "available": self.available},
+            "idempotent": self.idempotent,
+            "is_destructive": self.is_destructive,
+            "compensation_tool_id": self.compensation_tool_id,
+            "fallback_tool_id": self.fallback_tool_id,
+        }
 
 
 class ToolRegistry:
-    """Explicit allowlist catalog of executable tools available at S6."""
+    """Explicit allowlist catalog of executable tools available at S6 (matches Execution System Tool Registry)."""
 
     def __init__(self) -> None:
         self._tools: dict[str, RegisteredTool] = {}
@@ -416,6 +674,9 @@ class ToolRegistry:
                 description="Emit structured, creator-attributed analytical report (A0 read/observe).",
                 authority_class="A0",
                 handler=lambda args: {"report_status": "EMITTED", "summary": args.get("summary", "Verified analytical result.")},
+                output_schema={"report_status": {"type": "str", "required": True}},
+                capabilities=("reporting", "observation"),
+                idempotent=True,
             )
         )
 
@@ -494,6 +755,9 @@ class SionExecutorOrgan:
         if recomputed_plan_digest != plan_digest:
             raise HarnessContractError("S6 refused C15 ExecutionPlanPackage whose plan_digest does not match its immutable content.")
 
+        plan_mode = str(plan.get("execution_mode") or "CHAIN")
+        lifecycle_history: list[str] = ["PENDING", "VALIDATING"]
+
         trace = ExecutionTraceGraph(
             plan_id=plan_id,
             plan_version=plan_version,
@@ -504,6 +768,7 @@ class SionExecutorOrgan:
 
         # Hard invariant: S6 is UNREACHABLE without a valid S5 ExecutionLease
         if lease_envelope is None:
+            lifecycle_history.append("CANCELLED")
             trace.append(node_id="START", status="DENIED", detail="S5_EXECUTION_LEASE_ABSENT", recorded_at=now_utc)
             outcome = self._seal_outcome(
                 plan_envelope=plan_envelope,
@@ -525,6 +790,8 @@ class SionExecutorOrgan:
                 now_utc=now_utc,
                 c16_eligibility_records=(),
                 execution_trace=trace.to_dict(),
+                execution_mode=plan_mode,
+                lifecycle_history=tuple(lifecycle_history),
             )
             return outcome, ()
 
@@ -542,12 +809,22 @@ class SionExecutorOrgan:
                 "S6 refused execution: C15 plan_digest does not match the exact plan version approved at C14/S5."
             )
 
+        lifecycle_history.extend(("READY", "RUNNING"))
+
         # Order ACTION nodes strictly by Kahn's topological_order (never raw list order!)
         topo_pos = {str(nid): i for i, nid in enumerate(plan.get("topological_order") or ())}
         action_nodes = sorted(
             [n for n in plan["nodes"] if n.get("node_type") == "ACTION"],
             key=lambda n: topo_pos.get(str(n["node_id"]), 10**9),
         )
+        # Map step_id -> node_id for declarative conditional branching
+        step_id_to_node_id: dict[str, str] = {}
+        for n in action_nodes:
+            nid = str(n["node_id"])
+            step_id_to_node_id[nid] = nid
+            if n.get("step_id"):
+                step_id_to_node_id[str(n["step_id"])] = nid
+
         # Map upstream ACTION dependencies (both direct A_prev->A_next and A_prev->V_prev->A_next edges)
         node_types_by_id = {str(n["node_id"]): str(n.get("node_type") or "") for n in plan["nodes"]}
         ver_to_act: dict[str, str] = {}
@@ -571,34 +848,37 @@ class SionExecutorOrgan:
                 elif src_id in ver_to_act:
                     action_deps[dst_id].add(ver_to_act[src_id])
 
+        state_lock = threading.RLock()
         tool_results: list[dict[str, Any]] = []
         receipt_ids: list[str] = []
         receipt_envelopes: list[OriginalSeedEnvelope] = []
         disclosed_failures: list[str] = []
         failed_action_nodes: set[str] = set()
+        skipped_action_nodes: set[str] = set()
+        outputs_by_node_id: dict[str, dict[str, Any]] = {}
+        completed_for_rollback: list[tuple[dict[str, Any], RegisteredTool, dict[str, Any], dict[str, Any]]] = []
+        rolled_back_steps: list[str] = []
+        rollback_failures: list[str] = []
+        adaptive_replan_requested = False
+        adaptive_replan_reason: str | None = None
+        adaptive_replan_steps: list[dict[str, Any]] = []
 
-        for node_idx, node in enumerate(action_nodes):
+        def _invoke_governed_tool(
+            *,
+            node: dict[str, Any],
+            node_idx: int,
+            target_tool_name: str,
+            args: dict[str, Any],
+            attempt_suffix: str,
+        ) -> tuple[bool, dict[str, Any] | None, str | None, str | None]:
+            """Run C16 -> Availability -> InputSchema -> Defense -> S6 Boundary -> OutputSchema."""
             node_id = str(node["node_id"])
-            tool_name = str(node["tool_name"])
             node_auth = str(node.get("authority_class") or "A0")
             node_risk = str(node.get("risk_tier") or operation_intent.risk_tier)
 
-            # Dependency failure gate: never execute downstream node if an upstream prerequisite failed/denied!
-            failed_prereqs = sorted(action_deps.get(node_id, set()) & failed_action_nodes)
-            if failed_prereqs:
-                failed_action_nodes.add(node_id)
-                trace.append(
-                    node_id=node_id,
-                    status="SKIPPED",
-                    detail=f"DEPENDENCY_FAILED:{','.join(failed_prereqs)}",
-                    recorded_at=now_utc,
-                )
-                disclosed_failures.append(f"DEPENDENCY_FAILED:{node_id}:upstream={','.join(failed_prereqs)}")
-                continue
-
             # Explicit C16 Tool Eligibility Contract check (availability != permission!)
             elig = evaluate_tool_eligibility(
-                tool_name=tool_name,
+                tool_name=target_tool_name,
                 plan_id=plan_id,
                 plan_version=plan_version,
                 plan_digest=plan_digest,
@@ -609,141 +889,454 @@ class SionExecutorOrgan:
                 revoked_leases=self._core.revoked_leases,
                 now_utc=now_utc,
             )
-            c16_records.append(elig.to_dict())
-            trace.append(
-                node_id=node_id,
-                status="ELIGIBILITY_CHECKED" if elig.eligible_to_execute else "DENIED",
-                detail=f"C16:{elig.reason_code}:{tool_name}",
-                recorded_at=now_utc,
-            )
+            with state_lock:
+                c16_records.append(elig.to_dict())
+                trace.append(
+                    node_id=node_id,
+                    status="ELIGIBILITY_CHECKED" if elig.eligible_to_execute else "DENIED",
+                    detail=f"C16:{elig.reason_code}:{target_tool_name}",
+                    recorded_at=now_utc,
+                )
             if not elig.eligible_to_execute:
-                failed_action_nodes.add(node_id)
                 if elig.reason_code == "TOOL_NOT_IN_APPROVED_LEASE":
-                    disclosed_failures.append(f"UNLEASED_TOOL:{tool_name}")
-                elif elig.reason_code == "UNREGISTERED_TOOL":
-                    disclosed_failures.append(f"UNREGISTERED_TOOL:{tool_name}")
-                elif elig.reason_code == "AUTHORITY_EXCEEDS_LEASE":
-                    disclosed_failures.append(f"AUTHORITY_EXCEEDS_LEASE:{tool_name}")
-                else:
-                    disclosed_failures.append(f"C16_ELIGIBILITY_DENIED:{elig.reason_code}:{tool_name}")
-                continue
+                    return False, None, f"UNLEASED_TOOL:{target_tool_name}", None
+                if elig.reason_code == "UNREGISTERED_TOOL":
+                    return False, None, f"UNREGISTERED_TOOL:{target_tool_name}", None
+                if elig.reason_code == "AUTHORITY_EXCEEDS_LEASE":
+                    return False, None, f"AUTHORITY_EXCEEDS_LEASE:{target_tool_name}", None
+                return False, None, f"C16_ELIGIBILITY_DENIED:{elig.reason_code}:{target_tool_name}", None
 
-            registered = self._tool_registry.get(tool_name)
+            registered = self._tool_registry.get(target_tool_name)
             assert registered is not None
 
-            args = dict(node.get("arguments") or {})
-            args.setdefault("summary", node.get("description", ""))
+            # Tool Registry availability & health gate (Execution System blueprint ToolStatus)
+            if not registered.available or str(registered.health).lower() == "unhealthy":
+                with state_lock:
+                    trace.append(
+                        node_id=node_id,
+                        status="DENIED",
+                        detail=f"TOOL_UNAVAILABLE:{target_tool_name}:{registered.health}",
+                        recorded_at=now_utc,
+                    )
+                return False, None, f"TOOL_UNAVAILABLE:{target_tool_name}:{registered.health}", None
 
-            # For secondary leased tools, run non-mutating SPD/Moral/SPDI check on node intent without triggering
-            # false unleased SwarmLock, while sealing accurate actual_tool_name on ExecutionReceipt!
-            if tool_name != operation_intent.tool_name:
-                from sion_core.signal_analysis import analyze_operation_signal
+            # Compute exact merged args BEFORE schema validation and BEFORE unconditional B06-B09 defense!
+            clean_op_args = {
+                k: v for k, v in (operation_intent.arguments or {}).items() if not str(k).startswith("__")
+            }
+            merged_args = {**clean_op_args, **args}
 
-                node_op = OperationIntent(
-                    operation_id=f"{operation_intent.operation_id}:{node['node_id']}",
-                    tool_name=tool_name,
-                    authority_class=registered.authority_class,
-                    risk_tier=node_risk,
-                    caller_component_id=operation_intent.caller_component_id,
-                    origin_seed_id=operation_intent.origin_seed_id,
-                    origin_digest=operation_intent.origin_digest,
-                    stated_intent=operation_intent.stated_intent,
-                    origin_text=operation_intent.origin_text,
-                    arguments=args,
-                    proposed_plan=(operation_intent.stated_intent, str(node.get("description", ""))),
-                )
-                sig = analyze_operation_signal(node_op)
-                m_res = self._core.moral_evaluator.evaluate(node_op, security_state, signal=sig)
-                spd_res = self._core.spd.evaluate(node_op, security_state, signal=sig, moral_result=m_res)
-                spdi_res = self._core.spdi.evaluate(
-                    node_op, security_state, spd_result=spd_res, moral_result=m_res, signal=sig
-                )
-                if not spdi_res.allowed or spd_res.alignment_status == "NON_COMPLIANT" or bool(m_res.breached_principles):
-                    failed_action_nodes.add(node_id)
-                    disclosed_failures.append(f"S6_NODE_DEFENSE_DENIED:{tool_name}:{spdi_res.reason_code}")
-                    continue
+            # ToolInvoker Input Schema Validation (Validate step — inspects exact merged dict!)
+            ok_in, in_reason = validate_tool_input_schema(registered, merged_args)
+            if not ok_in:
+                with state_lock:
+                    trace.append(
+                        node_id=node_id,
+                        status="FAILED",
+                        detail=f"INPUT_SCHEMA_INVALID:{in_reason}",
+                        recorded_at=now_utc,
+                    )
+                return False, None, f"INPUT_SCHEMA_INVALID:{target_tool_name}:{in_reason}", None
+
+            # UNCONDITIONAL per-node B06-B09 SPD/Moral/SPDI check over EVERY action node's exact merged arguments!
+            # Never skip planned_steps[0] where target_tool_name == operation_intent.tool_name!
+            from sion_core.signal_analysis import analyze_operation_signal
+
+            node_op = OperationIntent(
+                operation_id=f"{operation_intent.operation_id}:{node_id}:{attempt_suffix}",
+                tool_name=target_tool_name,
+                authority_class=registered.authority_class,
+                risk_tier=node_risk,
+                caller_component_id=operation_intent.caller_component_id,
+                origin_seed_id=operation_intent.origin_seed_id,
+                origin_digest=operation_intent.origin_digest,
+                stated_intent=operation_intent.stated_intent,
+                origin_text=operation_intent.origin_text,
+                arguments=merged_args,
+                proposed_plan=(operation_intent.stated_intent, str(node.get("description", ""))),
+            )
+            sig = analyze_operation_signal(node_op)
+            m_res = self._core.moral_evaluator.evaluate(node_op, security_state, signal=sig)
+            spd_res = self._core.spd.evaluate(node_op, security_state, signal=sig, moral_result=m_res)
+            spdi_res = self._core.spdi.evaluate(
+                node_op, security_state, spd_result=spd_res, moral_result=m_res, signal=sig
+            )
+            if not spdi_res.allowed or spd_res.alignment_status == "NON_COMPLIANT" or bool(m_res.breached_principles):
+                with state_lock:
+                    trace.append(
+                        node_id=node_id,
+                        status="DENIED",
+                        detail=f"S6_NODE_DEFENSE_DENIED:{target_tool_name}:{spdi_res.reason_code}",
+                        recorded_at=now_utc,
+                    )
+                return False, None, f"S6_NODE_DEFENSE_DENIED:{target_tool_name}:{spdi_res.reason_code}", None
+
+            raw_step_to = float(node.get("timeout_seconds") or 10.0)
+            step_timeout = raw_step_to if (math.isfinite(raw_step_to) and 0.1 <= raw_step_to <= 30.0) else 10.0
+            captured_output: dict[str, Any] = {}
 
             def _invoke(
-                call_args: dict[str, Any],
+                _call_args: dict[str, Any],
                 captured_tool: RegisteredTool = registered,
-                fallback_args: dict[str, Any] = args,
-                step_key: str = f"{plan_id}:{node['node_id']}:{node_idx}",
+                validated_args: dict[str, Any] = merged_args,
+                step_key: str = f"{plan_id}:{node_id}:{node_idx}:{attempt_suffix}",
             ) -> dict[str, Any]:
-                clean_call_args = {
-                    k: v for k, v in (call_args or {}).items() if not str(k).startswith("__")
-                }
-                merged = {**clean_call_args, **fallback_args}
                 if self._sandbox_invoker is not None:
                     inv_res = self._sandbox_invoker.invoke(
                         tool_name=captured_tool.tool_name,
-                        arguments=merged,
+                        arguments=validated_args,
                         handler=captured_tool.handler,
                         idempotency_key=step_key,
+                        timeout_seconds=step_timeout,
                     )
                     if not inv_res.ok:
                         raise RuntimeError(f"{inv_res.error_code}: {inv_res.error_detail}")
                     res = inv_res.output
                 else:
-                    res = captured_tool.handler(merged)
-                return res if isinstance(res, dict) else {"value": res}
+                    res = captured_tool.handler(validated_args)
+                out_dict = res if isinstance(res, dict) else {"value": res}
+                captured_output["value"] = out_dict
+                return out_dict
 
             decision_env, receipt_env = self._core.invoke_tool_at_s6_boundary(
                 op=operation_intent,
                 lease_env=lease_envelope,
                 state=security_state,
                 handler=_invoke,
-                actual_tool_name=tool_name,
+                actual_tool_name=target_tool_name,
             )
             permitted = bool(decision_env.payload.get("execution_permitted"))
             if receipt_env is not None:
-                receipt_ids.append(receipt_env.contract_id)
-                receipt_envelopes.append(receipt_env)
+                with state_lock:
+                    receipt_ids.append(receipt_env.contract_id)
+                    receipt_envelopes.append(receipt_env)
 
             if not permitted or receipt_env is None:
-                failed_action_nodes.add(node_id)
                 reason_tag = str(decision_env.payload.get("reason_code", "DENIED"))
-                trace.append(node_id=node_id, status="DENIED", detail=f"S6_BOUNDARY_DENIED:{reason_tag}", recorded_at=now_utc)
-                disclosed_failures.append(
-                    f"S6_BOUNDARY_DENIED:{reason_tag}"
-                )
-                continue
+                with state_lock:
+                    trace.append(node_id=node_id, status="DENIED", detail=f"S6_BOUNDARY_DENIED:{reason_tag}", recorded_at=now_utc)
+                return False, None, f"S6_BOUNDARY_DENIED:{reason_tag}", None
 
-            # CRITICAL (C11/PROBE1): Check actual ExecutionReceipt status! Never mark FAILED/ROLLED_BACK as SUCCESS!
             receipt_status = str(receipt_env.payload.get("status") or "FAILED").upper()
             if receipt_status != "SUCCESS":
-                failed_action_nodes.add(node_id)
+                with state_lock:
+                    trace.append(
+                        node_id=node_id,
+                        status="ROLLED_BACK" if receipt_status == "ROLLED_BACK" else "FAILED",
+                        detail=f"S6_TOOL_{receipt_status}:{target_tool_name}",
+                        receipt_id=receipt_env.contract_id,
+                        recorded_at=now_utc,
+                    )
+                return False, None, f"S6_TOOL_{receipt_status}:{target_tool_name}:{receipt_env.contract_id}", receipt_env.contract_id
+
+            actual_out = captured_output.get("value")
+            ok_out, out_reason = validate_tool_output_schema(registered, actual_out)
+            if not ok_out:
+                with state_lock:
+                    trace.append(
+                        node_id=node_id,
+                        status="FAILED",
+                        detail=f"OUTPUT_SCHEMA_INVALID:{out_reason}",
+                        receipt_id=receipt_env.contract_id,
+                        recorded_at=now_utc,
+                    )
+                return False, actual_out, f"OUTPUT_SCHEMA_INVALID:{target_tool_name}:{out_reason}", receipt_env.contract_id
+
+            output_digest = receipt_env.payload.get("output_digest")
+            with state_lock:
                 trace.append(
                     node_id=node_id,
-                    status="ROLLED_BACK" if receipt_status == "ROLLED_BACK" else "FAILED",
-                    detail=f"S6_TOOL_{receipt_status}:{tool_name}",
+                    status="VERIFIED",
+                    detail=f"C17_VERIFIED:{target_tool_name}",
                     receipt_id=receipt_env.contract_id,
                     recorded_at=now_utc,
                 )
-                disclosed_failures.append(
-                    f"S6_TOOL_{receipt_status}:{tool_name}:{receipt_env.contract_id}"
+            result_row = {
+                "node_id": node_id,
+                "step_id": str(node.get("step_id") or node_id),
+                "tool_name": target_tool_name,
+                "result_digest": output_digest,
+                "output_digest": output_digest,
+                "status": receipt_status,
+                "receipt_id": receipt_env.contract_id,
+                "output": actual_out,
+            }
+            return True, result_row, None, receipt_env.contract_id
+
+        def _execute_node_with_retries_and_fallback(node_idx: int, node: dict[str, Any]) -> tuple[bool, dict[str, Any] | None, str | None]:
+            """Execute one ACTION node with bounded retries (0..3) and leased fallback tool."""
+            node_id = str(node["node_id"])
+            tool_name = str(node["tool_name"])
+            args = dict(node.get("arguments") or {})
+            reg_primary = self._tool_registry.get(tool_name)
+            # Only inject default "summary" for cognitive_report_emit (or when schema does not declare a non-str "summary")
+            if tool_name == "cognitive_report_emit":
+                args.setdefault("summary", node.get("description", ""))
+            max_retries = max(0, min(3, int(node.get("max_retries") or 0)))
+
+            last_err: str | None = None
+            for attempt in range(max_retries + 1):
+                ok, res_row, err, _rcpt = _invoke_governed_tool(
+                    node=node,
+                    node_idx=node_idx,
+                    target_tool_name=tool_name,
+                    args=args,
+                    attempt_suffix=f"try{attempt}",
                 )
-                continue
+                if ok and res_row is not None:
+                    return True, res_row, None
+                last_err = err
+                # Never retry security/lease/schema denials — only retry actual runtime tool failures!
+                if err and not err.startswith("S6_TOOL_FAILED:"):
+                    break
 
-            output_digest = receipt_env.payload.get("output_digest")
-            trace.append(
-                node_id=node_id,
-                status="VERIFIED",
-                detail=f"C17_VERIFIED:{tool_name}",
-                receipt_id=receipt_env.contract_id,
-                recorded_at=now_utc,
-            )
-            tool_results.append(
-                {
-                    "node_id": node["node_id"],
-                    "tool_name": tool_name,
-                    "result_digest": output_digest,
-                    "output_digest": output_digest,
-                    "status": receipt_status,
-                    "receipt_id": receipt_env.contract_id,
-                }
-            )
+            # Optional leased fallback tool (MUST still pass C16 lease check & S6 boundary!)
+            fallback_name = node.get("fallback_tool_name") or (reg_primary.fallback_tool_id if reg_primary else None)
+            if fallback_name:
+                ok_fb, fb_row, fb_err, _fb_rcpt = _invoke_governed_tool(
+                    node=node,
+                    node_idx=node_idx,
+                    target_tool_name=str(fallback_name),
+                    args=args,
+                    attempt_suffix="fallback",
+                )
+                if ok_fb and fb_row is not None:
+                    fb_row["used_fallback_from"] = tool_name
+                    return True, fb_row, None
+                last_err = f"{last_err};FALLBACK_FAILED:{fb_err}"
 
-        if disclosed_failures and not tool_results:
+            return False, None, last_err or f"S6_TOOL_FAILED:{tool_name}"
+
+        def _run_reverse_compensation_rollback() -> None:
+            """Exception-safe reverse-order rollback compensation across completed steps (ToolChain Rollback)."""
+            for prev_node, prev_tool, prev_args, prev_out in reversed(completed_for_rollback):
+                prev_nid = str(prev_node["node_id"])
+                comp_tool_name = prev_node.get("compensation_tool_name") or prev_tool.compensation_tool_id
+                if prev_tool.rollback_handler is not None:
+                    try:
+                        prev_tool.rollback_handler(dict(prev_args), dict(prev_out or {}))
+                        rolled_back_steps.append(prev_nid)
+                        trace.append(
+                            node_id=prev_nid,
+                            status="ROLLED_BACK",
+                            detail=f"COMPENSATION_ROLLBACK_HANDLER:{prev_tool.tool_name}",
+                            recorded_at=now_utc,
+                        )
+                    except Exception as rb_exc:  # noqa: BLE001
+                        rb_msg = f"ROLLBACK_FAILURE:{prev_nid}:{prev_tool.tool_name}:{rb_exc}"
+                        rollback_failures.append(rb_msg)
+                        disclosed_failures.append(rb_msg)
+                        if self._sandbox_invoker is not None:
+                            self._sandbox_invoker._record_dlq(
+                                prev_tool.tool_name,
+                                f"{plan_id}:{prev_nid}:rollback",
+                                "ROLLBACK_FAILURE",
+                                str(rb_exc),
+                            )
+                elif comp_tool_name:
+                    comp_args = {"_original_result": dict(prev_out or {}), "_rolled_back_node": prev_nid}
+                    ok_c, _crow, c_err, _crcpt = _invoke_governed_tool(
+                        node={**prev_node, "tool_name": str(comp_tool_name)},
+                        node_idx=0,
+                        target_tool_name=str(comp_tool_name),
+                        args=comp_args,
+                        attempt_suffix="compensate",
+                    )
+                    if ok_c:
+                        rolled_back_steps.append(prev_nid)
+                        trace.append(
+                            node_id=prev_nid,
+                            status="ROLLED_BACK",
+                            detail=f"COMPENSATION_TOOL:{comp_tool_name}",
+                            recorded_at=now_utc,
+                        )
+                    else:
+                        rb_msg = f"ROLLBACK_FAILURE:{prev_nid}:{comp_tool_name}:{c_err}"
+                        rollback_failures.append(rb_msg)
+                        disclosed_failures.append(rb_msg)
+                        if self._sandbox_invoker is not None:
+                            self._sandbox_invoker._record_dlq(
+                                str(comp_tool_name),
+                                f"{plan_id}:{prev_nid}:compensate",
+                                "ROLLBACK_FAILURE",
+                                str(c_err),
+                            )
+
+        def _evaluate_condition(node: dict[str, Any]) -> tuple[bool, str]:
+            """Safe declarative conditional branch check (ZERO eval/exec!)."""
+            cond_step = node.get("condition_on_step")
+            if not cond_step:
+                return True, ""
+            ref_nid = step_id_to_node_id.get(str(cond_step), str(cond_step))
+            if ref_nid not in outputs_by_node_id:
+                return False, f"CONDITION_UNMET:missing_step:{cond_step}"
+            prior_out = outputs_by_node_id[ref_nid]
+            cond_key = node.get("condition_key")
+            if not cond_key:
+                return True, ""
+            actual_val = prior_out.get(str(cond_key))
+            if "condition_equals" in node:
+                if actual_val != node["condition_equals"]:
+                    return False, f"CONDITION_FALSE:{cond_step}.{cond_key}={actual_val!r}!={node['condition_equals']!r}"
+                return True, ""
+            if not bool(actual_val):
+                return False, f"CONDITION_FALSY:{cond_step}.{cond_key}"
+            return True, ""
+
+        # ── Execute by Blueprint ExecutionMode (SINGLE_ACTION | CHAIN | PARALLEL | ADAPTIVE) ──
+        if plan_mode == "PARALLEL" and len(action_nodes) > 1:
+            # Tiered DAG wave execution (independent ready nodes run concurrently; dependent nodes wait for tier!)
+            remaining_nodes: list[tuple[int, dict[str, Any]]] = list(enumerate(action_nodes))
+            processed_nodes: set[str] = set()
+            halted_parallel = False
+
+            while remaining_nodes:
+                if halted_parallel:
+                    for _nidx, rem in remaining_nodes:
+                        rnid = str(rem["node_id"])
+                        failed_action_nodes.add(rnid)
+                        trace.append(
+                            node_id=rnid,
+                            status="SKIPPED",
+                            detail="PARALLEL_TIER_HALTED_AFTER_UPSTREAM_FAILURE",
+                            recorded_at=now_utc,
+                        )
+                        disclosed_failures.append(f"DEPENDENCY_FAILED:{rnid}:parallel_wave_halted")
+                    break
+
+                ready_tier = [
+                    (idx, n)
+                    for idx, n in remaining_nodes
+                    if all(dep in processed_nodes for dep in action_deps.get(str(n["node_id"]), set()))
+                ]
+                if not ready_tier:
+                    break
+                ready_ids = {str(n["node_id"]) for _, n in ready_tier}
+                remaining_nodes = [(idx, n) for idx, n in remaining_nodes if str(n["node_id"]) not in ready_ids]
+
+                tier_outcomes: list[tuple[int, dict[str, Any], bool, dict[str, Any] | None, str | None]] = []
+                if len(ready_tier) > 1:
+                    lifecycle_history.append("WAITING")
+                    with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(ready_tier))) as pool:
+                        fut_map = {
+                            pool.submit(_execute_node_with_retries_and_fallback, idx, n): (idx, n)
+                            for idx, n in ready_tier
+                        }
+                        for fut in concurrent.futures.as_completed(fut_map):
+                            idx, n = fut_map[fut]
+                            ok, row, err = fut.result()
+                            tier_outcomes.append((idx, n, ok, row, err))
+                    lifecycle_history.append("RUNNING")
+                else:
+                    idx, n = ready_tier[0]
+                    ok, row, err = _execute_node_with_retries_and_fallback(idx, n)
+                    tier_outcomes.append((idx, n, ok, row, err))
+
+                # Sort deterministically by topological index before mutating results
+                tier_outcomes.sort(key=lambda item: item[0])
+                tier_had_failure = False
+                for _idx, n, ok, row, err in tier_outcomes:
+                    nid = str(n["node_id"])
+                    processed_nodes.add(nid)
+                    if ok and row is not None:
+                        actual_tool_obj = self._tool_registry.get(str(row["tool_name"]))
+                        out_payload = row.get("output") if isinstance(row.get("output"), dict) else {}
+                        outputs_by_node_id[nid] = out_payload
+                        if actual_tool_obj is not None:
+                            completed_for_rollback.append((n, actual_tool_obj, dict(n.get("arguments") or {}), out_payload))
+                        tool_results.append({k: v for k, v in row.items() if k != "output"})
+                    else:
+                        tier_had_failure = True
+                        failed_action_nodes.add(nid)
+                        disclosed_failures.append(str(err or f"S6_TOOL_FAILED:{n['tool_name']}"))
+                if tier_had_failure:
+                    halted_parallel = True
+                    _run_reverse_compensation_rollback()
+        else:
+            # SINGLE_ACTION, CHAIN, or ADAPTIVE sequential topological execution with branching & replan signaling
+            for node_idx, node in enumerate(action_nodes):
+                node_id = str(node["node_id"])
+
+                # Dependency failure gate: never execute downstream node if an upstream prerequisite failed/denied!
+                failed_prereqs = sorted(action_deps.get(node_id, set()) & failed_action_nodes)
+                if failed_prereqs:
+                    failed_action_nodes.add(node_id)
+                    trace.append(
+                        node_id=node_id,
+                        status="SKIPPED",
+                        detail=f"DEPENDENCY_FAILED:{','.join(failed_prereqs)}",
+                        recorded_at=now_utc,
+                    )
+                    disclosed_failures.append(f"DEPENDENCY_FAILED:{node_id}:upstream={','.join(failed_prereqs)}")
+                    continue
+
+                # Declarative conditional branching (CHAIN / ADAPTIVE)
+                cond_ok, cond_reason = _evaluate_condition(node)
+                if not cond_ok:
+                    skipped_action_nodes.add(node_id)
+                    trace.append(
+                        node_id=node_id,
+                        status="SKIPPED",
+                        detail=cond_reason,
+                        recorded_at=now_utc,
+                    )
+                    continue
+
+                ok, row, err = _execute_node_with_retries_and_fallback(node_idx, node)
+                if ok and row is not None:
+                    actual_tool_obj = self._tool_registry.get(str(row["tool_name"]))
+                    out_payload = row.get("output") if isinstance(row.get("output"), dict) else {}
+                    outputs_by_node_id[node_id] = out_payload
+                    if actual_tool_obj is not None:
+                        completed_for_rollback.append((node, actual_tool_obj, dict(node.get("arguments") or {}), out_payload))
+                    tool_results.append({k: v for k, v in row.items() if k != "output"})
+
+                    # Adaptive feedback signal emitted cleanly by a tool result (strictly gated by H00 -> S4 -> S5!)
+                    if (
+                        plan_mode == "ADAPTIVE"
+                        and bool(out_payload.get("needs_replan"))
+                        and isinstance(out_payload.get("replan_steps"), list)
+                        and out_payload["replan_steps"]
+                    ):
+                        adaptive_replan_requested = True
+                        adaptive_replan_reason = str(out_payload.get("replan_reason") or f"ADAPTIVE_STEP_SIGNAL:{node_id}")
+                        adaptive_replan_steps = [dict(rs) for rs in out_payload["replan_steps"] if isinstance(rs, dict)]
+                        break
+                else:
+                    failed_action_nodes.add(node_id)
+                    err_str = str(err or f"S6_TOOL_FAILED:{node['tool_name']}")
+                    disclosed_failures.append(err_str)
+
+                    # Adaptive recovery signal on step failure (if plan declared recovery steps)
+                    if (
+                        plan_mode == "ADAPTIVE"
+                        and isinstance(node.get("on_failure_replan_steps"), list)
+                        and node["on_failure_replan_steps"]
+                        and not any(
+                            tag in err_str
+                            for tag in ("S6_BOUNDARY_DENIED", "UNLEASED_TOOL", "AUTHORITY_EXCEEDS_LEASE", "S6_NODE_DEFENSE_DENIED")
+                        )
+                    ):
+                        adaptive_replan_requested = True
+                        adaptive_replan_reason = f"ADAPTIVE_FAILURE_RECOVERY:{node_id}:{err_str}"
+                        adaptive_replan_steps = [dict(rs) for rs in node["on_failure_replan_steps"] if isinstance(rs, dict)]
+
+                    # Run exception-safe reverse-order rollback compensation on real execution failures
+                    did_rollback = False
+                    if completed_for_rollback and any(
+                        tag in err_str
+                        for tag in ("S6_TOOL_FAILED", "S6_TOOL_ROLLED_BACK", "INPUT_SCHEMA_INVALID", "OUTPUT_SCHEMA_INVALID")
+                    ):
+                        _run_reverse_compensation_rollback()
+                        did_rollback = True
+                    # Halt remaining steps immediately if rollback executed or an adaptive replan was requested!
+                    if adaptive_replan_requested or did_rollback:
+                        break
+
+        if rolled_back_steps and not rollback_failures and disclosed_failures:
+            status = "ROLLED_BACK"
+            lifecycle_history.append("FAILED")
+        elif disclosed_failures and not tool_results:
             if any("S6_TOOL_ROLLED_BACK" in f for f in disclosed_failures):
                 status = "ROLLED_BACK"
             elif any(
@@ -754,10 +1347,32 @@ class SionExecutorOrgan:
                 status = "BLOCKED_BY_S5"
             else:
                 status = "FAILURE_NEEDS_RETRY"
+            lifecycle_history.append("FAILED")
         elif disclosed_failures:
             status = "PARTIAL_SUCCESS"
+            lifecycle_history.append("PARTIAL")
+        elif skipped_action_nodes and tool_results:
+            status = "SUCCESS"
+            lifecycle_history.append("COMPLETED")
         else:
             status = "SUCCESS"
+            lifecycle_history.append("COMPLETED")
+
+        new_dlq: list[dict[str, Any]] = []
+        if self._sandbox_invoker is not None:
+            plan_prefix = f"{plan_id}:"
+            for d_entry in self._sandbox_invoker.dlq:
+                if str(d_entry.idempotency_key).startswith(plan_prefix):
+                    new_dlq.append(
+                        {
+                            "dlq_id": d_entry.dlq_id,
+                            "tool_name": d_entry.tool_name,
+                            "idempotency_key": d_entry.idempotency_key,
+                            "error_code": d_entry.error_code,
+                            "error_detail": d_entry.error_detail,
+                            "recorded_at": d_entry.recorded_at,
+                        }
+                    )
 
         checks = {
             "output_valid": len(tool_results) > 0 and status == "SUCCESS",
@@ -789,6 +1404,13 @@ class SionExecutorOrgan:
             now_utc=now_utc,
             c16_eligibility_records=tuple(c16_records),
             execution_trace=trace.to_dict(),
+            execution_mode=plan_mode,
+            lifecycle_history=tuple(lifecycle_history),
+            rolled_back_steps=tuple(rolled_back_steps),
+            dlq_entries=tuple(new_dlq),
+            adaptive_replan_requested=adaptive_replan_requested,
+            adaptive_replan_reason=adaptive_replan_reason,
+            adaptive_replan_steps=tuple(adaptive_replan_steps),
         )
         return outcome, tuple(receipt_envelopes)
 
@@ -809,6 +1431,13 @@ class SionExecutorOrgan:
         now_utc: str,
         c16_eligibility_records: tuple[dict[str, Any], ...] = (),
         execution_trace: dict[str, Any] | None = None,
+        execution_mode: str = "CHAIN",
+        lifecycle_history: tuple[str, ...] = (),
+        rolled_back_steps: tuple[str, ...] = (),
+        dlq_entries: tuple[dict[str, Any], ...] = (),
+        adaptive_replan_requested: bool = False,
+        adaptive_replan_reason: str | None = None,
+        adaptive_replan_steps: tuple[dict[str, Any], ...] = (),
     ) -> HarnessContractEnvelope:
         outcome_id = f"out_{secrets.token_hex(8)}"
         payload = ExecutionOutcomePackage(
@@ -825,6 +1454,13 @@ class SionExecutorOrgan:
             disclosed_failures=disclosed_failures,
             c16_eligibility_records=c16_eligibility_records,
             execution_trace=execution_trace,
+            execution_mode=execution_mode,
+            lifecycle_history=lifecycle_history,
+            rolled_back_steps=rolled_back_steps,
+            dlq_entries=dlq_entries,
+            adaptive_replan_requested=adaptive_replan_requested,
+            adaptive_replan_reason=adaptive_replan_reason,
+            adaptive_replan_steps=adaptive_replan_steps,
         )
         return seal_harness_contract(
             contract_id=outcome_id,

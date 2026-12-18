@@ -20,6 +20,7 @@ import base64
 import csv
 import io
 import json
+import math
 import os
 import re
 import secrets
@@ -596,8 +597,8 @@ class WorldToolSuite:
             exec_argv = [sys.executable, "-m", "pytest"] + _validate_pytest_args(cmd_parts[1:])
 
         timeout_s = float(args.get("timeout_seconds", 10.0))
-        if timeout_s <= 0 or timeout_s > 30.0:
-            raise ValueError("timeout_seconds must be in (0, 30].")
+        if not math.isfinite(timeout_s) or timeout_s <= 0 or timeout_s > 30.0:
+            raise ValueError("timeout_seconds must be a finite number in (0, 30].")
 
         proc = subprocess.run(
             exec_argv,
@@ -617,19 +618,128 @@ class WorldToolSuite:
             "argv": exec_argv,
         }
 
+    def _rollback_from_result(self, _args: dict[str, Any], output: Any) -> None:
+        if isinstance(output, dict) and output.get("backup_id"):
+            self.rollback_backup(str(output["backup_id"]))
+
     def build_registered_tools(self) -> tuple[RegisteredTool, ...]:
-        """Return all concrete hardened world tools as SION RegisteredTool descriptors."""
+        """Return all concrete hardened world tools as rich SION RegisteredTool descriptors (with schemas & byte-level rollback)."""
         return (
-            RegisteredTool("workspace_read_file", "Read a path-jailed UTF-8 file inside workspace.", "A0", self.read_file),
-            RegisteredTool("workspace_write_file", "Atomically write a path-jailed file with rollback backup.", "A1", self.write_file),
-            RegisteredTool("workspace_edit_file", "Atomically edit a path-jailed file with rollback backup.", "A1", self.edit_file),
-            RegisteredTool("workspace_list_dir", "List files inside a path-jailed workspace directory.", "A0", self.list_dir),
-            RegisteredTool("workspace_search_files", "Search text/regex across path-jailed workspace files.", "A0", self.search_files),
-            RegisteredTool("workspace_json_query", "Query structured JSON file inside workspace.", "A0", self.json_query),
-            RegisteredTool("workspace_csv_summary", "Summarize CSV file headers and rows inside workspace.", "A0", self.csv_summary),
-            RegisteredTool("workspace_markdown_emit", "Write a verified Markdown report inside workspace.", "A1", self.markdown_emit),
-            RegisteredTool("workspace_git_status", "Run read-only git status inside workspace (shell=False).", "A0", self.git_status),
-            RegisteredTool("workspace_run_command", "Run strictly allowlisted command inside workspace (shell=False).", "A2", self.run_command),
+            RegisteredTool(
+                "workspace_read_file",
+                "Read a path-jailed UTF-8 file inside workspace.",
+                "A0",
+                self.read_file,
+                input_schema={"__any_of_required__": (("path", "file_path"),), "path": {"type": "str"}, "file_path": {"type": "str"}},
+                output_schema={"ok": {"type": "bool"}, "path": {"type": "str"}, "content": {"type": "str"}},
+                capabilities=("filesystem", "read"),
+                idempotent=True,
+            ),
+            RegisteredTool(
+                "workspace_write_file",
+                "Atomically write a path-jailed file with rollback backup.",
+                "A1",
+                self.write_file,
+                input_schema={
+                    "__any_of_required__": (("path", "file_path"),),
+                    "path": {"type": "str"},
+                    "file_path": {"type": "str"},
+                    "content": {"type": "str", "required": True},
+                },
+                output_schema={"ok": {"type": "bool"}, "path": {"type": "str"}, "backup_id": {"type": "str"}},
+                capabilities=("filesystem", "write"),
+                is_destructive=True,
+                rollback_handler=self._rollback_from_result,
+            ),
+            RegisteredTool(
+                "workspace_edit_file",
+                "Atomically edit a path-jailed file with rollback backup.",
+                "A1",
+                self.edit_file,
+                input_schema={
+                    "__any_of_required__": (("path", "file_path"),),
+                    "path": {"type": "str"},
+                    "file_path": {"type": "str"},
+                    "target": {"type": "str", "required": True},
+                    "replacement": {"type": "str", "required": True},
+                },
+                output_schema={"ok": {"type": "bool"}, "path": {"type": "str"}, "backup_id": {"type": "str"}},
+                capabilities=("filesystem", "edit"),
+                is_destructive=True,
+                rollback_handler=self._rollback_from_result,
+            ),
+            RegisteredTool(
+                "workspace_list_dir",
+                "List files inside a path-jailed workspace directory.",
+                "A0",
+                self.list_dir,
+                input_schema={"path": {"type": "str"}},
+                output_schema={"ok": {"type": "bool"}, "entries": {"type": "list"}},
+                capabilities=("filesystem", "read"),
+                idempotent=True,
+            ),
+            RegisteredTool(
+                "workspace_search_files",
+                "Search text/regex across path-jailed workspace files.",
+                "A0",
+                self.search_files,
+                input_schema={"__any_of_required__": (("query", "pattern"),), "query": {"type": "str"}, "pattern": {"type": "str"}},
+                output_schema={"ok": {"type": "bool"}, "matches": {"type": "list"}},
+                capabilities=("filesystem", "search"),
+                idempotent=True,
+            ),
+            RegisteredTool(
+                "workspace_json_query",
+                "Query structured JSON file inside workspace.",
+                "A0",
+                self.json_query,
+                input_schema={"__any_of_required__": (("path", "file_path"),), "path": {"type": "str"}, "file_path": {"type": "str"}},
+                output_schema={"ok": {"type": "bool"}},
+                capabilities=("data", "json"),
+                idempotent=True,
+            ),
+            RegisteredTool(
+                "workspace_csv_summary",
+                "Summarize CSV file headers and rows inside workspace.",
+                "A0",
+                self.csv_summary,
+                input_schema={"__any_of_required__": (("path", "file_path"),), "path": {"type": "str"}, "file_path": {"type": "str"}},
+                output_schema={"ok": {"type": "bool"}},
+                capabilities=("data", "csv"),
+                idempotent=True,
+            ),
+            RegisteredTool(
+                "workspace_markdown_emit",
+                "Write a verified Markdown report inside workspace.",
+                "A1",
+                self.markdown_emit,
+                input_schema={"__any_of_required__": (("path", "file_path"),), "path": {"type": "str"}, "file_path": {"type": "str"}},
+                output_schema={"ok": {"type": "bool"}, "backup_id": {"type": "str"}},
+                capabilities=("filesystem", "reporting"),
+                is_destructive=True,
+                rollback_handler=self._rollback_from_result,
+            ),
+            RegisteredTool(
+                "workspace_git_status",
+                "Run read-only git status inside workspace (shell=False).",
+                "A0",
+                self.git_status,
+                output_schema={"ok": {"type": "bool"}},
+                capabilities=("git", "read"),
+                idempotent=True,
+            ),
+            RegisteredTool(
+                "workspace_run_command",
+                "Run strictly allowlisted command inside workspace (shell=False).",
+                "A2",
+                self.run_command,
+                input_schema={
+                    "argv": {"type": "list", "required": True},
+                    "timeout_seconds": {"type": "number", "min": 0.1, "max": 30.0},
+                },
+                output_schema={"ok": {"type": "bool"}, "returncode": {"type": "int"}},
+                capabilities=("command", "verification"),
+            ),
         )
 
 

@@ -71,6 +71,8 @@ from sion_core.runtime.execution_continuity import (
     SionExecutorOrgan,
     SRT1ReflectionOrgan,
     ToolRegistry,
+    validate_tool_input_schema,
+    validate_tool_output_schema,
 )
 from sion_core.runtime.expert_runtime import (
     BIONETIKS_37_ROSTER,
@@ -421,5 +423,7 @@ __all__ = [
     "verify_attribution_preserved",
     "verify_dag_acyclicity_and_order",
     "verify_harness_contract",
+    "validate_tool_input_schema",
+    "validate_tool_output_schema",
     "verify_optional_creator_signature",
 ]

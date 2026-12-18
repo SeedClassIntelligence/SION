@@ -878,6 +878,8 @@ class ExecutionPlanPackage:
     primary_arguments: dict[str, Any]
     plan_digest: str
     plan_version: str = "1.0.0"
+    execution_mode: str = "CHAIN"  # SINGLE_ACTION | CHAIN | PARALLEL | ADAPTIVE
+    quality_metrics: dict[str, Any] = field(default_factory=dict)
     verification_checkpoints: tuple[dict[str, Any], ...] = ()
     signature_checkpoints: tuple[dict[str, Any], ...] = ()
     srt1_checkpoints: tuple[dict[str, Any], ...] = ()
@@ -888,6 +890,8 @@ class ExecutionPlanPackage:
     def validate(self) -> None:
         if not self.nodes or not self.topological_order or not self.plan_digest:
             raise HarnessContractError("ExecutionPlanPackage requires non-empty DAG nodes, topological_order, and plan_digest.")
+        if self.execution_mode not in {"SINGLE_ACTION", "CHAIN", "PARALLEL", "ADAPTIVE"}:
+            raise HarnessContractError(f"Invalid ExecutionPlanPackage execution_mode: {self.execution_mode!r}")
         for node in self.nodes:
             if node.get("node_type") == "ACTION" and node.get("risk_tier") in {"Medium", "High", "Critical"}:
                 if node.get("node_id") not in self.rollback_map:
@@ -913,6 +917,13 @@ class ExecutionOutcomePackage:
     disclosed_failures: tuple[str, ...]
     c16_eligibility_records: tuple[dict[str, Any], ...] = ()
     execution_trace: dict[str, Any] | None = None
+    execution_mode: str = "CHAIN"
+    lifecycle_history: tuple[str, ...] = ()
+    rolled_back_steps: tuple[str, ...] = ()
+    dlq_entries: tuple[dict[str, Any], ...] = ()
+    adaptive_replan_requested: bool = False
+    adaptive_replan_reason: str | None = None
+    adaptive_replan_steps: tuple[dict[str, Any], ...] = ()
     contract_type: str = "ExecutionOutcomePackage"
 
     def validate(self) -> None:

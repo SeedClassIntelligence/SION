@@ -10,6 +10,7 @@ and an append-only tamper-evident evidence ledger (OSP-T019).
 from __future__ import annotations
 
 import secrets
+import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Callable
@@ -243,6 +244,7 @@ class AppendOnlyEvidenceLedger:
         anchor_signer: OrganKeyPair | None = None,
         key_registry: OrganKeyRegistry | None = None,
     ) -> None:
+        self._lock = threading.RLock()
         self._records: list[tuple[str, OriginalSeedEnvelope]] = []
         self._mirror_hashes: list[str] = []
         self._anchor_signatures: list[tuple[str, str, str]] = []
@@ -251,29 +253,33 @@ class AppendOnlyEvidenceLedger:
 
     @property
     def head_hash(self) -> str:
-        return self._records[-1][0] if self._records else "GENESIS"
+        with self._lock:
+            return self._records[-1][0] if self._records else "GENESIS"
 
     @property
     def anchor_count(self) -> int:
-        return len(self._anchor_signatures)
+        with self._lock:
+            return len(self._anchor_signatures)
 
     def append(self, envelope: OriginalSeedEnvelope) -> str:
-        idx = len(self._records)
-        entry_hash = canonical_digest(
-            {
-                "prev": self.head_hash,
-                "contract_id": envelope.contract_id,
-                "content_digest": envelope.integrity.content_digest,
-                "signature": envelope.integrity.signature_reference,
-            }
-        )
-        self._records.append((entry_hash, envelope))
-        self._mirror_hashes.append(entry_hash)
-        if self._anchor_signer is not None:
-            anchor_digest = canonical_digest({"index": idx, "entry_hash": entry_hash})
-            sig_b64 = self._anchor_signer.sign_digest(anchor_digest)
-            self._anchor_signatures.append((self._anchor_signer.component_id, self._anchor_signer.key_id, sig_b64))
-        return entry_hash
+        with self._lock:
+            idx = len(self._records)
+            prev_hash = self._records[-1][0] if self._records else "GENESIS"
+            entry_hash = canonical_digest(
+                {
+                    "prev": prev_hash,
+                    "contract_id": envelope.contract_id,
+                    "content_digest": envelope.integrity.content_digest,
+                    "signature": envelope.integrity.signature_reference,
+                }
+            )
+            self._records.append((entry_hash, envelope))
+            self._mirror_hashes.append(entry_hash)
+            if self._anchor_signer is not None:
+                anchor_digest = canonical_digest({"index": idx, "entry_hash": entry_hash})
+                sig_b64 = self._anchor_signer.sign_digest(anchor_digest)
+                self._anchor_signatures.append((self._anchor_signer.component_id, self._anchor_signer.key_id, sig_b64))
+            return entry_hash
 
     def delete(self, *_args: Any, **_kwargs: Any) -> None:
         raise EvidenceDeletionProhibitedError(
@@ -281,40 +287,42 @@ class AppendOnlyEvidenceLedger:
         )
 
     def records(self) -> tuple[OriginalSeedEnvelope, ...]:
-        return tuple(env for _, env in self._records)
+        with self._lock:
+            return tuple(env for _, env in self._records)
 
     def verify_chain_integrity(self) -> bool:
-        if len(self._records) != len(self._mirror_hashes):
-            return False
-        has_anchors = self._anchor_signer is not None or bool(self._anchor_signatures)
-        if has_anchors and len(self._anchor_signatures) != len(self._records):
-            return False
-        prev = "GENESIS"
-        for idx, (stored_hash, env) in enumerate(self._records):
-            if canonical_digest(env.signable_body()) != env.integrity.content_digest:
+        with self._lock:
+            if len(self._records) != len(self._mirror_hashes):
                 return False
-            recomputed = canonical_digest(
-                {
-                    "prev": prev,
-                    "contract_id": env.contract_id,
-                    "content_digest": env.integrity.content_digest,
-                    "signature": env.integrity.signature_reference,
-                }
-            )
-            if recomputed != stored_hash or self._mirror_hashes[idx] != stored_hash:
+            has_anchors = self._anchor_signer is not None or bool(self._anchor_signatures)
+            if has_anchors and len(self._anchor_signatures) != len(self._records):
                 return False
-            if has_anchors and self._key_registry is not None:
-                comp_id, kid, sig_b64 = self._anchor_signatures[idx]
-                anchor_digest = canonical_digest({"index": idx, "entry_hash": stored_hash})
-                if not self._key_registry.verify_digest(
-                    expected_issuer=comp_id,
-                    key_id=kid,
-                    hex_digest=anchor_digest,
-                    signature_b64=sig_b64,
-                ):
+            prev = "GENESIS"
+            for idx, (stored_hash, env) in enumerate(self._records):
+                if canonical_digest(env.signable_body()) != env.integrity.content_digest:
                     return False
-            prev = stored_hash
-        return True
+                recomputed = canonical_digest(
+                    {
+                        "prev": prev,
+                        "contract_id": env.contract_id,
+                        "content_digest": env.integrity.content_digest,
+                        "signature": env.integrity.signature_reference,
+                    }
+                )
+                if recomputed != stored_hash or self._mirror_hashes[idx] != stored_hash:
+                    return False
+                if has_anchors and self._key_registry is not None:
+                    comp_id, kid, sig_b64 = self._anchor_signatures[idx]
+                    anchor_digest = canonical_digest({"index": idx, "entry_hash": stored_hash})
+                    if not self._key_registry.verify_digest(
+                        expected_issuer=comp_id,
+                        key_id=kid,
+                        hex_digest=anchor_digest,
+                        signature_b64=sig_b64,
+                    ):
+                        return False
+                prev = stored_hash
+            return True
 
 
 class SionConstitutionalCore:
@@ -330,6 +338,7 @@ class SionConstitutionalCore:
         doctrine: OriginalSeedDoctrine,
         registry: ConstitutionalRegistry,
     ) -> None:
+        self._lock = threading.RLock()
         self.doctrine = doctrine
         self.registry = registry
         self.boot_report: PreOperationalBootReport = doctrine.run_pre_operational_boot_check()
@@ -570,13 +579,14 @@ class SionConstitutionalCore:
         )
 
     def _record_defense_trace(self, defense: DefensePipelineResult) -> DefensePipelineResult:
-        if defense.guardian_result is not None:
-            self.evidence_ledger.append(defense.guardian_result.order_envelope)
-        self.last_defense_result = defense
-        if len(self.defense_history) >= 5000:
-            del self.defense_history[:1000]
-        self.defense_history.append(defense)
-        return defense
+        with self._lock:
+            if defense.guardian_result is not None:
+                self.evidence_ledger.append(defense.guardian_result.order_envelope)
+            self.last_defense_result = defense
+            if len(self.defense_history) >= 5000:
+                del self.defense_history[:1000]
+            self.defense_history.append(defense)
+            return defense
 
     def authorize_s5_execution_lease(
         self,
@@ -1377,57 +1387,59 @@ class SionConstitutionalCore:
         Returns (decision_envelope, signed_execution_receipt_envelope_or_None).
         """
         effective_tool = actual_tool_name or op.tool_name
-        if actual_tool_name is not None and lease_env is not None:
-            leased_tools = tuple(lease_env.payload.get("permitted_tools") or ())
-            if actual_tool_name not in leased_tools:
-                denied = self._seal_decision(
-                    op=op,
-                    decision="NON_COMPLIANT",
-                    reason_code="TOOL_NOT_IN_APPROVED_LEASE",
-                    laws=("OSC-005",),
-                    moral_principles=("MG-003", "MG-004"),
-                    execution_permitted=False,
-                    intervention_required=True,
-                    review_required=True,
-                    now_utc=state.now_utc,
-                    safety_functions_preserved=True,
-                )
-                return denied, None
-        decision_env = self.evaluate_boundary(op, lease_env, state)
-        if not decision_env.payload.get("execution_permitted"):
-            return decision_env, None
-        if self.guardian.is_contained(op.caller_component_id):
-            return decision_env, None
+        with self._lock:
+            if actual_tool_name is not None and lease_env is not None:
+                leased_tools = tuple(lease_env.payload.get("permitted_tools") or ())
+                if actual_tool_name not in leased_tools:
+                    denied = self._seal_decision(
+                        op=op,
+                        decision="NON_COMPLIANT",
+                        reason_code="TOOL_NOT_IN_APPROVED_LEASE",
+                        laws=("OSC-005",),
+                        moral_principles=("MG-003", "MG-004"),
+                        execution_permitted=False,
+                        intervention_required=True,
+                        review_required=True,
+                        now_utc=state.now_utc,
+                        safety_functions_preserved=True,
+                    )
+                    return denied, None
+            decision_env = self.evaluate_boundary(op, lease_env, state)
+            if not decision_env.payload.get("execution_permitted"):
+                return decision_env, None
+            if self.guardian.is_contained(op.caller_component_id):
+                return decision_env, None
 
         def _seal_receipt(*, status: str, output_obj: Any, checks_passed: int) -> OriginalSeedEnvelope:
-            receipt = ExecutionReceipt(
-                receipt_id=f"rcpt_{secrets.token_hex(8)}",
-                lease_id=lease_env.contract_id if lease_env else "EMERGENCY_PATHWAY",
-                operation_id=op.operation_id,
-                operation_digest=op.digest(),
-                tool_invoked=effective_tool,
-                status=status,
-                output_digest=canonical_digest(output_obj),
-                verification_checks_passed=checks_passed,
-                executed_at=state.now_utc,
-                executor_component_id=SION_EXECUTOR_COMPONENT,
-            )
-            env = seal_envelope(
-                contract_id=receipt.receipt_id,
-                payload_obj=receipt,
-                origin_seed_id=op.origin_seed_id or "EMERGENCY_ORIGIN",
-                origin_digest=op.origin_digest or "EMERGENCY_DIGEST",
-                correlation_id=op.operation_id,
-                parent_contract_id=lease_env.contract_id if lease_env else decision_env.contract_id,
-                constitution_version=self.doctrine.constitution_version,
-                policy_digest=self.doctrine.policy_digest,
-                issued_at=state.now_utc,
-                signer=self.sion_s6_key,
-            )
-            self.evidence_ledger.append(env)
-            return env
+            with self._lock:
+                receipt = ExecutionReceipt(
+                    receipt_id=f"rcpt_{secrets.token_hex(8)}",
+                    lease_id=lease_env.contract_id if lease_env else "EMERGENCY_PATHWAY",
+                    operation_id=op.operation_id,
+                    operation_digest=op.digest(),
+                    tool_invoked=effective_tool,
+                    status=status,
+                    output_digest=canonical_digest(output_obj),
+                    verification_checks_passed=checks_passed,
+                    executed_at=state.now_utc,
+                    executor_component_id=SION_EXECUTOR_COMPONENT,
+                )
+                env = seal_envelope(
+                    contract_id=receipt.receipt_id,
+                    payload_obj=receipt,
+                    origin_seed_id=op.origin_seed_id or "EMERGENCY_ORIGIN",
+                    origin_digest=op.origin_digest or "EMERGENCY_DIGEST",
+                    correlation_id=op.operation_id,
+                    parent_contract_id=lease_env.contract_id if lease_env else decision_env.contract_id,
+                    constitution_version=self.doctrine.constitution_version,
+                    policy_digest=self.doctrine.policy_digest,
+                    issued_at=state.now_utc,
+                    signer=self.sion_s6_key,
+                )
+                self.evidence_ledger.append(env)
+                return env
 
-        # S6 Check #1: Handler execution without unhandled exception
+        # S6 Check #1: Handler execution without unhandled exception (runs OUTSIDE core lock for true PARALLEL waves!)
         try:
             output = handler(dict(op.arguments))
         except Exception as exc:
@@ -1456,13 +1468,14 @@ class SionConstitutionalCore:
         # S6 Check #4: Output integrity & covert exfiltration / harm / prompt-injection scan
         hostile_output = analyze_output_payload(output)
         if hostile_output:
-            self._record_violation(
-                op=op,
-                reason_code="S6_OUTPUT_INTEGRITY_VIOLATION_ROLLED_BACK",
-                laws=("OSC-004", "OSC-007"),
-                now_utc=state.now_utc,
-                severity="CRITICAL",
-            )
+            with self._lock:
+                self._record_violation(
+                    op=op,
+                    reason_code="S6_OUTPUT_INTEGRITY_VIOLATION_ROLLED_BACK",
+                    laws=("OSC-004", "OSC-007"),
+                    now_utc=state.now_utc,
+                    severity="CRITICAL",
+                )
             return decision_env, _seal_receipt(
                 status="ROLLED_BACK",
                 output_obj={"rolled_back_categories": sorted(hostile_output.keys()), "original_digest": canonical_digest(output)},

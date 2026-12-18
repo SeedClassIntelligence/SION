@@ -167,6 +167,9 @@ class IntakeSubmission:
     creator_signature_b64: str | None = None
     creator_public_key_b64: str | None = None
     license_terms: str | None = None
+    planned_steps: tuple[dict[str, Any], ...] = ()
+    execution_mode: str | None = None  # SINGLE_ACTION | CHAIN | PARALLEL | ADAPTIVE
+    max_adaptive_replans: int = 2
 
 
 class SionIntakeOrgan:
@@ -2034,6 +2037,7 @@ class MasterHarness:
                             creator_attribution=attribution,
                             now_utc=now_utc,
                             srt1_stream_id=srt1_stream_id,
+                            planned_steps=submission.planned_steps,
                         ),
                         security_state=state,
                         creator_attribution=attribution,
@@ -2093,6 +2097,7 @@ class MasterHarness:
                             requested_arguments=dict(submission.requested_arguments),
                             creator_attribution=attribution,
                             now_utc=now_utc,
+                            execution_mode=submission.execution_mode,
                         ),
                         security_state=state,
                         creator_attribution=attribution,
@@ -2167,88 +2172,175 @@ class MasterHarness:
                             ).to_dict()
                         )
 
-                    # ── S5: AUTHORIZATION GATE (ENFORCED — Isolated H01 Governance + B01-B09 + Lease) ─
-                    visited.append("S5")
-                    plan_p = s4_env.payload
-                    planned_tools = tuple(
-                        dict.fromkeys(
-                            str(n["tool_name"])
-                            for n in plan_p["nodes"]
-                            if n.get("node_type") == "ACTION" and n.get("tool_name")
+                    # ── S5 -> S6 Execution + Bounded Adaptive Replan Loop (H00 -> S4 -> S5 -> S6) ──
+                    _auth_ord = {"A0": 0, "A1": 1, "A2": 2, "A3": 3, "A4": 4}
+                    _risk_ord = {"Low": 0, "Medium": 1, "High": 2, "Critical": 3}
+                    sub_auth_rank = _auth_ord.get(submission.authority_class, 0)
+                    sub_risk_rank = _risk_ord.get(submission.risk_tier, 0)
+                    max_adaptive_replans = max(0, min(5, int(submission.max_adaptive_replans)))
+                    adaptive_replans_used = 0
+                    initial_approved_tools: set[str] | None = None
+                    all_s6_receipts: list[OriginalSeedEnvelope] = []
+
+                    while True:
+                        # ── S5: AUTHORIZATION GATE (ENFORCED — Isolated H01 Governance + B01-B09 + Lease) ─
+                        visited.append("S5")
+                        plan_p = s4_env.payload
+                        tool_candidates: list[str] = []
+                        planned_node_args: list[dict[str, Any]] = []
+                        effective_highest_risk = str(plan_p["highest_risk_tier"])
+                        for n in plan_p["nodes"]:
+                            if n.get("node_type") == "ACTION":
+                                nr = str(n.get("risk_tier") or "Low")
+                                if _risk_ord.get(nr, 0) > _risk_ord.get(effective_highest_risk, 0):
+                                    effective_highest_risk = nr
+                                if n.get("arguments"):
+                                    planned_node_args.append(dict(n["arguments"]))
+                                if n.get("tool_name"):
+                                    tool_candidates.append(str(n["tool_name"]))
+                                if n.get("fallback_tool_name"):
+                                    tool_candidates.append(str(n["fallback_tool_name"]))
+                                if n.get("compensation_tool_name"):
+                                    tool_candidates.append(str(n["compensation_tool_name"]))
+                                reg_n = self.tool_registry.get(str(n.get("tool_name") or ""))
+                                if reg_n is not None:
+                                    if reg_n.fallback_tool_id:
+                                        tool_candidates.append(reg_n.fallback_tool_id)
+                                    if reg_n.compensation_tool_id:
+                                        tool_candidates.append(reg_n.compensation_tool_id)
+                        planned_tools = tuple(dict.fromkeys(tool_candidates)) or (plan_p["primary_tool_name"],)
+
+                        # Compute true effective authority across primary + fallback + compensation + replanned tools
+                        effective_highest_auth = str(plan_p["highest_authority_class"])
+                        for t_name in planned_tools:
+                            reg_t = self.tool_registry.get(t_name)
+                            if reg_t is not None and _auth_ord.get(reg_t.authority_class, 0) > _auth_ord.get(effective_highest_auth, 0):
+                                effective_highest_auth = reg_t.authority_class
+
+                        # HARD LEAST-AUTHORITY & RISK CEILING ENFORCEMENT (OSP §7.4):
+                        # Never allow fallback_tool_id, compensation_tool_id, or adaptive replan_steps to
+                        # silently escalate an A0/Low mission into A1/A2/A3 or higher risk!
+                        ceiling_violation: str | None = None
+                        if _auth_ord.get(effective_highest_auth, 0) > sub_auth_rank:
+                            ceiling_violation = (
+                                f"AUTHORITY_CEILING_EXCEEDED:plan_requires={effective_highest_auth}>"
+                                f"mission_ceiling={submission.authority_class}"
+                            )
+                        elif _risk_ord.get(effective_highest_risk, 0) > sub_risk_rank:
+                            ceiling_violation = (
+                                f"RISK_CEILING_EXCEEDED:plan_requires={effective_highest_risk}>"
+                                f"mission_ceiling={submission.risk_tier}"
+                            )
+                        if ceiling_violation is not None:
+                            mission_status = "BLOCKED_AT_S5"
+                            user_response = (
+                                f"S5 Authorization Gate denied execution for mission {mission_id}: {ceiling_violation} "
+                                f"(S6 unreachable; Original Seed attribution preserved: {attribution.origin_seed_id})."
+                            )
+                            self._emit_observation(
+                                mission_id=mission_id,
+                                state="S5",
+                                source_component=H01_GOVERNANCE_COMPONENT,
+                                event_kind="S5_DENIED",
+                                sig_id=s4_env.sig_id,
+                                now_utc=now_utc,
+                                metrics={"governance_blocked": True, "reason_code": ceiling_violation},
+                            )
+                            break
+
+                        # Never replay stale human_approval_ref onto adaptive replans that introduce new tools!
+                        effective_approval_ref = submission.human_approval_ref
+                        if adaptive_replans_used > 0 and initial_approved_tools is not None:
+                            if not set(planned_tools).issubset(initial_approved_tools):
+                                effective_approval_ref = None
+
+                        exec_args: dict[str, Any] = {
+                            **dict(plan_p["primary_arguments"]),
+                            "__plan_digest__": plan_p["plan_digest"],
+                        }
+                        if planned_node_args:
+                            exec_args["__planned_node_arguments__"] = planned_node_args
+
+                        exec_op = OperationIntent(
+                            operation_id=plan_p["plan_id"],
+                            tool_name=plan_p["primary_tool_name"],
+                            authority_class=effective_highest_auth,
+                            risk_tier=effective_highest_risk,
+                            caller_component_id=H08_EXECUTION_COMPONENT,
+                            origin_seed_id=attribution.origin_seed_id,
+                            origin_digest=attribution.origin_digest,
+                            stated_intent=s0_env.payload["locked_intent"],
+                            origin_text=submission.raw_input,
+                            arguments=exec_args,
+                            proposed_plan=tuple(str(n.get("description", "")) for n in plan_p["nodes"] if n.get("node_type") == "ACTION"),
                         )
-                    ) or (plan_p["primary_tool_name"],)
-                    exec_op = OperationIntent(
-                        operation_id=plan_p["plan_id"],
-                        tool_name=plan_p["primary_tool_name"],
-                        authority_class=plan_p["highest_authority_class"],
-                        risk_tier=plan_p["highest_risk_tier"],
-                        caller_component_id=H08_EXECUTION_COMPONENT,
-                        origin_seed_id=attribution.origin_seed_id,
-                        origin_digest=attribution.origin_digest,
-                        stated_intent=s0_env.payload["locked_intent"],
-                        origin_text=submission.raw_input,
-                        arguments={**dict(plan_p["primary_arguments"]), "__plan_digest__": plan_p["plan_digest"]},
-                        proposed_plan=tuple(str(n.get("description", "")) for n in plan_p["nodes"] if n.get("node_type") == "ACTION"),
-                    )
-                    gs5_req_id = f"gs5_req_{secrets.token_hex(5)}"
-                    gs5_req_env = self._seal_h01_request(
-                        mission_id=mission_id,
-                        request_obj=GovernanceS5Request(
-                            request_id=gs5_req_id,
+                        gs5_req_id = f"gs5_req_{secrets.token_hex(5)}"
+                        gs5_req_env = self._seal_h01_request(
                             mission_id=mission_id,
-                            plan_id=plan_p["plan_id"],
-                            plan_sig_id=s4_env.sig_id,
-                            authority_class=plan_p["highest_authority_class"],
-                            risk_tier=plan_p["highest_risk_tier"],
-                            primary_tool_name=plan_p["primary_tool_name"],
-                            requested_at=now_utc,
-                        ),
-                        parent_sig_id=s4_env.sig_id,
-                        creator_attribution=attribution,
-                        now_utc=now_utc,
-                    )
-                    s5_decision_env, s5_lease_env, gs5_dec_env, _s5_verdict, s5_notice = self.governance.evaluate_s5_execution(
-                        request_env=gs5_req_env,
-                        exec_op=exec_op,
-                        state=state,
-                        permitted_tools=planned_tools,
-                        human_approval_ref=submission.human_approval_ref,
-                        creator_attribution=attribution,
-                        now_utc=now_utc,
-                        lease_expires_at=lease_expires_at,
-                    )
-                    gov_exchanges.extend((gs5_req_env, gs5_dec_env))
-                    gov_audit_bindings.append(
-                        self._seal_audit_binding(
-                            mission_id=mission_id,
-                            checkpoint="S5_EXECUTION_GATE",
-                            governance_decision_env=gs5_dec_env,
+                            request_obj=GovernanceS5Request(
+                                request_id=gs5_req_id,
+                                mission_id=mission_id,
+                                plan_id=plan_p["plan_id"],
+                                plan_sig_id=s4_env.sig_id,
+                                authority_class=effective_highest_auth,
+                                risk_tier=effective_highest_risk,
+                                primary_tool_name=plan_p["primary_tool_name"],
+                                requested_at=now_utc,
+                            ),
+                            parent_sig_id=s4_env.sig_id,
                             creator_attribution=attribution,
                             now_utc=now_utc,
                         )
-                    )
-                    if s5_notice is not None:
-                        gov_notices.append(s5_notice)
-
-                    s5_ok = bool(gs5_dec_env.payload.get("execution_permitted") and s5_lease_env is not None)
-                    if not s5_ok:
-                        mission_status = "BLOCKED_AT_S5"
-                        s5_reason = gs5_dec_env.payload.get("reason_code", "S5_DENIED")
-                        user_response = (
-                            f"S5 Authorization Gate denied execution for mission {mission_id}: {s5_reason} "
-                            f"(S6 unreachable; Original Seed attribution preserved: {attribution.origin_seed_id})."
-                        )
-                        self._emit_observation(
-                            mission_id=mission_id,
-                            state="S5",
-                            source_component=H01_GOVERNANCE_COMPONENT,
-                            event_kind="S5_DENIED",
-                            sig_id=s4_env.sig_id,
+                        s5_decision_env, s5_lease_env, gs5_dec_env, _s5_verdict, s5_notice = self.governance.evaluate_s5_execution(
+                            request_env=gs5_req_env,
+                            exec_op=exec_op,
+                            state=state,
+                            permitted_tools=planned_tools,
+                            human_approval_ref=effective_approval_ref,
+                            creator_attribution=attribution,
                             now_utc=now_utc,
-                            metrics={"governance_blocked": True, "reason_code": s5_reason},
+                            lease_expires_at=lease_expires_at,
                         )
-                    else:
+                        if adaptive_replans_used == 0 and bool(gs5_dec_env.payload.get("execution_permitted")):
+                            initial_approved_tools = set(planned_tools)
+                        gov_exchanges.extend((gs5_req_env, gs5_dec_env))
+                        gov_audit_bindings.append(
+                            self._seal_audit_binding(
+                                mission_id=mission_id,
+                                checkpoint="S5_EXECUTION_GATE",
+                                governance_decision_env=gs5_dec_env,
+                                creator_attribution=attribution,
+                                now_utc=now_utc,
+                            )
+                        )
+                        if s5_notice is not None:
+                            gov_notices.append(s5_notice)
+
+                        s5_ok = bool(gs5_dec_env.payload.get("execution_permitted") and s5_lease_env is not None)
+                        if not s5_ok:
+                            mission_status = "BLOCKED_AT_S5"
+                            s5_reason = gs5_dec_env.payload.get("reason_code", "S5_DENIED")
+                            user_response = (
+                                f"S5 Authorization Gate denied execution for mission {mission_id}: {s5_reason} "
+                                f"(S6 unreachable; Original Seed attribution preserved: {attribution.origin_seed_id})."
+                            )
+                            self._emit_observation(
+                                mission_id=mission_id,
+                                state="S5",
+                                source_component=H01_GOVERNANCE_COMPONENT,
+                                event_kind="S5_DENIED",
+                                sig_id=s4_env.sig_id,
+                                now_utc=now_utc,
+                                metrics={"governance_blocked": True, "reason_code": s5_reason},
+                            )
+                            break
+
                         assert s5_lease_env is not None
+                        # Enforce ExecutionGraph 6-step Plan -> Execution handoff gate (Enforcement Rules 1 & 2)
+                        dispatch_meta = self.execution_graph.dispatch_to_execution(
+                            s4_env,
+                            creator_attribution=attribution,
+                        )
                         self._emit_observation(
                             mission_id=mission_id,
                             state="S5",
@@ -2256,7 +2348,11 @@ class MasterHarness:
                             event_kind="S5_EXECUTION_LEASE_GRANTED",
                             sig_id=s4_env.sig_id,
                             now_utc=now_utc,
-                            metrics={"lease_id": s5_lease_env.contract_id},
+                            metrics={
+                                "lease_id": s5_lease_env.contract_id,
+                                "execution_mode": dispatch_meta["execution_mode"],
+                                "plan_version": plan_p.get("plan_version", "1.0.0"),
+                            },
                         )
                         transitions.append(
                             self._record_transition(
@@ -2315,18 +2411,18 @@ class MasterHarness:
                                 metrics={"advisory_only": True, "halted_execution": False, "notes": advisory_notes},
                             )
 
-                        # ── S6: SION Executor -> ToolInvoker -> Verified Delivery ─
+                        # ── S6: SION Executor -> ToolInvoker / ToolChain -> Verified Delivery ─
                         visited.append("S6")
-                        s6_outcome_env, s6_receipt_envelopes = self._invoke_with_bounded_recovery(
+                        s6_outcome_env, step_receipts = self._invoke_with_bounded_recovery(
                             mission_id=mission_id,
                             state="S6",
                             component_id=H08_EXECUTION_COMPONENT,
                             input_contract_id=s4_env.contract_id,
                             input_sig_id=s4_env.sig_id,
-                            fn=lambda: self.executor.execute(
-                                s4_env,
-                                operation_intent=exec_op,
-                                lease_envelope=s5_lease_env,
+                            fn=lambda cur_s4=s4_env, cur_op=exec_op, cur_lease=s5_lease_env: self.executor.execute(
+                                cur_s4,
+                                operation_intent=cur_op,
+                                lease_envelope=cur_lease,
                                 security_state=state,
                                 creator_attribution=attribution,
                                 now_utc=now_utc,
@@ -2340,6 +2436,8 @@ class MasterHarness:
                             reentries=reentries,
                             failures=failures,
                         )
+                        all_s6_receipts.extend(step_receipts)
+                        s6_receipt_envelopes = tuple(all_s6_receipts)
                         sig_chain.append(s6_outcome_env.sig_id)
                         stage_envelopes.append(s6_outcome_env)
                         user_response = str(s6_outcome_env.payload["user_response"])
@@ -2358,6 +2456,7 @@ class MasterHarness:
                             mission_status = "PARTIAL_SUCCESS"
                         else:
                             mission_status = "FAILED_S6"
+
                         self._emit_observation(
                             mission_id=mission_id,
                             state="S6",
@@ -2365,8 +2464,199 @@ class MasterHarness:
                             event_kind="S6_EXECUTION_DELIVERED",
                             sig_id=s6_outcome_env.sig_id,
                             now_utc=now_utc,
-                            metrics={"status": s6_st},
+                            metrics={"status": s6_st, "replan_pass": adaptive_replans_used},
                         )
+
+                        # Bounded ADAPTIVE Re-Planning Loop strictly through H00 -> H01 -> S4 replan_subgraph -> S5 -> S6!
+                        replan_req = bool(s6_outcome_env.payload.get("adaptive_replan_requested"))
+                        raw_replan_steps = s6_outcome_env.payload.get("adaptive_replan_steps") or ()
+                        if replan_req and raw_replan_steps and adaptive_replans_used < max_adaptive_replans:
+                            adaptive_replans_used += 1
+                            replan_reason = str(
+                                s6_outcome_env.payload.get("adaptive_replan_reason") or "ADAPTIVE_SUBGRAPH_REPLAN"
+                            )
+                            # 1. H01 Governance must explicitly approve the bounded S6 -> S4 loop reentry!
+                            greq_id = f"grec_req_{secrets.token_hex(5)}"
+                            greq_env = self._seal_h01_request(
+                                mission_id=mission_id,
+                                request_obj=GovernanceRecoveryRequest(
+                                    request_id=greq_id,
+                                    mission_id=mission_id,
+                                    from_state="S6",
+                                    target_state="S4",
+                                    attempt_number=adaptive_replans_used,
+                                    max_attempts=max_adaptive_replans,
+                                    failure_reason=replan_reason,
+                                    requested_at=now_utc,
+                                ),
+                                parent_sig_id=s6_outcome_env.sig_id,
+                                creator_attribution=attribution,
+                                now_utc=now_utc,
+                            )
+                            gdec_env, _rverdict = self.governance.evaluate_recovery(
+                                request_env=greq_env,
+                                component_id=H08_EXECUTION_COMPONENT,
+                                state=state,
+                                creator_attribution=attribution,
+                                now_utc=now_utc,
+                            )
+                            gov_exchanges.extend((greq_env, gdec_env))
+                            if not gdec_env.payload.get("recovery_permitted"):
+                                break
+
+                            # 2. Seal Ed25519-signed H00 LoopReentryContract (S6 -> S4)
+                            re_id = f"re_{secrets.token_hex(6)}"
+                            re_env = seal_harness_contract(
+                                contract_id=re_id,
+                                payload_obj=LoopReentryContract(
+                                    reentry_id=re_id,
+                                    from_state="S6",
+                                    target_state="S4",
+                                    reason_code="ADAPTIVE_SUBGRAPH_REPLAN",
+                                    attempt_number=adaptive_replans_used,
+                                    max_attempts=max_adaptive_replans,
+                                    authorized_at=now_utc,
+                                ),
+                                sig_stage="SIG-TRANSITION",
+                                sig_id=f"RE:{re_id}",
+                                parent_sig_id=gdec_env.sig_id,
+                                mission_id=mission_id,
+                                target_component_id=H08_EXECUTION_COMPONENT,
+                                constitution_version=self._core.doctrine.constitution_version,
+                                policy_digest=self._core.doctrine.policy_digest,
+                                issued_at=now_utc,
+                                creator_attribution=attribution,
+                                signer=self._signer,
+                            )
+                            reentries.append(re_env)
+                            transitions.append(
+                                self._record_transition(
+                                    mission_id=mission_id,
+                                    from_state="S6",
+                                    to_state="S4",
+                                    trigger_sig_id=re_env.sig_id,
+                                    governance_approved=True,
+                                    creator_attribution=attribution,
+                                    now_utc=now_utc,
+                                )
+                            )
+
+                            # 3. S4 ExecutionGraphOrgan.replan_subgraph() produces a NEW immutable versioned SIG-5 plan!
+                            visited.append("S4")
+                            sanitized_replan_steps = tuple(
+                                {
+                                    "step_id": str(rs.get("step_id") or f"REPLAN-{adaptive_replans_used}-{i:02d}"),
+                                    "description": str(rs.get("description") or f"Adaptive replan step {i}"),
+                                    "tool_name": str(rs["tool_name"]),
+                                    "authority_class": str(rs.get("authority_class") or submission.authority_class),
+                                    "risk_tier": str(rs.get("risk_tier") or submission.risk_tier),
+                                    "requires_rollback": bool(
+                                        rs.get("requires_rollback")
+                                        or str(rs.get("risk_tier") or submission.risk_tier) in {"Medium", "High", "Critical"}
+                                    ),
+                                    **{
+                                        k: rs[k]
+                                        for k in (
+                                            "arguments",
+                                            "depends_on",
+                                            "max_retries",
+                                            "timeout_seconds",
+                                            "fallback_tool_name",
+                                            "compensation_tool_name",
+                                            "condition_on_step",
+                                            "condition_key",
+                                            "condition_equals",
+                                            "on_failure_replan_steps",
+                                        )
+                                        if k in rs and rs[k] is not None
+                                    },
+                                }
+                                for i, rs in enumerate(raw_replan_steps, start=1)
+                                if isinstance(rs, dict) and rs.get("tool_name")
+                            )
+                            if not sanitized_replan_steps:
+                                break
+
+                            prior_s4_sig = s4_env.sig_id
+                            try:
+                                s4_env = self.execution_graph.replan_subgraph(
+                                    s4_env,
+                                    updated_steps=sanitized_replan_steps,
+                                    requested_arguments=dict(submission.requested_arguments),
+                                    creator_attribution=attribution,
+                                    now_utc=now_utc,
+                                    reason=replan_reason,
+                                    execution_mode="ADAPTIVE",
+                                )
+                            except (HarnessContractError, ValueError, TypeError) as rp_exc:
+                                fail_id = f"fail_{secrets.token_hex(6)}"
+                                failures.append(
+                                    seal_harness_contract(
+                                        contract_id=fail_id,
+                                        payload_obj=RuntimeFailureContract(
+                                            failure_id=fail_id,
+                                            state="S4",
+                                            component_id=H08_EXECUTION_COMPONENT,
+                                            reason_code="ADAPTIVE_REPLAN_REJECTED",
+                                            recoverable=False,
+                                            recorded_at=now_utc,
+                                            details=str(rp_exc),
+                                        ),
+                                        sig_stage="SIG-TRANSITION",
+                                        sig_id=f"FAIL:{fail_id}",
+                                        parent_sig_id=re_env.sig_id,
+                                        mission_id=mission_id,
+                                        target_component_id=H00_MASTER_COMPONENT,
+                                        constitution_version=self._core.doctrine.constitution_version,
+                                        policy_digest=self._core.doctrine.policy_digest,
+                                        issued_at=now_utc,
+                                        creator_attribution=attribution,
+                                        signer=self._signer,
+                                    )
+                                )
+                                self._emit_observation(
+                                    mission_id=mission_id,
+                                    state="S4",
+                                    source_component=H08_EXECUTION_COMPONENT,
+                                    event_kind="ADAPTIVE_REPLAN_REJECTED",
+                                    sig_id=re_env.sig_id,
+                                    now_utc=now_utc,
+                                    metrics={"error": str(rp_exc)},
+                                )
+                                mission_status = "FAILED_S6"
+                                user_response = f"SION rejected invalid adaptive replan for mission {mission_id}: {rp_exc}"
+                                break
+                            sig_chain.append(s4_env.sig_id)
+                            stage_envelopes.append(s4_env)
+                            handoff_receipts.append(
+                                self.handoff.freeze_seam(
+                                    s4_env,
+                                    from_state="S4",
+                                    to_state="S5",
+                                    expected_issuer=H08_EXECUTION_COMPONENT,
+                                    expected_parent_sig_id=prior_s4_sig,
+                                    creator_attribution=attribution,
+                                    now_utc=now_utc,
+                                )
+                            )
+                            transitions.append(
+                                self._record_transition(
+                                    mission_id=mission_id,
+                                    from_state="S4",
+                                    to_state="S5",
+                                    trigger_sig_id=s4_env.sig_id,
+                                    governance_approved=True,
+                                    creator_attribution=attribution,
+                                    now_utc=now_utc,
+                                )
+                            )
+                            plan_draft = " ".join(
+                                str(n.get("description", ""))
+                                for n in s4_env.payload.get("nodes", ())
+                                if n.get("node_type") == "ACTION"
+                            )
+                            continue
+                        break
         except Exception as exc:  # noqa: BLE001
             # Fail-closed containment after bounded recovery exhaustion (never mask constitutional errors!)
             if isinstance(exc, (HarnessContractError, StateTransitionViolationError)):
