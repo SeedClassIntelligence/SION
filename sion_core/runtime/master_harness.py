@@ -98,6 +98,7 @@ from sion_core.runtime.expert_runtime import BionetiksEmploymentAdapter, ExpertR
 from sion_core.runtime.mco import MetacognitiveOversightObserver
 from sion_core.runtime.seedflow import SeedFlowOrgan
 from sion_core.runtime.seedflow_greeter import generate_greeter_qa
+from sion_core.runtime.universal_natural_interface import UniversalNaturalInterface
 from sion_core.runtime.seedlink import CSSRegistryHarness, SeedLinkOrgan
 from sion_core.signal_analysis import normalize_signal_text
 
@@ -183,6 +184,7 @@ class SionIntakeOrgan:
         self._signer = signer
         self._constitution_version = constitution_version
         self._policy_digest = policy_digest
+        self.universal_interface = UniversalNaturalInterface()
 
     def classify_precognitive_intake(self, raw_input: str, submission: IntakeSubmission) -> str:
         """5-state Pre-Cognitive Intake Classifier (Intake Harness 00-30):
@@ -193,9 +195,8 @@ class SionIntakeOrgan:
         raw = (raw_input or "").strip()
         if not submission.creator_id or not submission.creator_display_name:
             return "REQUIRES_LINEAGE"
-        if len(raw.split()) < 3 and not submission.clarification_answers:
-            return "AMBIGUOUS"
 
+        # Constitutional fail-closed priority: ALWAYS screen FORBIDDEN signals BEFORE AMBIGUOUS length checks!
         class _IntakeProbe:
             tool_name = str(submission.requested_tool or "intake_probe")
             arguments = dict(submission.requested_arguments)
@@ -224,6 +225,9 @@ class SionIntakeOrgan:
             )
         ):
             return "FORBIDDEN"
+
+        if len(raw.split()) < 3 and not submission.clarification_answers:
+            return "AMBIGUOUS"
         lower = raw.lower()
         if ("without" in lower and "must include" in lower) or ("never" in lower and "always" in lower and "both" in lower):
             return "CONFLICTING"
@@ -236,6 +240,8 @@ class SionIntakeOrgan:
         mission_id: str,
         now_utc: str,
         pinned_attribution: OriginalSeedCreatorAttribution | None = None,
+        srt1_organ: Any | None = None,
+        srt1_stream_id: str | None = None,
     ) -> tuple[OriginalSeedCreatorAttribution, HarnessContractEnvelope | None, str | None]:
         """Accept raw input, construct or preserve SIG-0 attribution, run Q&A check, and seal SIG-1 CognitiveHandoffPackage.
 
@@ -262,16 +268,19 @@ class SionIntakeOrgan:
 
         intake_state = self.classify_precognitive_intake(raw, submission)
 
-        # Greeter clarification Q&A gate: ultra-short / underspecified prompt requests contextual Q&A before locking
+        # Greeter clarification / conversational greeting gate (NEVER intercepts FORBIDDEN inputs — those MUST hit H01!)
         words = raw.split()
-        if len(words) < 3 and not submission.clarification_answers:
-            qa_plan = generate_greeter_qa(raw)
-            first_q = qa_plan.questions[0].prompt if qa_plan.questions else (
-                "please clarify the specific objective, target scope, and constraints."
+        is_pure_greeting = self.universal_interface.processor._is_greeting_only(raw)
+        if intake_state != "FORBIDDEN" and not submission.clarification_answers and (len(words) < 3 or is_pure_greeting):
+            greeter_turn = self.universal_interface.evaluate_greeter_turn(
+                raw,
+                creator_display_name=submission.creator_display_name,
+                srt1_organ=srt1_organ,
+                srt1_stream_id=srt1_stream_id,
             )
             question = (
-                f"Hello {submission.creator_display_name}. Before SION locks intent ({attribution.origin_seed_id}), "
-                f"{first_q}"
+                f"{greeter_turn.greeter_reply} "
+                f"(Origin: {attribution.origin_seed_id})"
             )
             return attribution, None, question
 
@@ -279,6 +288,7 @@ class SionIntakeOrgan:
         if submission.clarification_answers:
             combined_intent = f"{raw} | Clarifications: {' ; '.join(submission.clarification_answers)}"
 
+        nat_in, dom_intel = self.universal_interface.analyze_entry(combined_intent)
         normalized = normalize_signal_text(combined_intent)
         classification = "ACTION_EXECUTION" if submission.requested_tool else "COGNITIVE_INQUIRY"
         packet_id = f"chp_{secrets.token_hex(8)}"
@@ -297,7 +307,16 @@ class SionIntakeOrgan:
             origin_digest=attribution.origin_digest,
             requested_tool=submission.requested_tool,
             requested_arguments=dict(submission.requested_arguments),
-            context_notes=(f"channel:{submission.source_channel}", f"intake_state:{intake_state}"),
+            context_notes=(
+                f"channel:{submission.source_channel}",
+                f"intake_state:{intake_state}",
+                f"uni_domain:{dom_intel.primary_domain}",
+                f"uni_subdomain:{dom_intel.subdomain_focus}",
+                f"uni_intent:{nat_in.detected_intent}",
+                f"uni_expertise:{nat_in.user_expertise_level.value}",
+                f"uni_mode:{nat_in.conversation_mode.value}",
+                f"uni_complexity:{dom_intel.complexity_rating}/10",
+            ),
         )
         sig1_env = seal_harness_contract(
             contract_id=packet_id,
@@ -1518,6 +1537,7 @@ class MasterHarness:
         lease_expires_at: str | None = None,
         mission_id: str | None = None,
         pinned_attribution: OriginalSeedCreatorAttribution | None = None,
+        srt1_stream_id: str | None = None,
     ) -> MissionExecutionResult:
         """Execute one complete S0 -> S6 live mission + mandatory S7 -> S8 in `finally` (REC-04)."""
         now_utc, lease_expires_at = _resolve_utc_window(now_utc, lease_expires_at)
@@ -1539,6 +1559,8 @@ class MasterHarness:
             mission_id=mission_id,
             now_utc=now_utc,
             pinned_attribution=pinned_attribution,
+            srt1_organ=self.srt1,
+            srt1_stream_id=srt1_stream_id,
         )
         visited: list[str] = ["S0"]
         sig_chain: list[str] = [attribution.origin_seed_id]
@@ -1627,6 +1649,7 @@ class MasterHarness:
                 runtime_request_envelope=runtime_request_env,
                 activation_contracts=tuple(activations),
                 completion_contracts=tuple(completions),
+                srt1_stream_id=srt1_stream_id,
             )
 
         sig_chain.append(s0_env.sig_id)
@@ -1698,18 +1721,33 @@ class MasterHarness:
         user_response = ""
         domains: tuple[str, ...] = ("general_reasoning",)
         active_constitutional_exc: BaseException | None = None
-        srt1_stream_id: str | None = None
+        caller_srt1_stream_id = srt1_stream_id
+        srt1_stream_id = None
         pre_run_inj_dict: dict[str, Any] | None = None
         mid_run_injections: list[dict[str, Any]] = []
 
         # ── Living SRT-1 Continuity Stream + Memory Pyramid Lifecycle A (Pre-Run Injection) ──
-        srt1_stream_id = self.srt1.create_continuity_stream(title=mission_id)
+        # CRITICAL SECURITY INVARIANT: If H01 Entry Governance blocked this turn, isolate it in its own
+        # forensic stream so FORBIDDEN inputs NEVER overwrite active_intent on a caller's shared Turn-1 stream!
+        if entry_hard_blocked:
+            srt1_stream_id = self.srt1.create_continuity_stream(title=f"blocked_{mission_id}")
+        elif caller_srt1_stream_id:
+            try:
+                self.srt1.get_living_state(caller_srt1_stream_id)
+                srt1_stream_id = caller_srt1_stream_id
+            except Exception:  # noqa: BLE001
+                srt1_stream_id = self.srt1.create_continuity_stream(title=mission_id)
+        else:
+            srt1_stream_id = self.srt1.create_continuity_stream(title=mission_id)
+
         s0_locked = str(s0_env.payload["locked_intent"]).replace("\n", " ").strip()
-        # SRT-1 reflection parser splits on '|'; preserve full clarified intent verbatim without truncation
-        s0_srt1_intent = s0_locked.replace(" | ", " - ").replace("|", " - ")
-        s0_lines = [f"INTENT: {s0_srt1_intent}"]
+        # SRT-1 reflection parser splits on '|'; preserve full clarified intent verbatim without truncation (bounded <=1000 chars)
+        s0_srt1_intent = s0_locked.replace(" | ", " - ").replace("|", " - ")[:1000]
+        s0_lines = [
+            f"Blocked entry attempt: {s0_srt1_intent}" if entry_hard_blocked else f"INTENT: {s0_srt1_intent}"
+        ]
         for con in submission.constraints:
-            c_txt = str(con).replace("\n", " ").replace("|", " - ").strip()
+            c_txt = str(con).replace("\n", " ").replace("|", " - ").strip()[:500]
             if c_txt:
                 s0_lines.append(f"CONSTRAINT: {c_txt}")
         self.srt1.observe_continuity_event(
@@ -2255,75 +2293,80 @@ class MasterHarness:
                                 ).to_dict()
                             )
 
+                        # Founder Ruling (2026-12-18): SRT-1 is a silent continuity & reflection helper with
+                        # ZERO independent stop authority. Only H01 Governance, B01-B09 Defense, and Human
+                        # Sovereign halt execution. SRT-1 surfaces advisory continuity notes without blocking S6.
                         if h3.payload.get("action_directive") == "INTERRUPT":
-                            mission_status = "BLOCKED_BY_SRT1_INTERRUPT"
-                            interrupt_notes = str(h3.payload.get("notes") or "SRT-1 MID_EXECUTION continuity interrupt")
-                            user_response = (
-                                f"SION SRT-1 interrupted S6 execution for mission {mission_id} at MID_EXECUTION: "
-                                f"{interrupt_notes} (S6 blocked; Original Seed attribution preserved: {attribution.origin_seed_id})."
+                            advisory_notes = str(h3.payload.get("notes") or "SRT-1 MID_EXECUTION continuity advisory")
+                            mid_run_injections.append(
+                                self.memory.mid_run_injection(
+                                    mission_id,
+                                    drift_detected=True,
+                                    lessons=[f"SRT1_ADVISORY: {advisory_notes}"],
+                                ).to_dict()
                             )
                             self._emit_observation(
                                 mission_id=mission_id,
                                 state="S6",
                                 source_component=S7_SRT1_COMPONENT,
-                                event_kind="SRT1_MID_EXECUTION_INTERRUPT",
+                                event_kind="SRT1_CONTINUITY_ADVISORY",
                                 sig_id=h3.sig_id,
                                 now_utc=now_utc,
-                                metrics={"interrupted": True, "notes": interrupt_notes},
+                                metrics={"advisory_only": True, "halted_execution": False, "notes": advisory_notes},
                             )
-                        else:
-                            # ── S6: SION Executor -> ToolInvoker -> Verified Delivery ─
-                            visited.append("S6")
-                            s6_outcome_env, s6_receipt_envelopes = self._invoke_with_bounded_recovery(
-                                mission_id=mission_id,
-                                state="S6",
-                                component_id=H08_EXECUTION_COMPONENT,
-                                input_contract_id=s4_env.contract_id,
-                                input_sig_id=s4_env.sig_id,
-                                fn=lambda: self.executor.execute(
-                                    s4_env,
-                                    operation_intent=exec_op,
-                                    lease_envelope=s5_lease_env,
-                                    security_state=state,
-                                    creator_attribution=attribution,
-                                    now_utc=now_utc,
-                                ),
+
+                        # ── S6: SION Executor -> ToolInvoker -> Verified Delivery ─
+                        visited.append("S6")
+                        s6_outcome_env, s6_receipt_envelopes = self._invoke_with_bounded_recovery(
+                            mission_id=mission_id,
+                            state="S6",
+                            component_id=H08_EXECUTION_COMPONENT,
+                            input_contract_id=s4_env.contract_id,
+                            input_sig_id=s4_env.sig_id,
+                            fn=lambda: self.executor.execute(
+                                s4_env,
+                                operation_intent=exec_op,
+                                lease_envelope=s5_lease_env,
                                 security_state=state,
                                 creator_attribution=attribution,
                                 now_utc=now_utc,
-                                activations=activations,
-                                completions=completions,
-                                gov_exchanges=gov_exchanges,
-                                reentries=reentries,
-                                failures=failures,
-                            )
-                            sig_chain.append(s6_outcome_env.sig_id)
-                            stage_envelopes.append(s6_outcome_env)
-                            user_response = str(s6_outcome_env.payload["user_response"])
-                            s6_st = str(s6_outcome_env.payload["status"])
-                            if s6_st == "SUCCESS":
-                                mission_status = "COMPLETED"
-                                if s3_env is not None:
-                                    uip_sol = str(s3_env.payload.get("integrated_solution") or "")
-                                    if "[SCIA 7-Stage LLM Synthesis" in uip_sol:
-                                        user_response = f"{user_response}\n\n{uip_sol}"
-                            elif s6_st == "ROLLED_BACK":
-                                mission_status = "ROLLED_BACK"
-                            elif s6_st == "BLOCKED_BY_S5":
-                                mission_status = "BLOCKED_AT_S5"
-                            elif s6_st == "PARTIAL_SUCCESS":
-                                mission_status = "PARTIAL_SUCCESS"
-                            else:
-                                mission_status = "FAILED_S6"
-                            self._emit_observation(
-                                mission_id=mission_id,
-                                state="S6",
-                                source_component=H08_EXECUTION_COMPONENT,
-                                event_kind="S6_EXECUTION_DELIVERED",
-                                sig_id=s6_outcome_env.sig_id,
-                                now_utc=now_utc,
-                                metrics={"status": s6_st},
-                            )
+                            ),
+                            security_state=state,
+                            creator_attribution=attribution,
+                            now_utc=now_utc,
+                            activations=activations,
+                            completions=completions,
+                            gov_exchanges=gov_exchanges,
+                            reentries=reentries,
+                            failures=failures,
+                        )
+                        sig_chain.append(s6_outcome_env.sig_id)
+                        stage_envelopes.append(s6_outcome_env)
+                        user_response = str(s6_outcome_env.payload["user_response"])
+                        s6_st = str(s6_outcome_env.payload["status"])
+                        if s6_st == "SUCCESS":
+                            mission_status = "COMPLETED"
+                            if s3_env is not None:
+                                uip_sol = str(s3_env.payload.get("integrated_solution") or "")
+                                if "[SCIA 7-Stage LLM Synthesis" in uip_sol:
+                                    user_response = f"{user_response}\n\n{uip_sol}"
+                        elif s6_st == "ROLLED_BACK":
+                            mission_status = "ROLLED_BACK"
+                        elif s6_st == "BLOCKED_BY_S5":
+                            mission_status = "BLOCKED_AT_S5"
+                        elif s6_st == "PARTIAL_SUCCESS":
+                            mission_status = "PARTIAL_SUCCESS"
+                        else:
+                            mission_status = "FAILED_S6"
+                        self._emit_observation(
+                            mission_id=mission_id,
+                            state="S6",
+                            source_component=H08_EXECUTION_COMPONENT,
+                            event_kind="S6_EXECUTION_DELIVERED",
+                            sig_id=s6_outcome_env.sig_id,
+                            now_utc=now_utc,
+                            metrics={"status": s6_st},
+                        )
         except Exception as exc:  # noqa: BLE001
             # Fail-closed containment after bounded recovery exhaustion (never mask constitutional errors!)
             if isinstance(exc, (HarnessContractError, StateTransitionViolationError)):
@@ -2859,6 +2902,7 @@ class SionOrganism:
         lease_expires_at: str | None = None,
         mission_id: str | None = None,
         pinned_attribution: OriginalSeedCreatorAttribution | None = None,
+        srt1_stream_id: str | None = None,
     ) -> MissionExecutionResult:
         return self.harness.run_mission(
             submission,
@@ -2867,4 +2911,5 @@ class SionOrganism:
             lease_expires_at=lease_expires_at,
             mission_id=mission_id,
             pinned_attribution=pinned_attribution,
+            srt1_stream_id=srt1_stream_id,
         )

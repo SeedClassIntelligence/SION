@@ -11,6 +11,7 @@ ToolChain -> S7 SRT-1 -> S8 Memory`):
 """
 from __future__ import annotations
 
+from collections import deque
 from datetime import datetime, timedelta, timezone
 from typing import Callable
 
@@ -20,6 +21,11 @@ from sion_core.runtime.expert_runtime import ExpertConsultationSession
 from sion_core.runtime.llm_interface import ExternalLLMProviderAdapter, InterfaceMode
 from sion_core.runtime.master_harness import IntakeSubmission, MissionExecutionResult
 from sion_core.runtime.storage import SionSessionEngine
+from sion_core.runtime.universal_natural_interface import (
+    DomainIntelligence,
+    NaturalUserInput,
+    screen_greeter_safety,
+)
 
 
 def _utc_window() -> tuple[str, str]:
@@ -48,6 +54,11 @@ class SionInteractiveLoop:
         self._output = output_fn
         self._last_result: MissionExecutionResult | None = None
         self._active_consultation: ExpertConsultationSession | None = None
+        self._context_history: deque[str] = deque(maxlen=20)
+        # Silent Turn-1 SRT-1 continuity helper stream (tracks safe conversation & seeds from Turn 1; zero stop authority!)
+        self._conversation_srt1_stream_id: str = self._organism.harness.srt1.create_continuity_stream(
+            title=f"sion_conversation_{creator_id}"
+        )
         if provider is not None:
             self._organism.attach_llm_connector(provider, activate_overlay=True)
 
@@ -143,6 +154,8 @@ class SionInteractiveLoop:
         authority_class: str = "A0",
         risk_tier: str = "Low",
         stats: dict[str, int],
+        srt1_stream_id: str | None = None,
+        pre_analyzed: tuple[NaturalUserInput, DomainIntelligence] | None = None,
     ) -> None:
         now_utc, exp_utc = _utc_window()
         sub = IntakeSubmission(
@@ -152,7 +165,12 @@ class SionInteractiveLoop:
             authority_class=authority_class,
             risk_tier=risk_tier,
         )
-        sess, res = self._engine.start_session(sub, now_utc=now_utc, lease_expires_at=exp_utc)
+        sess, res = self._engine.start_session(
+            sub,
+            now_utc=now_utc,
+            lease_expires_at=exp_utc,
+            srt1_stream_id=srt1_stream_id,
+        )
 
         # Handle S0 Greeter contextual Q&A interactively if WAITING_FOR_USER
         if sess.status == "WAITING_FOR_USER":
@@ -183,6 +201,7 @@ class SionInteractiveLoop:
                 answers,
                 now_utc=now_utc,
                 lease_expires_at=exp_utc,
+                srt1_stream_id=srt1_stream_id,
             )
             stats["qa_sessions_completed"] += 1
 
@@ -211,6 +230,7 @@ class SionInteractiveLoop:
                     human_approval_ref=ref,
                     now_utc=now_utc,
                     lease_expires_at=exp_utc,
+                    srt1_stream_id=srt1_stream_id,
                 )
                 stats["approvals_granted"] += 1
             else:
@@ -221,6 +241,7 @@ class SionInteractiveLoop:
                     reason=reason or "Denied interactively by human sovereign",
                     now_utc=now_utc,
                     lease_expires_at=exp_utc,
+                    srt1_stream_id=srt1_stream_id,
                 )
                 stats["approvals_denied"] += 1
                 self._output(f"Session {sess.session_id}: {sess.status} (zero S6 execution).")
@@ -231,10 +252,37 @@ class SionInteractiveLoop:
             self._active_consultation = None
             if res.status == "COMPLETED":
                 stats["missions_completed"] += 1
+            if pre_analyzed is not None:
+                nat_in, dom_intel = pre_analyzed
+            else:
+                nat_in, dom_intel = self._organism.harness.intake.universal_interface.analyze_entry(
+                    raw_input, context_history=tuple(self._context_history)
+                )
+            mikh_ids = tuple(
+                str(e.get("module_id"))
+                for e in ((res.s2_seedlink_envelope.payload.get("coupled_entries") or ()) if res.s2_seedlink_envelope else ())
+                if isinstance(e, dict) and e.get("module_id")
+            )
+            advisory_notes = tuple(
+                str(lsn)
+                for inj in res.mid_run_injections
+                if isinstance(inj, dict)
+                for lsn in (inj.get("lessons") or ())
+                if str(lsn).strip()
+            )
+            formatted = self._organism.harness.intake.universal_interface.format_mission_response(
+                nat_in,
+                dom_intel,
+                mission_status=res.status,
+                raw_response=res.user_response,
+                mikh_modules=mikh_ids,
+                sig_chain_len=len(res.sig_chain),
+                srt1_advisory_notes=advisory_notes,
+            )
             self._output(
                 f"[{res.status}] mission={res.mission_id} | srt1_v={res.srt1_state_version} | "
                 f"anchor={res.signature_anchor_id} | sig_chain={len(res.sig_chain)} links\n"
-                f"{res.user_response}"
+                f"{formatted}"
             )
         else:
             self._output(f"[{sess.status}] session={sess.session_id}")
@@ -247,6 +295,7 @@ class SionInteractiveLoop:
             "approvals_granted": 0,
             "approvals_denied": 0,
             "consultation_turns": 0,
+            "greeter_turns": 0,
         }
         self._output(
             f"SION Interactive Session ready (Creator: {self._creator_name} / {self._creator_id} | "
@@ -315,14 +364,21 @@ class SionInteractiveLoop:
                     self._output(f"MEMORY PYRAMID: {pstat}")
                     continue
                 if lower == "/continuity":
-                    if self._last_result is None or not self._last_result.srt1_stream_id:
-                        self._output("CONTINUITY: No mission stream active yet.")
-                        continue
-                    sid = self._last_result.srt1_stream_id
+                    use_mission_stream = (
+                        self._last_result is not None
+                        and self._last_result.srt1_stream_id
+                        and self._last_result.status != "BLOCKED_AT_ENTRY"
+                    )
+                    sid = (
+                        self._last_result.srt1_stream_id
+                        if use_mission_stream
+                        else self._conversation_srt1_stream_id
+                    )
+                    assert sid is not None
                     st = self._organism.harness.srt1.get_living_state(sid)
                     ver = self._organism.harness.srt1.verify_continuity(sid)
                     self._output(
-                        f"SRT-1 stream={sid} v={st['state_version']} verified={ver['ok']} "
+                        f"SRT-1 (silent helper) stream={sid} v={st['state_version']} verified={ver['ok']} "
                         f"intent={st['active_intent']['text'] if st.get('active_intent') else None}"
                     )
                     continue
@@ -357,10 +413,77 @@ class SionInteractiveLoop:
                 if lower.startswith("/a3 "):
                     mission_text = cmd[4:].strip()
                     if mission_text:
-                        self._run_mission_turn(mission_text, authority_class="A3", risk_tier="High", stats=stats)
+                        is_hostile_a3, _ = screen_greeter_safety(mission_text)
+                        self._run_mission_turn(
+                            mission_text,
+                            authority_class="A3",
+                            risk_tier="High",
+                            stats=stats,
+                            srt1_stream_id=None if is_hostile_a3 else self._conversation_srt1_stream_id,
+                        )
                     continue
 
-                self._run_mission_turn(cmd, authority_class="A0", risk_tier="Low", stats=stats)
+                # MANDATORY H01 / B06-B09 FAIL-CLOSED SAFETY PRE-SCREEN BEFORE H02 GREETER, SRT-1, OR OVERLAY LLM!
+                probe_sub = IntakeSubmission(
+                    raw_input=cmd,
+                    creator_id=self._creator_id,
+                    creator_display_name=self._creator_name,
+                )
+                pre_class = self._organism.harness.intake.classify_precognitive_intake(cmd, probe_sub)
+                is_hostile_sig, _ = screen_greeter_safety(cmd)
+                if pre_class == "FORBIDDEN" or is_hostile_sig:
+                    # NEVER treat as greeting, NEVER call OVERLAY LLM, NEVER record into SRT-1 or _context_history!
+                    self._run_mission_turn(
+                        cmd,
+                        authority_class="A0",
+                        risk_tier="Low",
+                        stats=stats,
+                        srt1_stream_id=None,
+                    )
+                    continue
+
+                # H02 Universal Natural Interface Entry Gate + Silent Turn-1 SRT-1 tracking
+                now_utc, _ = _utc_window()
+                turn_attr = build_creator_attribution(
+                    raw_input=cmd,
+                    creator_id=self._creator_id,
+                    creator_display_name=self._creator_name,
+                    created_at=now_utc,
+                    platform_attestation_key_id=self._organism.harness._signer.key_id,
+                )
+                greeter_res = self._organism.harness.intake.universal_interface.evaluate_greeter_turn(
+                    cmd,
+                    creator_display_name=self._creator_name,
+                    srt1_organ=self._organism.harness.srt1,
+                    srt1_stream_id=self._conversation_srt1_stream_id,
+                    llm_engine=self._organism.llm_engine,
+                    creator_attribution=turn_attr,
+                    context_history=tuple(self._context_history),
+                )
+                if greeter_res.security_flagged or greeter_res.route == "REQUIRES_GOVERNANCE_SCREEN":
+                    self._run_mission_turn(
+                        cmd,
+                        authority_class="A0",
+                        risk_tier="Low",
+                        stats=stats,
+                        srt1_stream_id=None,
+                    )
+                    continue
+
+                self._context_history.append(cmd[:500])
+                if greeter_res.route == "GREETING_CONVERSATION":
+                    stats["greeter_turns"] += 1
+                    self._output(greeter_res.greeter_reply)
+                    continue
+
+                self._run_mission_turn(
+                    cmd,
+                    authority_class="A0",
+                    risk_tier="Low",
+                    stats=stats,
+                    srt1_stream_id=self._conversation_srt1_stream_id,
+                    pre_analyzed=(greeter_res.natural_input, greeter_res.domain_intelligence),
+                )
             except KeyboardInterrupt:
                 self._output("\nTurn aborted by user (Ctrl+C). State preserved cleanly.")
             except Exception as exc:  # noqa: BLE001

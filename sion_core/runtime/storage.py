@@ -1087,6 +1087,7 @@ class SionSessionEngine:
         require_greeter_qa: bool = False,
         now_utc: str | None = None,
         lease_expires_at: str | None = None,
+        srt1_stream_id: str | None = None,
     ) -> tuple[SessionRecord, MissionExecutionResult | None]:
         now_utc, lease_expires_at = _resolve_utc_window(now_utc, lease_expires_at)
         session_id = f"ses_{secrets.token_hex(8)}"
@@ -1201,6 +1202,7 @@ class SionSessionEngine:
             lease_expires_at=lease_expires_at,
             mission_id=mission_id,
             pinned_attribution=attr,
+            srt1_stream_id=None if is_forbidden else srt1_stream_id,
         )
         summary = self._persist_mission_artifacts(res, now_utc=now_utc)
         final_status = "COMPLETED" if res.status == "COMPLETED" else "HALTED"
@@ -1227,6 +1229,7 @@ class SionSessionEngine:
         *,
         now_utc: str | None = None,
         lease_expires_at: str | None = None,
+        srt1_stream_id: str | None = None,
     ) -> tuple[SessionRecord, MissionExecutionResult | None]:
         """Resume a WAITING_FOR_USER session (including after cold restart) preserving EXACT SIG-0, mission_id, and creator signatures."""
         now_utc, lease_expires_at = _resolve_utc_window(now_utc, lease_expires_at)
@@ -1311,6 +1314,7 @@ class SionSessionEngine:
             lease_expires_at=lease_expires_at,
             mission_id=prev.mission_id,
             pinned_attribution=orig_attr,
+            srt1_stream_id=None if resumed_forbidden else srt1_stream_id,
         )
         summary = self._persist_mission_artifacts(res, now_utc=now_utc)
         updated = SessionRecord(
@@ -1338,6 +1342,7 @@ class SionSessionEngine:
         reason: str = "",
         now_utc: str | None = None,
         lease_expires_at: str | None = None,
+        srt1_stream_id: str | None = None,
     ) -> tuple[SessionRecord, MissionExecutionResult | None]:
         """Approve or deny a WAITING_FOR_APPROVAL session across cold restarts with lossless SIG-0/mission_id."""
         now_utc, lease_expires_at = _resolve_utc_window(now_utc, lease_expires_at)
@@ -1411,6 +1416,7 @@ class SionSessionEngine:
             lease_expires_at=lease_expires_at,
             mission_id=prev.mission_id,
             pinned_attribution=orig_attr,
+            srt1_stream_id=srt1_stream_id,
         )
         summary = self._persist_mission_artifacts(res, now_utc=now_utc)
         completed = SessionRecord(

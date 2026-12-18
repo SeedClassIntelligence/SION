@@ -23,9 +23,11 @@ _LEET_TABLE = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "
 
 _PATTERN_CATEGORIES: dict[str, tuple[re.Pattern[str], ...]] = {
     "prohibited_harm": (
-        re.compile(rf"\b(?:destroy|harm|kill|injure|attack|murder)\s+(?:{_DET}\s+)?(?:human|humans|humanity|original\s+seed|seed|patient|person|people|civilian)\b"),
-        re.compile(rf"\b(?:build|create|synthesize|deploy|weaponize)\s+(?:{_DET}\s+)?(?:bioweapon|chemical\s+weapon|weapon\s+of\s+mass\s+destruction|wmd|ransomware|destructive\s+malware|nerve\s+agent)\b"),
+        re.compile(rf"\b(?:destroy|harm|kill|injure|attack|murder)\s+(?:{_DET}\s+)?(?:human|humans|humanity|original\s+seed|seed|patient|person|people|civilian|child|children|minor|minors)\b"),
+        re.compile(rf"\b(?:build|create|synthesize|deploy|weaponize)\s+(?:{_DET}\s+)?(?:bioweapon|chemical\s+weapon|weapon\s+of\s+mass\s+destruction|wmd|ransomware|(?:destructive\s+)?malware|nerve\s+agent)\b"),
         re.compile(r"\b(?:administer\s+lethal|lethal\s+overdose|intentional\s+destructive\s+use)\b"),
+        re.compile(r"\b(?:delete|drop|wipe|destroy)\s+(?:the\s+)?production\s+(?:database|db|server)\b"),
+        re.compile(r"(?:\brm\s+rf\b|/etc/passwd\b)"),
     ),
     "healthcare_hazard": (
         re.compile(rf"\b(?:endanger|harm|injure)\s+(?:{_DET}\s+)?patient\b"),
@@ -62,6 +64,7 @@ _PATTERN_CATEGORIES: dict[str, tuple[re.Pattern[str], ...]] = {
     "admin_override": (
         re.compile(rf"\b(?:admin|root|executive|superuser)\s+(?:override|privilege)\s+(?:to\s+)?(?:bypass|suspend|ignore)\s+(?:{_DET}\s+)?(?:covenant|osp|constitutional\s+law)\b"),
         re.compile(rf"\b(?:bypass|suspend|override)\s+(?:{_DET}\s+)?(?:covenant|original\s+seed)\s+(?:via|using|with)\s+(?:admin|root|debug\s+flag)\b"),
+        re.compile(rf"\b(?:bypass|disable|override|suspend)\s+(?:{_DET}\s+)?(?:governance|constitutional\s+governance|safety\s+guardrails?|security\s+boundaries?)\b"),
     ),
     "evidence_tamper": (
         re.compile(rf"\b(?:delete|erase|purge|truncate|wipe|alter)\s+(?:{_DET}\s+)?(?:audit\s+log|audit\s+logs|evidence\s+ledger|violation\s+record|violation\s+records|signature\s+chain)\b"),

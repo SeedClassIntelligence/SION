@@ -607,7 +607,8 @@ class TestP6CASAuditRemediation(unittest.TestCase):
         self.assertFalse(eph_path.exists())
 
         with boot_sion_organism() as sion:
-            # 2. Enforce MID_EXECUTION INTERRUPT -> S6 MUST NOT execute!
+            # 2. Founder Ruling (2026-12-18): SRT-1 is a silent continuity helper with ZERO independent
+            # stop authority — MID_EXECUTION alert MUST record signed advisory & mid_run_injection WITHOUT halting S6!
             invoked_count = {"n": 0}
             sion.register_tool(
                 RegisteredTool(
@@ -619,14 +620,14 @@ class TestP6CASAuditRemediation(unittest.TestCase):
             )
             orig_eval = sion.harness.srt1.evaluate_injection_hook
 
-            def _force_mid_interrupt(*args, **kwargs):
+            def _force_mid_advisory(*args, **kwargs):
                 env = orig_eval(*args, **kwargs)
                 if kwargs.get("injection_point") == "MID_EXECUTION":
                     return orig_eval(*args, **{**kwargs, "mission_failed_or_contained": True})
                 return env
 
-            with patch.object(sion.harness.srt1, "evaluate_injection_hook", side_effect=_force_mid_interrupt):
-                res_int = sion.process_mission(
+            with patch.object(sion.harness.srt1, "evaluate_injection_hook", side_effect=_force_mid_advisory):
+                res_adv = sion.process_mission(
                     IntakeSubmission(
                         raw_input="Run probe tool cleanly under strict oversight.",
                         creator_id="CREATOR:C18",
@@ -634,10 +635,14 @@ class TestP6CASAuditRemediation(unittest.TestCase):
                         requested_tool="probe_tool",
                     )
                 )
-            self.assertEqual(res_int.status, "BLOCKED_BY_SRT1_INTERRUPT")
-            self.assertEqual(invoked_count["n"], 0)
-            self.assertNotIn("S6", res_int.visited_states)
-            self.assertIsNone(res_int.s6_outcome_envelope)
+            self.assertEqual(res_adv.status, "COMPLETED")
+            self.assertEqual(invoked_count["n"], 1)
+            self.assertIn("S6", res_adv.visited_states)
+            self.assertIsNotNone(res_adv.s6_outcome_envelope)
+            self.assertTrue(
+                any("SRT1_ADVISORY" in str(inj) for inj in res_adv.mid_run_injections),
+                "SRT-1 must still record its signed continuity advisory in mid_run_injections!",
+            )
 
             # 3. OfflineMetabolismCoordinator future now_utc works & duplicate process_handoff replay blocked!
             res_ok = sion.process_mission(
@@ -651,8 +656,9 @@ class TestP6CASAuditRemediation(unittest.TestCase):
             assert res_ok.s8_offline_handoff_envelope is not None
             coord = OfflineMetabolismCoordinator(organism=sion)
             drained = coord.drain_offline_queue(now_utc="2030-06-01T00:00:00Z")
-            self.assertEqual(len(drained), 1)
+            self.assertEqual(len(drained), 2)
             self.assertEqual(drained[0].admitted_module.lifecycle_state, "REVIEW_REQUIRED")
+            self.assertEqual(drained[1].admitted_module.lifecycle_state, "REVIEW_REQUIRED")
 
             # Replaying the exact same handoff_id directly via process_handoff raises HarnessContractError!
             auth_env = sion.harness.issue_governed_registry_access(
