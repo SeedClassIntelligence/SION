@@ -69,6 +69,64 @@ class SionInteractiveLoop:
     def agent(self) -> SionAutonomousAgent:
         return self._agent
 
+    def _provider_label(self) -> str:
+        if self._agent.provider is not None:
+            return f"{self._agent.provider.provider_name}/{self._agent.provider.model_name}"
+        return "NATIVE_SOVEREIGN (zero-LLM)"
+
+    def _handle_mikh_command(self, arg_str: str) -> None:
+        parts = arg_str.split(maxsplit=1)
+        sub = parts[0].lower() if parts else "list"
+        if sub in {"", "list"}:
+            mods = self._organism.harness.css_registry.all_modules
+            if not mods:
+                self._output("MIKH Registry: (no modules loaded)")
+                return
+            lines = [f"MIKH / MI / MKH Registry ({len(mods)} modules):"]
+            for m in sorted(mods, key=lambda rec: (rec.lifecycle_state != "ACTIVE", rec.module_id)):
+                doms = ", ".join(m.domains[:3])
+                lines.append(f"  - {m.module_id} [{m.module_type}] state={m.lifecycle_state} domains=[{doms}]")
+            self._output("\n".join(lines))
+            return
+        if sub == "approve":
+            if len(parts) < 2 or not parts[1].strip():
+                self._output("Usage: /mikh approve <module_id>")
+                return
+            mod_id = parts[1].strip()
+            existing = self._organism.harness.css_registry.get_module(mod_id)
+            if existing is None:
+                self._output(f"MIKH NOT FOUND: {mod_id!r} (no H01 promotion decision minted).")
+                return
+            if existing.lifecycle_state == "ACTIVE":
+                self._output(f"MIKH ALREADY ACTIVE: {existing.module_id} [{existing.module_type}]")
+                return
+            now_utc, _ = _utc_window()
+            attr = build_creator_attribution(
+                raw_input=f"interactive_mikh_approve:{mod_id}",
+                creator_id=self._creator_id,
+                creator_display_name=self._creator_name,
+                created_at=now_utc,
+                platform_attestation_key_id=self._organism.harness._signer.key_id,
+            )
+            gov_dec = self._organism.harness.governance.approve_module_promotion(
+                mission_id="interactive_mikh_approve",
+                module_id=mod_id,
+                permitted=True,
+                parent_sig_id=attr.origin_seed_id,
+                creator_attribution=attr,
+                now_utc=now_utc,
+                reason_code="INTERACTIVE_FOUNDER_MIKH_APPROVAL",
+            )
+            promoted = self._organism.harness.css_registry.promote_module_with_signed_governance(
+                mod_id,
+                governance_decision_envelope=gov_dec,
+            )
+            self._output(
+                f"MIKH APPROVED & PROMOTED: {promoted.module_id} [{promoted.module_type}] -> {promoted.lifecycle_state}"
+            )
+            return
+        self._output("Usage: /mikh [list | approve <module_id>]")
+
     def _emit_agent_step(self, step: AgentStepRecord) -> None:
         if step.action == "tool_call":
             rcpt = f" receipt={step.receipt_id}" if step.receipt_id else ""
@@ -246,16 +304,11 @@ class SionInteractiveLoop:
             "agent_turns_completed": 0,
             "agent_tool_calls": 0,
         }
-        prov_label = (
-            f"{self._agent.provider.provider_name}/{self._agent.provider.model_name}"
-            if self._agent.provider is not None
-            else "NATIVE_SOVEREIGN (zero-LLM)"
-        )
         self._output(
             f"SION Interactive Session ready (Creator: {self._creator_name} / {self._creator_id} | "
-            f"Thread: {self._agent.thread.thread_id} | Mode: {prov_label}). "
-            "Commands: /thread, /threads, /compact, /tools, /mode, /consult <q>, /continuity, /memory, "
-            "/css <query>, /status, /a3 <mission>, /help, /exit"
+            f"Thread: {self._agent.thread.thread_id} | Mode: {self._provider_label()}). "
+            "Commands: /thread, /threads, /compact, /tools, /mode, /model <id>, /mikh [list|approve <id>], "
+            "/consult <q>, /continuity, /memory, /css <query>, /status, /a3 <mission>, /help, /exit"
         )
         while True:
             try:
@@ -274,16 +327,28 @@ class SionInteractiveLoop:
                 break
             if lower == "/help":
                 self._output(
-                    "Commands: /thread | /threads | /compact | /tools | /mode | /consult <question> | "
-                    "/continuity | /memory | /css <query> | /status | /a3 <high-authority mission> | /exit"
+                    "Commands: /thread | /threads | /compact | /tools | /mode | /model <id> | "
+                    "/mikh [list|approve <id>] | /consult <question> | /continuity | /memory | "
+                    "/css <query> | /status | /a3 <high-authority mission> | /exit"
                 )
                 continue
             try:
                 if lower == "/mode":
                     self._output(
-                        f"MODE: {self._agent.mode.value} | provider={prov_label} | "
+                        f"MODE: {self._agent.mode.value} | provider={self._provider_label()} | "
                         f"workspace={self._organism.workspace_root}"
                     )
+                    continue
+                if lower == "/model" or lower.startswith("/model "):
+                    new_model = cmd[6:].strip()
+                    if not new_model:
+                        self._output(f"ACTIVE MODEL: {self._provider_label()}")
+                    else:
+                        self._agent.set_model(new_model)
+                        self._output(f"MODEL UPDATED: {self._provider_label()}")
+                    continue
+                if lower == "/mikh" or lower.startswith("/mikh "):
+                    self._handle_mikh_command(cmd[5:].strip())
                     continue
                 if lower == "/thread":
                     th = self._agent.thread

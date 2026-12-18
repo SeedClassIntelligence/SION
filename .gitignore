@@ -16,3 +16,4 @@ forge.json.*.tmp
 *.db-shm
 *.db-wal
 *.trust_anchor.json
+sion_workspace/

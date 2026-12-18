@@ -11,6 +11,11 @@ dependencies = [
     "cryptography>=42.0.0",
 ]
 
+[project.optional-dependencies]
+yaml = [
+    "PyYAML>=6.0",
+]
+
 [project.scripts]
 sion = "sion_core.__main__:main"
 

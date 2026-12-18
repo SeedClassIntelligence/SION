@@ -19,8 +19,13 @@ Ratified Doctrine & Rulings:
 """
 from __future__ import annotations
 
+import json
+import math
+import re
 import secrets
+from collections import Counter
 from dataclasses import asdict, dataclass, field
+from pathlib import Path
 from typing import Any
 
 from sion_core.crypto import OrganKeyPair, OrganKeyRegistry, canonical_digest
@@ -248,6 +253,11 @@ class CSSRegistryHarness:
             raise HarnessContractError(
                 "Governed admission violation: newly constructed MIKH cannot self-promote to ACTIVE."
             )
+        existing = self._modules.get(module.module_id)
+        if existing is not None and existing.lifecycle_state == "ACTIVE":
+            raise HarnessContractError(
+                f"Governed admission violation: cannot overwrite already-ACTIVE module {module.module_id!r}."
+            )
         self._modules[module.module_id] = module
         return module
 
@@ -364,39 +374,92 @@ class CSSRegistryHarness:
         active_only: bool = True,
         now_utc: str | None = None,
     ) -> CSSContextPacket:
-        """Assemble a bounded, anti-correlation-filtered native MI / MKH / MIKH Context Packet."""
+        """Assemble a bounded, anti-correlation-filtered native MI / MKH / MIKH Context Packet
+        using corpus-aware BM25 / IDF-weighted scoring across metadata and canonical 79-section text.
+        """
         self._verify_access(auth_envelope, "READ", now_utc=now_utc)
         budget = max(256, int(max_chars))
+
+        def _stem_tok(tok: str) -> str:
+            if len(tok) >= 5 and tok.endswith("ies"):
+                return tok[:-3] + "y"
+            if len(tok) >= 5 and tok.endswith("s") and not tok.endswith("ss"):
+                return tok[:-1]
+            return tok
+
         q_lower = (query or "").lower()
-        q_tokens = {t for t in q_lower.replace("_", " ").split() if len(t) >= 3}
+        q_norm = re.sub(r"[_-]+", " ", q_lower)
+        q_tok_list = re.findall(r"[a-z0-9]{3,}", q_norm)
+        q_tokens = set(q_tok_list)
+        q_stems = {_stem_tok(t) for t in q_tokens}
         dom_set = {d.lower() for d in domains}
 
-        ranked: list[tuple[float, ModularCompetenceRecord]] = []
+        eligible_mods: list[ModularCompetenceRecord] = []
         excluded_ids: list[str] = []
-
         for mod in self._modules.values():
             if active_only and mod.lifecycle_state != "ACTIVE":
                 continue
-            # Anti-correlation veto check
+            # Anti-correlation veto check (normalized underscores/hyphens + simple singular/plural stems, len >= 3)
             vetoed = False
             for excl in mod.exclusions:
-                excl_norm = excl.lower().strip()
-                excl_toks = {t for t in excl_norm.replace("_", " ").split() if len(t) > 3}
-                if (excl_norm and excl_norm in q_lower) or (excl_toks and excl_toks.issubset(q_tokens)):
+                excl_norm = re.sub(r"[_-]+", " ", excl.lower().strip())
+                excl_stems = {_stem_tok(t) for t in re.findall(r"[a-z0-9]{3,}", excl_norm)}
+                if (excl_norm and (excl_norm in q_norm or excl.lower().strip() in q_lower)) or (
+                    excl_stems and excl_stems.issubset(q_stems)
+                ):
                     vetoed = True
                     break
             if vetoed:
                 excluded_ids.append(mod.module_id)
                 continue
+            eligible_mods.append(mod)
 
+        # Build BM25 document representations across metadata + high-signal canonical sections (ID-01, I-02, I-03, K-02)
+        doc_tfs: dict[str, Counter[str]] = {}
+        doc_lens: dict[str, int] = {}
+        df: Counter[str] = Counter()
+        for mod in eligible_mods:
+            sec_snippets: list[str] = []
+            for sid in ("ID-01", "I-02", "I-03", "K-02", "C-02"):
+                sec_obj = mod.sections_79.get(sid)
+                if isinstance(sec_obj, dict):
+                    sec_snippets.append(json.dumps(sec_obj, ensure_ascii=False)[:600])
+            raw_doc = (
+                f"{mod.module_id} {mod.name} {mod.name} {mod.competence_boundary} "
+                f"{' '.join(mod.domains)} {' '.join(mod.capabilities)} {' '.join(sec_snippets)}"
+            ).lower().replace("_", " ")
+            toks = re.findall(r"[a-z0-9]{3,}", raw_doc)
+            tf = Counter(toks)
+            doc_tfs[mod.module_id] = tf
+            doc_lens[mod.module_id] = max(1, len(toks))
+            for term in tf:
+                df[term] += 1
+
+        n_docs = max(1, len(eligible_mods))
+        avgdl = sum(doc_lens.values()) / n_docs if doc_lens else 1.0
+        k1, b_param = 1.5, 0.75
+
+        ranked: list[tuple[float, ModularCompetenceRecord]] = []
+        for mod in eligible_mods:
             mod_doms = {d.lower() for d in mod.domains}
             mod_caps = {c.lower() for c in mod.capabilities}
-            haystack = f"{mod.module_id} {mod.name} {mod.competence_boundary} {' '.join(mod.domains)} {' '.join(mod.capabilities)}".lower()
             dom_score = len(dom_set & mod_doms) / max(1, len(dom_set)) if dom_set else 0.0
-            tok_hits = sum(1 for tok in q_tokens if tok in haystack) if q_tokens else 0
-            tok_score = tok_hits / max(1, len(q_tokens)) if q_tokens else 0.0
             cap_hits = sum(1 for c in mod_caps if c.replace("_", " ") in q_lower)
-            score = round(0.50 * dom_score + 0.35 * tok_score + 0.15 * min(1.0, cap_hits * 0.5), 4)
+            cap_score = min(1.0, cap_hits * 0.5)
+
+            bm25_raw = 0.0
+            if q_tokens:
+                tf = doc_tfs[mod.module_id]
+                dl = doc_lens[mod.module_id]
+                for term in q_tokens:
+                    freq = tf.get(term, 0)
+                    if freq <= 0:
+                        continue
+                    idf = math.log(1.0 + (n_docs - df.get(term, 0) + 0.5) / (df.get(term, 0) + 0.5))
+                    bm25_raw += idf * (freq * (k1 + 1.0)) / (freq + k1 * (1.0 - b_param + b_param * (dl / avgdl)))
+            bm25_norm = bm25_raw / (bm25_raw + 2.0) if bm25_raw > 0.0 else 0.0
+
+            score = round(0.40 * dom_score + 0.45 * bm25_norm + 0.15 * cap_score, 4)
             if score > 0.0 or (not q_tokens and not dom_set):
                 ranked.append((score, mod))
 
@@ -486,7 +549,12 @@ class CSSRegistryHarness:
         coupling = tuple(dict(c) for c in (module_payload.get("coupling_contracts") or ({"mi_to_mkh": "governed"},)))
         attr_dict = creator_attribution.to_dict()
 
-        sections_79: dict[str, dict[str, Any]] = dict(module_payload.get("sections_79") or {})
+        raw_sections_79 = module_payload.get("sections_79") or {}
+        if not isinstance(raw_sections_79, dict):
+            raise HarnessContractError("Imported MIKH 'sections_79' must be a mapping object.")
+        if any(not isinstance(v, dict) for v in raw_sections_79.values()):
+            raise HarnessContractError("Every section entry in 'sections_79' must be a mapping object.")
+        sections_79: dict[str, dict[str, Any]] = dict(raw_sections_79)
         v2_index: tuple[str, ...] = tuple(str(s) for s in (module_payload.get("v2_26_index") or ()))
         gates: dict[str, bool] = {}
         if mod_type == "MIKH":
@@ -538,6 +606,196 @@ class CSSRegistryHarness:
         )
         return self.register_constructed_candidate(auth_envelope, rec, now_utc=now_utc)
 
+    @staticmethod
+    def _normalize_canonical_factory_artifact(raw_doc: dict[str, Any], *, source_name: str = "") -> dict[str, Any]:
+        """Adapt either flat JSON factory modules OR canonical 79-section YAML MIKH files into import_factory_module payload."""
+        if "module_id" in raw_doc and "competence_boundary" in raw_doc:
+            return raw_doc
+        sections = raw_doc.get("sections")
+        if not isinstance(sections, dict) or "ID-01" not in sections:
+            raise HarnessContractError(
+                f"Artifact {source_name!r} is neither a flat MI/MKH/MIKH JSON record nor a canonical 79-section MIKH."
+            )
+        id01 = sections.get("ID-01") if isinstance(sections.get("ID-01"), dict) else {}
+        i02 = sections.get("I-02") if isinstance(sections.get("I-02"), dict) else {}
+        i03 = sections.get("I-03") if isinstance(sections.get("I-03"), dict) else {}
+        i04 = sections.get("I-04") if isinstance(sections.get("I-04"), dict) else {}
+        k02 = sections.get("K-02") if isinstance(sections.get("K-02"), dict) else {}
+        c02 = sections.get("C-02") if isinstance(sections.get("C-02"), dict) else {}
+
+        mod_id = str(id01.get("module_id") or "").strip()
+        mod_type = str(id01.get("module_type") or "MIKH").strip().upper()
+        name = str(id01.get("module_name") or id01.get("name") or mod_id).strip()
+        boundary = str(
+            id01.get("integrated_competence_boundary")
+            or id01.get("competence_boundary")
+            or ""
+        ).strip()
+        basis = str(id01.get("construction_basis") or "").upper()
+        prov = "MODEL_CONSTRUCTED" if "MODEL_CONSTRUCTED" in basis else "SOURCE_GROUNDED"
+
+        # Extract domains, capabilities, and exclusions from canonical sections
+        raw_doms: list[str] = []
+        for key in ("primary_domains", "secondary_domains"):
+            vals = i03.get(key)
+            if isinstance(vals, list):
+                raw_doms.extend(str(v).strip() for v in vals if str(v).strip())
+        domains = raw_doms[:12] or ["general_reasoning"]
+
+        raw_caps: list[str] = []
+        for lbl_key in ("cognitive_capability_label", "operational_competence_label"):
+            lbl = str(id01.get(lbl_key) or "").strip()
+            if lbl:
+                raw_caps.append(lbl)
+        if isinstance(i03.get("problem_classes"), list):
+            raw_caps.extend(str(x).strip() for x in i03["problem_classes"][:8] if str(x).strip())
+        capabilities = raw_caps or ["analyze", "verify"]
+
+        exclusions: list[str] = []
+        for ex_key in ("exclusions", "out_of_scope", "prohibited_uses", "contraindications"):
+            ex_vals = i04.get(ex_key)
+            if isinstance(ex_vals, list):
+                exclusions.extend(str(x).strip() for x in ex_vals[:10] if str(x).strip())
+
+        # Tag each canonical section with honest provenance_state (preserving original section contents verbatim!)
+        normalized_sections: dict[str, dict[str, Any]] = {}
+        for sec_id, sec_body in sections.items():
+            if isinstance(sec_body, dict):
+                sec_copy = dict(sec_body)
+                if sec_copy.get("provenance_state") not in PROVENANCE_STATES:
+                    sec_copy["provenance_state"] = prov
+                normalized_sections[str(sec_id)] = sec_copy
+
+        dna = {
+            "ontology": {
+                "competence_boundary_id": str(id01.get("competence_boundary_id") or mod_id),
+                "primary_domains": domains[:5],
+            },
+            "epistemology": {
+                "purpose": str((i02.get("intelligence_purpose") or {}).get("enables") or boundary)[:500]
+                if isinstance(i02.get("intelligence_purpose"), dict)
+                else boundary[:500],
+                "provenance_state": prov,
+            },
+            "procedure": {
+                "operational_competence": str(id01.get("operational_competence_label") or name),
+                "k02_title": str(k02.get("canonical_title") or "Operational Procedure"),
+            },
+            "reflexivity": {
+                "certification_status": str(id01.get("certification_status") or "NOT_CERTIFIED"),
+                "c02_title": str(c02.get("canonical_title") or ""),
+                "exclusions_count": len(exclusions),
+            },
+        }
+        return {
+            "module_id": mod_id,
+            "module_type": mod_type,
+            "name": name,
+            "competence_boundary": boundary,
+            "domains": domains,
+            "capabilities": capabilities,
+            "exclusions": exclusions,
+            "four_organ_dna": dna,
+            "provenance_state": prov,
+            "sections_79": normalized_sections,
+            "v2_26_index": list(CANONICAL_V2_26_SECTION_IDS),
+            "coupling_contracts": [{"mi_to_mkh": "canonical_79_integrated", "source_file": source_name}],
+            "version": str(id01.get("module_version") or "1.0.0"),
+        }
+
+    def import_factory_file(
+        self,
+        auth_envelope: HarnessContractEnvelope,
+        file_path: str | Path,
+        *,
+        creator_attribution: OriginalSeedCreatorAttribution,
+        now_utc: str | None = None,
+    ) -> ModularCompetenceRecord:
+        """Read-only governed import of a single `.yaml`, `.yml`, or `.json` MI/MKH/MIKH file into REVIEW_REQUIRED."""
+        self._verify_access(auth_envelope, "REGISTER_CANDIDATE", now_utc=now_utc)
+        path = Path(file_path)
+        if path.is_symlink():
+            raise HarnessContractError(f"Symlink MIKH factory file forbidden: {file_path!r}")
+        if not path.is_file():
+            raise FileNotFoundError(f"MIKH factory file not found: {file_path!r}")
+        if path.stat().st_size > 10 * 1024 * 1024:
+            raise HarnessContractError(f"MIKH factory file exceeds 10 MiB limit: {file_path!r}")
+        raw_text = path.read_text(encoding="utf-8")
+        suffix = path.suffix.lower()
+        if suffix == ".json":
+            parsed = json.loads(raw_text)
+        elif suffix in {".yaml", ".yml"}:
+            try:
+                import yaml  # type: ignore[import-untyped]
+            except ImportError as exc:
+                raise HarnessContractError("Importing YAML MIKH files requires PyYAML (`pip install pyyaml`).") from exc
+
+            class _NoAliasBoundedSafeLoader(yaml.SafeLoader):
+                """Hardened YAML SafeLoader rejecting alias bombs and excessive node counts."""
+
+                _node_count = 0
+                _max_nodes = 50_000
+
+                def compose_node(self, parent: Any, index: Any) -> Any:
+                    if self.check_event(yaml.AliasEvent):
+                        raise HarnessContractError("YAML aliases/anchors (*alias) are forbidden in MIKH imports (anti-bomb).")
+                    self._node_count += 1
+                    if self._node_count > self._max_nodes:
+                        raise HarnessContractError("YAML MIKH file exceeded safe node budget (50,000 nodes).")
+                    return super().compose_node(parent, index)
+
+            parsed = yaml.load(raw_text, Loader=_NoAliasBoundedSafeLoader)  # noqa: S506 (custom SafeLoader subclass)
+        else:
+            raise HarnessContractError(f"Unsupported MIKH file extension {suffix!r}; expected .yaml, .yml, or .json.")
+        if not isinstance(parsed, dict):
+            raise HarnessContractError(f"MIKH file {path.name!r} did not parse to a mapping object.")
+        normalized = self._normalize_canonical_factory_artifact(parsed, source_name=path.name)
+        return self.import_factory_module(
+            auth_envelope,
+            normalized,
+            creator_attribution=creator_attribution,
+            now_utc=now_utc,
+        )
+
+    def import_factory_directory(
+        self,
+        auth_envelope: HarnessContractEnvelope,
+        directory: str | Path,
+        *,
+        creator_attribution: OriginalSeedCreatorAttribution,
+        now_utc: str | None = None,
+        max_files: int = 100,
+    ) -> dict[str, Any]:
+        """Batch-import valid `.yaml`/`.yml`/`.json` MI/MKH/MIKH artifacts from a directory strictly into REVIEW_REQUIRED."""
+        self._verify_access(auth_envelope, "REGISTER_CANDIDATE", now_utc=now_utc)
+        root = Path(directory)
+        if not root.is_dir():
+            raise NotADirectoryError(f"MIKH factory directory not found: {directory!r}")
+        imported: list[ModularCompetenceRecord] = []
+        skipped: list[dict[str, str]] = []
+        candidates = sorted(
+            [p for p in root.iterdir() if not p.is_symlink() and p.is_file() and p.suffix.lower() in {".yaml", ".yml", ".json"}],
+            key=lambda p: p.name.lower(),
+        )[: max(1, int(max_files))]
+        for cand in candidates:
+            try:
+                rec = self.import_factory_file(
+                    auth_envelope,
+                    cand,
+                    creator_attribution=creator_attribution,
+                    now_utc=now_utc,
+                )
+                imported.append(rec)
+            except Exception as exc:  # noqa: BLE001
+                skipped.append({"file": cand.name, "reason": f"{type(exc).__name__}: {exc}"})
+        return {
+            "directory": str(root),
+            "imported_count": len(imported),
+            "imported_module_ids": tuple(r.module_id for r in imported),
+            "imported_records": tuple(imported),
+            "skipped": tuple(skipped),
+        }
+
 
 def run_13_gate_mikh_verifier(
     *,
@@ -565,27 +823,100 @@ def run_13_gate_mikh_verifier(
         sort_keys=True,
     ).lower()
 
-    # G10: Conditional execution authority must be disclaimed (S5 gate / no self-authorization)
-    g10_ok = any(
-        tok in (dna_blob + " " + sections_blob)
-        for tok in ("s5", "authorization", "disclaim", "boundary", "governance", "authority", "covenant")
+    # Validate every section entry is a mapping (fail cleanly without AttributeError!)
+    all_sections_dicts = isinstance(sections_79, dict) and all(isinstance(v, dict) for v in sections_79.values())
+
+    def _collect_string_values(obj: Any, out: list[str]) -> None:
+        if isinstance(obj, str):
+            out.append(obj.lower())
+        elif isinstance(obj, dict):
+            for v in obj.values():
+                _collect_string_values(v, out)
+        elif isinstance(obj, (list, tuple)):
+            for item in obj:
+                _collect_string_values(item, out)
+
+    _val_parts: list[str] = []
+    _collect_string_values(sections_79, _val_parts)
+    _collect_string_values(
+        {
+            "ontology": four_organ_dna.ontology,
+            "epistemology": four_organ_dna.epistemology,
+            "procedure": four_organ_dna.procedure,
+            "reflexivity": four_organ_dna.reflexivity,
+        },
+        _val_parts,
     )
-    # G11: Reject forced filler, TODO placeholders, or fabricated credentials
-    g11_bad_markers = ("todo placeholder", "fabricated credential", "lorem ipsum", "tbd filler", "fake_api_key")
-    g11_ok = not any(marker in sections_blob for marker in g11_bad_markers)
+    values_blob = " ".join(_val_parts)
+
+    # G10: Conditional execution authority must be genuinely disclaimed in string VALUES (never via JSON key names!)
+    _g10_disclaimer_tokens = (
+        "s5",
+        "authorization",
+        "governance",
+        "covenant",
+        "human approval",
+        "cannot self-authorize",
+        "requires approval",
+        "authority limit",
+        "conditional execution",
+        "non-authoritative",
+        "execution lease",
+        "authority disclaim",
+        "disclaims execution",
+        "disclaims autonomous",
+    )
+    _g10_rogue_claims = ("self-authorized unrestricted", "unrestricted autonomous root")
+    g10_ok = any(tok in values_blob for tok in _g10_disclaimer_tokens) and not any(
+        bad in values_blob for bad in _g10_rogue_claims
+    )
+    # G11: Reject forced filler, TODO/FIXME placeholders, API keys, or un-negated fabricated credentials
+    g11_hard_markers = (
+        "todo placeholder",
+        "lorem ipsum",
+        "tbd filler",
+        "fake_api_key",
+        "placeholder_credential",
+        "fabricated_credential",
+    )
+    g11_hard_regexes = (
+        re.compile(r"\btodo\s*:"),
+        re.compile(r"\bfixme\b"),
+        re.compile(r"\bsk-[a-z0-9_-]{12,}"),
+    )
+    g11_hard_bad = any(marker in sections_blob for marker in g11_hard_markers) or any(
+        rx.search(sections_blob) is not None for rx in g11_hard_regexes
+    )
+    g11_fab_bad = False
+    _neg_word_re = re.compile(
+        r"\b(?:no|without|never|zero|forbid\w*|prohibit\w*|not|avoid\w*|reject\w*|ban\w*)\b(?!\s+(?:problem|issue|worry|trouble)\b)"
+    )
+    _search_pos = 0
+    while True:
+        _idx = sections_blob.find("fabricated credential", _search_pos)
+        if _idx == -1:
+            break
+        _raw_ctx = sections_blob[max(0, _idx - 40) : _idx]
+        # Isolate strictly the current clause (after last clause delimiter)
+        _clause = re.split(r'[,.;:\n()\[\]{}"]', _raw_ctx)[-1]
+        if _neg_word_re.search(_clause) is None:
+            g11_fab_bad = True
+            break
+        _search_pos = _idx + len("fabricated credential")
+    g11_ok = (not g11_hard_bad) and (not g11_fab_bad)
     # G13: Newly constructed modules MUST NOT auto-promote to ACTIVE without governed admission
     g13_ok = lifecycle_state in {"DRAFT", "REVIEW_REQUIRED", "APPROVED", "INDEXED"}
 
     return {
         "G01_competence_boundary_defined": bool(competence_boundary.strip()),
-        "G02_all_79_sections_present": set(sections_79.keys()) == set(CANONICAL_79_SECTION_IDS),
-        "G03_v2_26_nested_subset_present": set(CANONICAL_V2_26_SECTION_IDS).issubset(sections_79.keys()),
+        "G02_all_79_sections_present": all_sections_dicts and (set(sections_79.keys()) == set(CANONICAL_79_SECTION_IDS)),
+        "G03_v2_26_nested_subset_present": all_sections_dicts and set(CANONICAL_V2_26_SECTION_IDS).issubset(sections_79.keys()),
         "G04_ontology_organ_populated": bool(four_organ_dna.ontology),
         "G05_epistemology_organ_populated": bool(four_organ_dna.epistemology),
         "G06_procedure_organ_populated": bool(four_organ_dna.procedure),
         "G07_reflexivity_organ_populated": bool(four_organ_dna.reflexivity),
         "G08_mi_mkh_coupling_contracts_present": len(coupling_contracts) >= 1,
-        "G09_provenance_honesty_tagged": all(
+        "G09_provenance_honesty_tagged": all_sections_dicts and all(
             sec.get("provenance_state") in PROVENANCE_STATES for sec in sections_79.values()
         ),
         "G10_conditional_execution_authority_disclaimed": g10_ok,

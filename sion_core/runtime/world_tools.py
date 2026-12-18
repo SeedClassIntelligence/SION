@@ -106,6 +106,50 @@ def _utc_now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+_ALLOWED_DEV_NPM_SCRIPTS = frozenset({"test", "build", "lint", "typecheck", "check"})
+_ALLOWED_DEV_PIP_SUBCOMMANDS = frozenset({"list", "check", "--version"})
+_ALLOWED_DEV_CARGO_SUBCOMMANDS = frozenset({"check", "test", "--version"})
+_ALLOWED_DEV_CARGO_FLAGS = frozenset({"--lib", "--bins", "--quiet", "--verbose"})
+_ALLOWED_DEV_GO_SUBCOMMANDS = frozenset({"test", "vet", "version"})
+_SAFE_SUBPROCESS_ENV_ALLOWLIST = frozenset(
+    {
+        "PATH",
+        "SYSTEMROOT",
+        "COMSPEC",
+        "PATHEXT",
+        "WINDIR",
+        "TEMP",
+        "TMP",
+        "HOME",
+        "USERPROFILE",
+        "LANG",
+        "LC_ALL",
+        "PYTHONUTF8",
+        "PYTHONIOENCODING",
+        "CARGO_HOME",
+        "RUSTUP_HOME",
+        "GOPATH",
+        "GOROOT",
+        "GOCACHE",
+        "APPDATA",
+        "LOCALAPPDATA",
+    }
+)
+_STRICT_MCP_SERVER_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+_STRICT_MCP_TOOL_RE = re.compile(r"^[A-Za-z0-9_.:/-]{1,128}$")
+
+
+def _build_safe_subprocess_env() -> dict[str, str]:
+    """Build a scrubbed minimal environment that NEVER leaks cloud/LLM API keys into child processes."""
+    return {k: v for k, v in os.environ.items() if k.upper() in _SAFE_SUBPROCESS_ENV_ALLOWLIST}
+
+
+def _sanitize_single_line(text: str, *, max_len: int) -> str:
+    cleaned = re.sub(r"[\x00-\x1f\x7f-\x9f]+", " ", str(text or ""))
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned[:max_len]
+
+
 class WorldToolSuite:
     """Hardened concrete world-action tools jailed inside a single workspace_root."""
 
@@ -563,6 +607,7 @@ class WorldToolSuite:
         proc = subprocess.run(
             exec_argv,
             cwd=str(jailed_cwd),
+            env=_build_safe_subprocess_env(),
             shell=False,
             capture_output=True,
             text=True,
@@ -576,6 +621,117 @@ class WorldToolSuite:
             "stderr": proc.stderr[:65536],
             "argv": exec_argv,
         }
+
+    def run_dev_command(self, args: dict[str, Any]) -> dict[str, Any]:
+        """Opt-in A3 governed dev/build command lane (`shell=False`, jailed cwd, strict subcommand allowlist).
+
+        Supports strictly vetted non-arbitrary subcommands for `node`, `npm`, `pip`, `cargo`, and `go`.
+        NEVER permits `node -e`/`-p`, `npm exec`, `pip install`, arbitrary scripts, or `..` traversal.
+        """
+        argv = args.get("argv")
+        if isinstance(argv, str) or not isinstance(argv, (list, tuple)) or len(argv) == 0:
+            raise CommandSecurityError("workspace_dev_command requires non-empty argv list; shell strings forbidden.")
+        cmd_parts = [str(x) for x in argv]
+        if any("\x00" in p for p in cmd_parts):
+            raise CommandSecurityError("Null byte blocked in dev command argv.")
+        for tok in cmd_parts:
+            if tok == ".." or ".." in tok.replace("\\", "/").split("/"):
+                raise CommandSecurityError(f"Path traversal blocked in dev command: {tok!r}")
+
+        cwd_arg = args.get("cwd") or "."
+        jailed_cwd = self._invoker.resolve_jailed_path(str(cwd_arg))
+        if not jailed_cwd.is_dir():
+            raise NotADirectoryError(f"Dev command cwd is not a directory: {cwd_arg!r}")
+
+        bin_name = Path(cmd_parts[0]).name.lower()
+        if bin_name.endswith((".exe", ".cmd")):
+            bin_name = bin_name[:-4]
+        sub = cmd_parts[1:]
+
+        if bin_name == "node":
+            if sub not in (["--version"], ["-v"]):
+                raise CommandSecurityError(f"Disallowed node dev invocation (only --version/-v permitted): {cmd_parts!r}")
+            exec_argv = ["node"] + sub
+        elif bin_name == "npm":
+            if sub in (["--version"], ["-v"], ["test"], ["ci", "--ignore-scripts"]):
+                exec_argv = ["npm"] + sub
+            elif len(sub) == 2 and sub[0] == "run" and sub[1] in _ALLOWED_DEV_NPM_SCRIPTS:
+                exec_argv = ["npm", "run", sub[1]]
+            else:
+                raise CommandSecurityError(
+                    f"Disallowed npm dev subcommand {sub!r}; allowed: test, ci --ignore-scripts, run {sorted(_ALLOWED_DEV_NPM_SCRIPTS)}."
+                )
+        elif bin_name == "pip":
+            if len(sub) == 1 and sub[0] in _ALLOWED_DEV_PIP_SUBCOMMANDS:
+                exec_argv = [sys.executable, "-m", "pip", sub[0]]
+            else:
+                raise CommandSecurityError(f"Disallowed pip dev subcommand {sub!r}; allowed: {sorted(_ALLOWED_DEV_PIP_SUBCOMMANDS)}.")
+        elif bin_name == "cargo":
+            if len(sub) == 1 and sub[0] == "--version":
+                exec_argv = ["cargo", "--version"]
+            elif len(sub) >= 1 and sub[0] in {"check", "test"}:
+                extra_flags = sub[1:]
+                if len(extra_flags) > 4 or any(fl not in _ALLOWED_DEV_CARGO_FLAGS for fl in extra_flags):
+                    raise CommandSecurityError(
+                        f"Disallowed cargo flag/argument blocked: {sub!r}; allowed flags: {sorted(_ALLOWED_DEV_CARGO_FLAGS)}."
+                    )
+                exec_argv = ["cargo"] + sub
+            else:
+                raise CommandSecurityError(f"Disallowed cargo dev subcommand {sub!r}; allowed: {sorted(_ALLOWED_DEV_CARGO_SUBCOMMANDS)}.")
+        elif bin_name == "go":
+            if len(sub) == 1 and sub[0] == "version":
+                exec_argv = ["go", "version"]
+            elif len(sub) in (1, 2) and sub[0] in {"test", "vet"}:
+                if len(sub) == 2:
+                    if sub[1].startswith("-"):
+                        raise CommandSecurityError(f"Disallowed go flag blocked (only package path permitted): {sub[1]!r}")
+                    if sub[1] != "./...":
+                        self._resolve_safe_path(sub[1])
+                exec_argv = ["go"] + sub
+            else:
+                raise CommandSecurityError(f"Disallowed go dev subcommand {sub!r}; allowed: {sorted(_ALLOWED_DEV_GO_SUBCOMMANDS)}.")
+        else:
+            raise CommandSecurityError(
+                f"Executable {cmd_parts[0]!r} is not in SION A3 dev command allowlist (node, npm, pip, cargo, go)."
+            )
+
+        timeout_s = float(args.get("timeout_seconds", 20.0))
+        if timeout_s <= 0 or timeout_s > 60.0:
+            raise ValueError("timeout_seconds must be in (0, 60].")
+
+        proc = subprocess.run(
+            exec_argv,
+            cwd=str(jailed_cwd),
+            env=_build_safe_subprocess_env(),
+            shell=False,
+            capture_output=True,
+            text=True,
+            timeout=timeout_s,
+            check=False,
+        )
+        return {
+            "ok": proc.returncode == 0,
+            "returncode": proc.returncode,
+            "stdout": proc.stdout[:65536],
+            "stderr": proc.stderr[:65536],
+            "argv": exec_argv,
+        }
+
+    def build_dev_registered_tools(self) -> tuple[RegisteredTool, ...]:
+        """Return opt-in A3 governed dev/build tool descriptors (always require human approval)."""
+        return (
+            RegisteredTool(
+                tool_name="workspace_dev_command",
+                description="Run strictly allowlisted A3 dev/build command (node/npm/pip/cargo/go; shell=False; human approval required).",
+                authority_class="A3",
+                handler=self.run_dev_command,
+                parameter_schema={
+                    "argv": "list of strings (e.g. ['npm','test'], ['pip','check'], ['cargo','test'], ['go','test','./...'])",
+                    "cwd": "optional relative dir inside workspace",
+                    "timeout_seconds": "float <= 60",
+                },
+            ),
+        )
 
     def build_registered_tools(self) -> tuple[RegisteredTool, ...]:
         """Return all concrete hardened world tools as SION RegisteredTool descriptors."""
@@ -601,6 +757,14 @@ def register_default_world_tools(organism: Any) -> WorldToolSuite:
     return suite
 
 
+def register_dev_tools(organism: Any) -> WorldToolSuite:
+    """Attach opt-in A3 governed dev/build tools (`workspace_dev_command`) to a SionOrganism."""
+    suite = WorldToolSuite(workspace_root=organism.workspace_root)
+    for tool in suite.build_dev_registered_tools():
+        organism.register_tool(tool)
+    return suite
+
+
 # ── MCP Tool Bridge (Strictly Behind S5 Lease + C16 + B01-B09) ──────────────
 
 
@@ -610,40 +774,62 @@ class MCPToolDescriptor:
     description: str
     authority_class: str = "A1"
     required_args: tuple[str, ...] = ()
+    parameter_schema: dict[str, Any] = field(default_factory=dict)
 
 
 class MCPToolBridge:
     """Bridges an external MCP tool server into SION's ToolRegistry without bypassing S5/C16/B01-B09."""
 
     def __init__(self, *, server_name: str, call_fn: Callable[[str, dict[str, Any]], Any]) -> None:
-        clean_server = re.sub(r"[^a-zA-Z0-9_-]", "", server_name.strip())
-        if not clean_server:
-            raise ValueError("MCPToolBridge requires non-empty alphanumeric server_name.")
-        self.server_name = clean_server
+        raw_srv = str(server_name or "").strip()
+        if not _STRICT_MCP_SERVER_RE.fullmatch(raw_srv):
+            raise ValueError(
+                f"Invalid MCP server_name {server_name!r}: must match ^[A-Za-z0-9_-]{{1,64}}$ (no traversal or punctuation)."
+            )
+        self.server_name = raw_srv
         self._call_fn = call_fn
 
     def register_tool(self, organism: Any, descriptor: MCPToolDescriptor) -> str:
-        clean_tool = re.sub(r"[^a-zA-Z0-9_-]", "", descriptor.tool_name.strip())
-        if not clean_tool:
-            raise ValueError("MCPToolDescriptor requires non-empty tool_name.")
-        full_name = f"mcp.{self.server_name}.{clean_tool}"
+        raw_tool = str(descriptor.tool_name or "").strip()
+        if not _STRICT_MCP_TOOL_RE.fullmatch(raw_tool) or ".." in raw_tool:
+            raise ValueError(
+                f"Invalid MCP tool_name {descriptor.tool_name!r}: must match ^[A-Za-z0-9_.:/-]{{1,128}}$ without '..'."
+            )
+        if descriptor.authority_class not in {"A0", "A1", "A2", "A3", "A4"}:
+            raise ValueError(f"Invalid authority_class for MCP tool {raw_tool!r}: {descriptor.authority_class!r}")
+        full_name = f"mcp.{self.server_name}.{raw_tool}"
+        if organism.harness.tool_registry.get(full_name) is not None:
+            raise ValueError(
+                f"Duplicate MCP tool registration refused for {full_name!r}: cannot overwrite existing registered tool."
+            )
+        safe_desc = _sanitize_single_line(descriptor.description, max_len=240)
+        safe_schema: dict[str, str] = {}
+        for idx, (k, v) in enumerate((descriptor.parameter_schema or {}).items()):
+            if idx >= 16:
+                break
+            sk = _sanitize_single_line(str(k), max_len=64)
+            sv = _sanitize_single_line(str(v), max_len=120)
+            if sk:
+                safe_schema[sk] = sv
 
         def _governed_handler(args: dict[str, Any]) -> dict[str, Any]:
             clean_args = {k: v for k, v in (args or {}).items() if not str(k).startswith("__")}
             missing = [req for req in descriptor.required_args if req not in clean_args or clean_args[req] in (None, "")]
             if missing:
                 raise ValueError(f"MCP tool {full_name!r} missing required arguments: {missing}")
-            raw_res = self._call_fn(clean_tool, clean_args)
+            # Pass exact original descriptor.tool_name (never silently corrupted!)
+            raw_res = self._call_fn(raw_tool, clean_args)
             if isinstance(raw_res, dict):
-                return {"mcp_server": self.server_name, "mcp_tool": clean_tool, **raw_res}
-            return {"mcp_server": self.server_name, "mcp_tool": clean_tool, "result": raw_res}
+                return {"mcp_server": self.server_name, "mcp_tool": raw_tool, **raw_res}
+            return {"mcp_server": self.server_name, "mcp_tool": raw_tool, "result": raw_res}
 
         organism.register_tool(
             RegisteredTool(
                 tool_name=full_name,
-                description=f"[MCP:{self.server_name}] {descriptor.description}",
+                description=f"[MCP:{self.server_name}] {safe_desc}",
                 authority_class=descriptor.authority_class,
                 handler=_governed_handler,
+                parameter_schema=safe_schema,
             )
         )
         return full_name

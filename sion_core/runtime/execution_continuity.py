@@ -18,7 +18,7 @@ Enforces Hard Constitutional Invariants:
 from __future__ import annotations
 
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from sion_core.contracts import OriginalSeedEnvelope
@@ -402,6 +402,7 @@ class RegisteredTool:
     description: str
     authority_class: str
     handler: Callable[[dict[str, Any]], Any]
+    parameter_schema: dict[str, Any] = field(default_factory=dict)
 
 
 class ToolRegistry:

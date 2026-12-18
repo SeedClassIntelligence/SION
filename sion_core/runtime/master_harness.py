@@ -2702,6 +2702,96 @@ class SionOrganism:
 
         return register_default_world_tools(self)
 
+    def enable_dev_tools(self) -> Any:
+        """Register opt-in A3 governed dev/build tools (always require explicit human approval)."""
+        from sion_core.runtime.world_tools import register_dev_tools
+
+        return register_dev_tools(self)
+
+    def enable_web_tools(self, *, get_transport: Any | None = None) -> Any:
+        """Register opt-in SSRF-hardened web_search (A0) and web_fetch (A1) tools."""
+        from sion_core.runtime.mcp_and_web import register_web_tools
+
+        return register_web_tools(self, get_transport=get_transport)
+
+    def attach_mcp_client(
+        self,
+        *,
+        server_name: str,
+        client: Any,
+        default_authority_class: str = "A2",
+    ) -> tuple[str, ...]:
+        """Discover and mount tools from a real MCP stdio/HTTP client strictly behind S5/C16/B01-B09."""
+        from sion_core.runtime.mcp_and_web import attach_mcp_client_to_organism
+
+        return attach_mcp_client_to_organism(
+            self,
+            server_name=server_name,
+            client=client,
+            default_authority_class=default_authority_class,
+        )
+
+    def load_mikh_directory(
+        self,
+        directory: str | Path,
+        *,
+        creator_id: str,
+        creator_display_name: str,
+        approve_and_promote: bool = False,
+        now_utc: str | None = None,
+    ) -> dict[str, Any]:
+        """Governed read-only import of `.yaml`/`.json` MI/MKH/MIKH modules into H05 CSS Registry.
+
+        All imported modules land strictly in REVIEW_REQUIRED. Only when `approve_and_promote=True`
+        does H01 Governance issue individual Ed25519-signed GovernanceModulePromotionDecisions to
+        promote each imported module to ACTIVE.
+        """
+        resolved_now, resolved_exp = _resolve_utc_window(now_utc, None)
+        attr = build_creator_attribution(
+            raw_input=f"mikh_directory_import:{directory}",
+            creator_id=creator_id,
+            creator_display_name=creator_display_name,
+            created_at=resolved_now,
+            platform_attestation_key_id=self.harness._signer.key_id,
+        )
+        auth_env = self.harness.issue_governed_registry_access(
+            mission_id="mikh_factory_import",
+            requester_harness=H05_CSS_REGISTRY_COMPONENT,
+            allowed_operations=("READ", "REGISTER_CANDIDATE"),
+            parent_sig_id=attr.origin_seed_id,
+            creator_attribution=attr,
+            now_utc=resolved_now,
+            expires_at=resolved_exp,
+        )
+        summary = self.harness.css_registry.import_factory_directory(
+            auth_env,
+            directory,
+            creator_attribution=attr,
+            now_utc=resolved_now,
+        )
+        promoted_ids: list[str] = []
+        if approve_and_promote:
+            for mod_id in summary["imported_module_ids"]:
+                gov_dec = self.harness.governance.approve_module_promotion(
+                    mission_id="mikh_factory_import",
+                    module_id=mod_id,
+                    permitted=True,
+                    parent_sig_id=attr.origin_seed_id,
+                    creator_attribution=attr,
+                    now_utc=resolved_now,
+                    reason_code="FOUNDER_GOVERNED_MIKH_BATCH_APPROVAL",
+                )
+                self.harness.css_registry.promote_module_with_signed_governance(
+                    mod_id,
+                    governance_decision_envelope=gov_dec,
+                )
+                promoted_ids.append(mod_id)
+        return {
+            **summary,
+            "promoted_count": len(promoted_ids),
+            "promoted_module_ids": tuple(promoted_ids),
+        }
+
     def plug_seedflow_processor(self, processor: Any) -> SeedFlowSocket:
         """Plug an independent deterministic SeedFlow implementation into SION's H03 socket."""
         return self.harness.plug_seedflow_processor(processor)

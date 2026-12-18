@@ -39,25 +39,37 @@ class LLMConnectorConfigError(ValueError):
 HTTPTransportFn = Callable[[str, dict[str, str], dict[str, Any], float], tuple[int, dict[str, Any]]]
 
 _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+_CGNAT_NETWORK = ipaddress.ip_network("100.64.0.0/10")
 _MAX_HTTP_RESPONSE_BYTES = 2 * 1024 * 1024  # 2 MiB hard response cap
 
 
 def _check_ip_allowed(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address, *, allow_loopback: bool) -> None:
+    if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
+        _check_ip_allowed(ip_obj.ipv4_mapped, allow_loopback=allow_loopback)
+        return
     if ip_obj.is_loopback:
         if not allow_loopback:
             raise LLMConnectorSecurityError(f"Blocked loopback SSRF target {str(ip_obj)!r}.")
         return
+    if isinstance(ip_obj, ipaddress.IPv4Address) and ip_obj in _CGNAT_NETWORK:
+        raise LLMConnectorSecurityError(f"Blocked RFC 6598 CGNAT SSRF IP target {str(ip_obj)!r}.")
     if (
         ip_obj.is_private
         or ip_obj.is_link_local
         or ip_obj.is_multicast
         or ip_obj.is_reserved
         or ip_obj.is_unspecified
+        or not ip_obj.is_global
     ):
         raise LLMConnectorSecurityError(f"Blocked private/metadata/reserved SSRF IP target {str(ip_obj)!r}.")
 
 
-def _validate_endpoint_url(url: str, *, allow_loopback: bool = False) -> str:
+def _validate_endpoint_url(
+    url: str,
+    *,
+    allow_loopback: bool = False,
+    require_dns_resolution: bool = False,
+) -> str:
     parsed = urllib.parse.urlparse(url.strip())
     scheme = (parsed.scheme or "").lower()
     host = (parsed.hostname or "").lower()
@@ -74,23 +86,42 @@ def _validate_endpoint_url(url: str, *, allow_loopback: bool = False) -> str:
             f"Blocked insecure or disallowed LLM endpoint URL {url!r}: only https:// or loopback http:// permitted."
         )
 
-    # Reject literal private/link-local/metadata IPs (e.g. 169.254.169.254, 10.0.0.1)
+    raw_host = host.strip("[]")
+
+    # Reject literal private/link-local/metadata/CGNAT IPs AND alternative integer/hex/octal IPv4 encodings!
     try:
-        ip_literal = ipaddress.ip_address(host.strip("[]"))
+        ip_literal = ipaddress.ip_address(raw_host)
     except ValueError:
         ip_literal = None
     if ip_literal is not None:
         _check_ip_allowed(ip_literal, allow_loopback=allow_loopback)
         return url.strip().rstrip("/")
 
+    # Detect non-canonical integer/hex/octal/shorthand IPv4 (e.g. 2130706433, 0x7f000001, 0177.0.0.1)
+    try:
+        packed_v4 = socket.inet_aton(raw_host)
+        canonical_v4 = ipaddress.ip_address(socket.inet_ntoa(packed_v4))
+    except OSError:
+        canonical_v4 = None
+    if canonical_v4 is not None:
+        raise LLMConnectorSecurityError(
+            f"Blocked non-canonical IPv4 host encoding {host!r} (resolves to {str(canonical_v4)!r})."
+        )
+
     if host in _LOOPBACK_HOSTS and not allow_loopback:
         raise LLMConnectorSecurityError(f"Blocked loopback HTTPS target {url!r} (allow_loopback=False).")
 
-    # Best-effort DNS resolution check against private/metadata IP rebinding (without failing offline unit tests)
+    # DNS resolution check against private/metadata/CGNAT IP rebinding (fail-closed on live network transports!)
     try:
         infos = socket.getaddrinfo(host, parsed.port or 443, type=socket.SOCK_STREAM)
-    except OSError:
+    except OSError as exc:
+        if require_dns_resolution:
+            raise LLMConnectorSecurityError(
+                f"Blocked endpoint {url!r}: DNS resolution failed closed ({exc})."
+            ) from exc
         infos = []
+    if require_dns_resolution and not infos:
+        raise LLMConnectorSecurityError(f"Blocked endpoint {url!r}: DNS returned zero addresses.")
     for _fam, _type, _proto, _canon, sockaddr in infos:
         try:
             resolved_ip = ipaddress.ip_address(sockaddr[0])
@@ -122,6 +153,13 @@ def default_urllib_json_transport(
     body: dict[str, Any],
     timeout: float,
 ) -> tuple[int, dict[str, Any]]:
+    parsed = urllib.parse.urlparse(url.strip())
+    host = (parsed.hostname or "").lower()
+    _validate_endpoint_url(
+        url,
+        allow_loopback=(host in _LOOPBACK_HOSTS),
+        require_dns_resolution=(host not in _LOOPBACK_HOSTS),
+    )
     payload_bytes = json.dumps(body, ensure_ascii=False).encode("utf-8")
     req = urllib.request.Request(
         url,
@@ -316,6 +354,60 @@ class XAIConnector(OpenAICompatibleConnector):
         )
 
 
+class OpenRouterConnector(OpenAICompatibleConnector):
+    """OpenRouter provider-agnostic HTTPS router (`https://openrouter.ai/api/v1`) connector."""
+
+    provider_name: str = "openrouter"
+
+    def __init__(
+        self,
+        *,
+        model_name: str = "openrouter/auto",
+        base_url: str = "https://openrouter.ai/api/v1",
+        api_key: str | None = None,
+        api_key_env: str = "OPENROUTER_API_KEY",
+        timeout_seconds: float = 45.0,
+        max_tokens: int = 2048,
+        http_transport: HTTPTransportFn | None = None,
+    ) -> None:
+        super().__init__(
+            model_name=model_name,
+            base_url=base_url,
+            api_key=api_key,
+            api_key_env=api_key_env,
+            require_api_key=True,
+            timeout_seconds=timeout_seconds,
+            max_tokens=max_tokens,
+            http_transport=http_transport,
+        )
+
+    def invoke(self, request: ExternalLLMRequest) -> ExternalLLMResponse:
+        url = f"{self.base_url}/chat/completions"
+        headers: dict[str, str] = {"X-Title": "SION"}
+        if self._api_key:
+            headers["Authorization"] = f"Bearer {self._api_key}"
+        body = {
+            "model": self.model_name,
+            "max_tokens": self.max_tokens,
+            "temperature": 0.2,
+            "messages": [{"role": "system", "content": _build_governed_system_prompt(request)}]
+            + _build_chat_messages(request),
+        }
+        data = self._post_json(url, headers, body)
+        choices = data.get("choices") or []
+        text = ""
+        if choices and isinstance(choices[0], dict):
+            msg = choices[0].get("message")
+            if isinstance(msg, dict) and msg.get("content") is not None:
+                text = str(msg["content"])
+        return ExternalLLMResponse(
+            provider_name=self.provider_name,
+            model_name=self.model_name,
+            raw_text=text,
+            metadata={"endpoint": url},
+        )
+
+
 class AnthropicConnector(_BaseHTTPConnector):
     """Anthropic Claude Messages API (`/v1/messages`) connector."""
 
@@ -495,6 +587,12 @@ def build_llm_connector(
         kwargs["model_name"] = model_name
     if base_url:
         kwargs["base_url"] = base_url
+    if norm == "openrouter":
+        if api_key is not None:
+            kwargs["api_key"] = api_key
+        if api_key_env:
+            kwargs["api_key_env"] = api_key_env
+        return OpenRouterConnector(**kwargs)
     if norm in {"openai", "openai_compatible"}:
         if api_key is not None:
             kwargs["api_key"] = api_key
@@ -522,7 +620,7 @@ def build_llm_connector(
     if norm == "ollama":
         return OllamaConnector(**kwargs)
     raise LLMConnectorConfigError(
-        f"Unsupported LLM provider {provider!r}; expected one of: anthropic, openai, gemini, xai, ollama."
+        f"Unsupported LLM provider {provider!r}; expected one of: openrouter, anthropic, openai, gemini, xai, ollama."
     )
 
 
@@ -534,6 +632,7 @@ __all__ = [
     "LLMConnectorSecurityError",
     "OllamaConnector",
     "OpenAICompatibleConnector",
+    "OpenRouterConnector",
     "XAIConnector",
     "build_llm_connector",
     "default_urllib_json_transport",

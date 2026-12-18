@@ -13,10 +13,14 @@ Supports:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
+import os
+import re
 import sqlite3
 import sys
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
 
 from sion_core.compliance import assess_core_compliance, boot_sion_organism
@@ -30,6 +34,7 @@ from sion_core.runtime.storage import SionSessionEngine, SionSQLiteWALStore, Sto
 
 VALID_AUTHORITY_CLASSES = ("A0", "A1", "A2", "A3", "A4")
 VALID_RISK_TIERS = ("Low", "Medium", "High", "Critical")
+VALID_PROVIDERS = ("openrouter", "anthropic", "openai", "gemini", "xai", "ollama")
 
 
 def _now_and_expiry() -> tuple[str, str]:
@@ -248,15 +253,113 @@ def _build_optional_provider(args: argparse.Namespace) -> Any | None:
     )
 
 
+def _configure_organism_extensions(
+    sion: Any,
+    args: argparse.Namespace,
+    stack: contextlib.ExitStack,
+) -> dict[str, Any]:
+    """Attach optional governed world/dev/web tools, MIKH directory, and MCP servers with guaranteed cleanup."""
+    info: dict[str, Any] = {"mcp_tools": [], "mikh_import": None}
+    if getattr(args, "world_tools", False):
+        sion.enable_world_tools()
+    if getattr(args, "dev_tools", False):
+        sion.enable_dev_tools()
+    if getattr(args, "web_tools", False):
+        sion.enable_web_tools()
+    mikh_dir = getattr(args, "mikh_dir", None)
+    if mikh_dir:
+        info["mikh_import"] = sion.load_mikh_directory(
+            mikh_dir,
+            creator_id=args.creator_id,
+            creator_display_name=args.creator_name,
+            approve_and_promote=bool(getattr(args, "approve_mikh_import", False)),
+        )
+    mcp_cfg_path = getattr(args, "mcp_config", None)
+    if mcp_cfg_path:
+        from sion_core.runtime.mcp_and_web import MCPHttpClient, MCPStdioClient
+
+        cfg_p = Path(mcp_cfg_path)
+        if cfg_p.is_symlink() or not cfg_p.is_file():
+            raise FileNotFoundError(f"MCP config file not found (or symlink forbidden): {mcp_cfg_path!r}")
+        if cfg_p.stat().st_size > 1 * 1024 * 1024:
+            raise ValueError("MCP config file exceeds 1 MiB limit.")
+        raw_cfg = json.loads(cfg_p.read_text(encoding="utf-8"))
+        if not isinstance(raw_cfg, dict) or not isinstance(raw_cfg.get("servers"), dict):
+            raise ValueError("--mcp-config JSON must contain a top-level 'servers' object.")
+        for srv_name, spec in raw_cfg["servers"].items():
+            if not isinstance(spec, dict):
+                raise ValueError(f"MCP server entry {srv_name!r} must be a JSON object.")
+            transport = str(spec.get("transport") or "stdio").strip().lower()
+            auth_cls = str(spec.get("authority_class") or "A2").strip().upper()
+            if transport == "stdio":
+                cmd = spec.get("command")
+                if not isinstance(cmd, list) or not cmd or not all(isinstance(x, str) for x in cmd):
+                    raise ValueError(f"MCP stdio server {srv_name!r} requires a non-empty 'command' string list.")
+                extra_env_raw = spec.get("extra_env") or {}
+                if not isinstance(extra_env_raw, dict):
+                    raise ValueError(f"MCP stdio server {srv_name!r} 'extra_env' must be an object.")
+                client: Any = MCPStdioClient(
+                    command=cmd,
+                    cwd=spec.get("cwd"),
+                    extra_env={str(k): str(v) for k, v in extra_env_raw.items()},
+                    timeout_seconds=float(spec.get("timeout_seconds", 15.0)),
+                )
+            elif transport == "http":
+                url = str(spec.get("url") or "").strip()
+                if not url:
+                    raise ValueError(f"MCP http server {srv_name!r} requires 'url'.")
+                headers: dict[str, str] = {}
+                if isinstance(spec.get("headers"), dict):
+                    headers.update({str(k): str(v) for k, v in spec["headers"].items()})
+                if isinstance(spec.get("header_env"), dict):
+                    for hdr_k, env_var in spec["header_env"].items():
+                        env_name = str(env_var).strip()
+                        if not re.fullmatch(r"MCP_[A-Z0-9_]{1,64}", env_name):
+                            raise ValueError(
+                                f"MCP header_env variable {env_var!r} rejected: must use explicit MCP_* prefix "
+                                "(prevents exfiltrating host cloud/LLM API keys)."
+                            )
+                        val = os.environ.get(env_name, "").strip()
+                        if val:
+                            headers[str(hdr_k)] = val
+                client = MCPHttpClient(
+                    endpoint_url=url,
+                    headers=headers,
+                    allow_loopback=bool(spec.get("allow_loopback", False)),
+                    timeout_seconds=float(spec.get("timeout_seconds", 20.0)),
+                )
+            else:
+                raise ValueError(f"Unsupported MCP transport {transport!r} for server {srv_name!r}.")
+            stack.callback(client.close)
+            attached = sion.attach_mcp_client(
+                server_name=str(srv_name),
+                client=client,
+                default_authority_class=auth_cls,
+            )
+            info["mcp_tools"].extend(attached)
+    return info
+
+
 def _cmd_interactive(args: argparse.Namespace) -> int:
     from sion_core.runtime.interactive_loop import SionInteractiveLoop
 
     provider = _build_optional_provider(args)
-    with boot_sion_organism(workspace_root=getattr(args, "workspace", None)) as sion, SionSQLiteWALStore(
-        args.db, trust_anchor_path=args.trust_anchor
-    ) as store:
-        if getattr(args, "world_tools", False):
-            sion.enable_world_tools()
+    with contextlib.ExitStack() as stack:
+        sion = stack.enter_context(boot_sion_organism(workspace_root=getattr(args, "workspace", None)))
+        store = stack.enter_context(SionSQLiteWALStore(args.db, trust_anchor_path=args.trust_anchor))
+        ext_info = _configure_organism_extensions(sion, args, stack)
+        if ext_info["mikh_import"] is not None:
+            mi = ext_info["mikh_import"]
+            print(
+                f"[SION MIKH] Imported {mi['imported_count']} module(s) from {mi['directory']} "
+                f"(promoted_to_ACTIVE={mi['promoted_count']}, skipped={len(mi['skipped'])})",
+                file=sys.stderr,
+            )
+        if ext_info["mcp_tools"]:
+            print(
+                f"[SION MCP] Attached {len(ext_info['mcp_tools'])} governed tool(s): {', '.join(ext_info['mcp_tools'])}",
+                file=sys.stderr,
+            )
         engine = SionSessionEngine(sion, store)
         loop = SionInteractiveLoop(
             session_engine=engine,
@@ -279,6 +382,8 @@ def _cli_tool_approval_callback(creator_id: str):
             f"(authority={proposal.authority_class}, risk={proposal.risk_tier})",
             file=sys.stderr,
         )
+        if proposal.rationale:
+            print(f"  Rationale: {proposal.rationale}", file=sys.stderr)
         if proposal.diff_preview:
             print(f"Diff preview:\n{proposal.diff_preview}", file=sys.stderr)
         print("Type 'approve [ref]' to authorize or 'deny' to refuse: ", end="", file=sys.stderr, flush=True)
@@ -303,11 +408,10 @@ def _cmd_agent(args: argparse.Namespace) -> int:
     if not (args.input or "").strip():
         return _emit_error("EMPTY_INPUT", "--input must be non-empty.", as_json=args.json)
     provider = _build_optional_provider(args)
-    with boot_sion_organism(workspace_root=getattr(args, "workspace", None)) as sion, SionSQLiteWALStore(
-        args.db, trust_anchor_path=args.trust_anchor
-    ) as store:
-        if getattr(args, "world_tools", False):
-            sion.enable_world_tools()
+    with contextlib.ExitStack() as stack:
+        sion = stack.enter_context(boot_sion_organism(workspace_root=getattr(args, "workspace", None)))
+        store = stack.enter_context(SionSQLiteWALStore(args.db, trust_anchor_path=args.trust_anchor))
+        _configure_organism_extensions(sion, args, stack)
         engine = SionSessionEngine(sion, store)
         approve_cb = (
             _cli_tool_approval_callback(args.creator_id)
@@ -411,8 +515,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_int.add_argument("--creator-id", default="CREATOR:CLI")
     p_int.add_argument("--creator-name", default="SION CLI User")
     p_int.add_argument("--world-tools", action="store_true", help="Register hardened sandboxed workspace tools")
+    p_int.add_argument("--dev-tools", action="store_true", help="Register opt-in A3 governed dev/build command tool")
+    p_int.add_argument("--web-tools", action="store_true", help="Register opt-in SSRF-hardened web_search & web_fetch")
+    p_int.add_argument("--mikh-dir", default=None, help="Read-only directory of .yaml/.json MI/MKH/MIKH files to import")
+    p_int.add_argument("--approve-mikh-import", action="store_true", help="Issue signed H01 Governance approvals to promote imported MIKH files to ACTIVE")
+    p_int.add_argument("--mcp-config", default=None, help="JSON config file defining stdio/http MCP servers to mount behind S5/C16/S6")
     p_int.add_argument("--workspace", default=None, help="Explicit sandboxed workspace root directory")
-    p_int.add_argument("--provider", default=None, choices=("anthropic", "openai", "gemini", "xai", "ollama"))
+    p_int.add_argument("--provider", default=None, choices=VALID_PROVIDERS)
     p_int.add_argument("--model", default=None, help="Optional model override for --provider")
     p_int.add_argument("--base-url", default=None, help="Optional HTTPS/loopback endpoint override")
     p_int.add_argument("--api-key-env", default=None, help="Optional API key environment variable name")
@@ -430,8 +539,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_agt.add_argument("--authority", default="A2", choices=VALID_AUTHORITY_CLASSES)
     p_agt.add_argument("--risk", default="Medium", choices=VALID_RISK_TIERS)
     p_agt.add_argument("--world-tools", action="store_true", help="Register hardened sandboxed workspace tools")
+    p_agt.add_argument("--dev-tools", action="store_true", help="Register opt-in A3 governed dev/build command tool")
+    p_agt.add_argument("--web-tools", action="store_true", help="Register opt-in SSRF-hardened web_search & web_fetch")
+    p_agt.add_argument("--mikh-dir", default=None, help="Read-only directory of .yaml/.json MI/MKH/MIKH files to import")
+    p_agt.add_argument("--approve-mikh-import", action="store_true", help="Issue signed H01 Governance approvals to promote imported MIKH files to ACTIVE")
+    p_agt.add_argument("--mcp-config", default=None, help="JSON config file defining stdio/http MCP servers to mount behind S5/C16/S6")
     p_agt.add_argument("--workspace", default=None, help="Explicit sandboxed workspace root directory")
-    p_agt.add_argument("--provider", default=None, choices=("anthropic", "openai", "gemini", "xai", "ollama"))
+    p_agt.add_argument("--provider", default=None, choices=VALID_PROVIDERS)
     p_agt.add_argument("--model", default=None)
     p_agt.add_argument("--base-url", default=None)
     p_agt.add_argument("--api-key-env", default=None)

@@ -98,6 +98,18 @@ DEFAULT_TOOL_PARAMETER_SCHEMAS: dict[str, dict[str, Any]] = {
         "args": {"argv": "list of strings (allowlisted python/pytest/unittest/git only; shell=False)", "cwd": "optional relative dir", "timeout_seconds": "float <= 30"},
         "mutating": True,
     },
+    "workspace_dev_command": {
+        "args": {"argv": "list of strings (vetted A3 node/npm/pip/cargo/go dev/test subcommands; shell=False)", "cwd": "optional relative dir", "timeout_seconds": "float <= 60"},
+        "mutating": True,
+    },
+    "web_search": {
+        "args": {"query": "public web search query (<=300 chars)", "max_results": "int 1..10 (default 5)"},
+        "mutating": False,
+    },
+    "web_fetch": {
+        "args": {"url": "public https:// URL (SSRF & redirect blocked)", "timeout_seconds": "float <= 20"},
+        "mutating": False,
+    },
     "cognitive_report_emit": {
         "args": {"summary": "verified report summary text"},
         "mutating": False,
@@ -105,7 +117,13 @@ DEFAULT_TOOL_PARAMETER_SCHEMAS: dict[str, dict[str, Any]] = {
 }
 
 _MUTATING_TOOLS = frozenset(
-    {"workspace_write_file", "workspace_edit_file", "workspace_markdown_emit", "workspace_run_command"}
+    {
+        "workspace_write_file",
+        "workspace_edit_file",
+        "workspace_markdown_emit",
+        "workspace_run_command",
+        "workspace_dev_command",
+    }
 )
 _AUTH_ORDER: dict[str, int] = {"A0": 0, "A1": 1, "A2": 2, "A3": 3, "A4": 4}
 _RISK_ORDER: dict[str, int] = {"Low": 0, "Medium": 1, "High": 2, "Critical": 3}
@@ -321,7 +339,20 @@ def _build_safe_diff_preview(
     arguments: dict[str, Any],
     workspace_root: Path,
 ) -> str | None:
-    """Build a strictly path-jailed unified diff preview using WorldToolSuite's exact restriction & count rules."""
+    """Build a strictly path-jailed unified diff or explicit action preview before human sovereign approval."""
+    if tool_name in {"workspace_run_command", "workspace_dev_command"}:
+        argv = arguments.get("argv")
+        cwd = str(arguments.get("cwd") or ".")
+        return _scrub_potential_secrets(f"[COMMAND PREVIEW] cwd={cwd!r} | argv={argv!r}")
+    if tool_name == "web_fetch":
+        url = str(arguments.get("url") or "")
+        return _scrub_potential_secrets(f"[WEB FETCH PREVIEW] url={url!r}")
+    if tool_name == "web_search":
+        query = str(arguments.get("query") or "")
+        return _scrub_potential_secrets(f"[WEB SEARCH PREVIEW] query={query!r}")
+    if tool_name.startswith("mcp."):
+        args_dump = json.dumps(arguments, sort_keys=True, ensure_ascii=False)
+        return _scrub_potential_secrets(f"[MCP TOOL PREVIEW] tool={tool_name} | arguments={args_dump[:1200]}")
     if tool_name not in {"workspace_write_file", "workspace_edit_file"}:
         return None
     rel_path = arguments.get("path") or arguments.get("file_path")
@@ -435,6 +466,28 @@ class SionAutonomousAgent:
     def provider(self) -> ExternalLLMProviderAdapter | None:
         return self._provider
 
+    def set_model(self, new_model: str) -> str:
+        """Hot-swap the active external LLM model ID without losing thread continuity or SRT-1 state."""
+        if self._provider is None:
+            raise ValueError("Cannot change model in NATIVE_SOVEREIGN mode (no external provider attached).")
+        cleaned = (new_model or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9._:/@-]{1,160}", cleaned) or ".." in cleaned:
+            raise ValueError(
+                f"Invalid model identifier {new_model!r}: must be 1..160 safe ASCII chars [A-Za-z0-9._:/@-] without '..'."
+            )
+        old_model = str(getattr(self._provider, "model_name", ""))
+        try:
+            setattr(self._provider, "model_name", cleaned)
+        except (AttributeError, TypeError) as exc:
+            raise ValueError(f"Provider {self._provider.provider_name!r} does not allow runtime model hot-swap.") from exc
+        self._organism.harness.srt1.observe_continuity_event(
+            self._thread.srt1_stream_id,
+            f"DECISION: Model updated from {old_model} to {cleaned} on provider {self._provider.provider_name}.",
+            source_type="SYSTEM_EVENT",
+            external_source_id=f"model_swap:{cleaned}",
+        )
+        return cleaned
+
     def _load_or_create_thread(self, thread_id: str | None) -> AgentThreadState:
         now_utc, _ = _resolve_utc_window(None, None)
         if thread_id:
@@ -491,11 +544,14 @@ class SionAutonomousAgent:
     def _build_tool_catalog_text(self) -> str:
         lines: list[str] = []
         for tool in self._organism.harness.tool_registry.all_tools():
-            schema = DEFAULT_TOOL_PARAMETER_SCHEMAS.get(tool.tool_name, {"args": {"arguments": "dict"}})
-            lines.append(
-                f"- {tool.tool_name} [authority={tool.authority_class}]: {tool.description} | "
-                f"args={json.dumps(schema['args'], sort_keys=True)}"
-            )
+            if getattr(tool, "parameter_schema", None):
+                arg_spec = dict(tool.parameter_schema)
+            else:
+                schema = DEFAULT_TOOL_PARAMETER_SCHEMAS.get(tool.tool_name, {"args": {"arguments": "dict"}})
+                arg_spec = schema["args"]
+            safe_desc = re.sub(r"[\x00-\x1f\x7f-\x9f\s]+", " ", str(tool.description or "")).strip()[:260]
+            args_json = json.dumps(arg_spec, sort_keys=True)[:600]
+            lines.append(f"- {tool.tool_name} [authority={tool.authority_class}]: {safe_desc} | args={args_json}")
         return "\n".join(lines) if lines else "(no tools registered)"
 
     def _build_css_context_snippet(
@@ -1050,6 +1106,10 @@ class SionAutonomousAgent:
                 srt1_tool_probes.append(f"{verb_prefix} {target_path_arg}")
             if isinstance(tool_args.get("argv"), (list, tuple)):
                 srt1_tool_probes.append(" ".join(str(x) for x in tool_args["argv"]))
+            if isinstance(tool_args.get("url"), str) and tool_args["url"].strip():
+                srt1_tool_probes.append(f"fetch {tool_args['url'].strip()}")
+            if isinstance(tool_args.get("query"), str) and tool_args["query"].strip():
+                srt1_tool_probes.append(f"search {tool_args['query'].strip()}")
 
             # Run 8-Gate security/covenant/SRT-1 check on BOTH full raw_text (catches unscanned prose!) AND canonical proposal
             canonical_call_json = json.dumps(
@@ -1162,11 +1222,12 @@ class SionAutonomousAgent:
                 workspace_root=self._organism.workspace_root,
             )
 
-            # Human Sovereign Approval Gate (always mandatory for A3/A4 or High/Critical; optional for mutations)
+            # Human Sovereign Approval Gate (always mandatory for A3/A4 or High/Critical; optional for mutations & ALL external MCP tools)
+            is_mutating_or_ext = (tool_name in _MUTATING_TOOLS) or tool_name.startswith("mcp.")
             needs_approval = (
                 tool_auth in {"A3", "A4"}
                 or tool_risk in {"High", "Critical"}
-                or (self._require_approval_for_mutations and tool_name in _MUTATING_TOOLS)
+                or (self._require_approval_for_mutations and is_mutating_or_ext)
             )
             human_approval_ref: str | None = None
             if needs_approval:
