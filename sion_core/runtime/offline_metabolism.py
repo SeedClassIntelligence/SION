@@ -403,6 +403,7 @@ class OfflineAdmissionResult:
     datacraft_package: DataCraftDatasetPackage
     admitted_module: ModularCompetenceRecord
     admitted_at: str
+    griot_context_package: Any | None = None
 
 
 class OfflineMetabolismCoordinator:
@@ -471,10 +472,43 @@ class OfflineMetabolismCoordinator:
             None,
         )
         domains = tuple(str(d) for d in (regen_rec.get("domains") if regen_rec else ("general_reasoning",)))
+
+        # Griot Evolution Face (BEFORE ACES RM / DataCraft / Reconstitution):
+        # Passively transmit preserved cultural, narrative, and contributor context so offline evolution is NEVER culturally blind!
+        from sion_core.runtime.system_specs import OFFLINE_S9_METABOLISM_SERVICE
+
+        griot_ctx = self._organism.harness.memory.griot.transmit_evolution_context(
+            requester_component=OFFLINE_S9_METABOLISM_SERVICE,
+            domains=domains,
+            purpose="s9_aces_rm_datacraft_anti_erasure_grounding",
+            mission_id=mission_id,
+            now_utc=ts,
+        )
+        # Fail-closed cryptographic verification of transmitted GriotContextPackage BEFORE ACES RM examination!
+        if not self._organism.harness.memory.griot.verify_context_package(griot_ctx):
+            raise HarnessContractError(
+                f"Offline System B rejected unverified GriotContextPackage {griot_ctx.package_id!r}."
+            )
+        all_warnings = list(griot_ctx.decontextualization_warnings)
+        warnings_txt = "; ".join(all_warnings)
+        if len(warnings_txt) > 2000:
+            kept: list[str] = []
+            used = 0
+            for w in all_warnings:
+                if used + len(w) + 2 > 1940:
+                    break
+                kept.append(w)
+                used += len(w) + 2
+            omitted = len(all_warnings) - len(kept)
+            warnings_txt = "; ".join(kept) + f"; [+{omitted} more anti-erasure warning(s) truncated]"
+        truth_ids = [t.truth_id for t in griot_ctx.primordial_seed_truths]
         source_summary = (
             f"Verified mission {mission_id} (source_commit={p['source_commit_id']}, "
             f"reflection={p['reflection_id']}, domains={list(domains)}, "
-            f"origin={creator_attribution.origin_seed_id})."
+            f"origin={creator_attribution.origin_seed_id}, "
+            f"griot_pkg={griot_ctx.package_id}, "
+            f"primordial_truths={truth_ids}, "
+            f"anti_erasure_warnings={warnings_txt})."
         )
 
         exam = self.aces_rm.examine_source(
@@ -535,6 +569,7 @@ class OfflineMetabolismCoordinator:
             datacraft_package=dc_pkg,
             admitted_module=admitted,
             admitted_at=ts,
+            griot_context_package=griot_ctx,
         )
         self._processed_handoff_ids.add(handoff_id)
         self._admission_history.append(result)

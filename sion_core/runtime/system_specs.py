@@ -818,6 +818,8 @@ ARTIFACT_REGISTRY: Mapping[str, ArtifactSpec] = MappingProxyType(
         "ExecutionOutcomeReport": ArtifactSpec("ExecutionOutcomeReport", H08_EXECUTION_COMPONENT, "SIG-6", "C21", "IMMUTABLE_SEALED", True),
         "ReflectionArtifact": ArtifactSpec("ReflectionArtifact", S7_SRT1_COMPONENT, "SIG-6", "C24", "APPEND_ONLY", True),
         "MemoryCommitRecord": ArtifactSpec("MemoryCommitRecord", S8_MEMORY_COMPONENT, "SIG-7", "C25", "APPEND_ONLY", True),
+        "GriotNarrativeRecord": ArtifactSpec("GriotNarrativeRecord", S8_MEMORY_COMPONENT, "SIG-7", "C25", "APPEND_ONLY", True),
+        "GriotContextPackage": ArtifactSpec("GriotContextPackage", S8_MEMORY_COMPONENT, "SIG-7", "C24", "IMMUTABLE_SEALED", True),
         "PostRuntimeHandoff": ArtifactSpec("PostRuntimeHandoff", S8_MEMORY_COMPONENT, "SIG-7", "C25", "IMMUTABLE_SEALED", True),
     }
 )
@@ -1399,7 +1401,7 @@ FOLDER_PACKAGE_AUTHORITY: Mapping[str, tuple[str, ...]] = MappingProxyType(
             "sion_core/runtime/world_tools.py",
         ),
         S7_SRT1_COMPONENT: ("sion_core/runtime/srt1/core.py", "sion_core/runtime/execution_continuity.py"),
-        S8_MEMORY_COMPONENT: ("sion_core/runtime/memory_pyramid.py", "sion_core/runtime/storage.py"),
+        S8_MEMORY_COMPONENT: ("sion_core/runtime/memory_pyramid.py", "sion_core/runtime/griot.py", "sion_core/runtime/storage.py"),
         L5_MCO_COMPONENT: ("sion_core/runtime/mco.py",),
         OFFLINE_S9_METABOLISM_SERVICE: ("sion_core/runtime/offline_metabolism.py",),
     }
@@ -1900,11 +1902,42 @@ def verify_architectural_compliance(
             f"u4_h02_cognition_blocked={u4_h02_cognition_blocked})."
         )
 
-    # 6. H03 SeedFlow strictly 0% LLM
+    # 6. H03 SeedFlow strictly 0% LLM & Griot Engine strictly passive (SIG-7 Memory + Evolution subsystem)
     seedflow_organ = getattr(harness, "seedflow", None)
     seedflow_zero_llm_ok = seedflow_organ is not None and not bool(getattr(seedflow_organ, "llm_enabled", True))
     if not seedflow_zero_llm_ok:
         violations.append("H03 SeedFlow organ missing or llm_enabled is not False.")
+
+    from sion_core.runtime.griot import GRIOT_CANONICAL_PRIMORDIAL_IDS, GriotEngine
+
+    forbidden_griot_methods = [
+        m for m in ("execute", "plan", "decide", "authorize", "approve", "invoke_tool", "invoke_llm")
+        if hasattr(GriotEngine, m)
+    ]
+    mem_organ = getattr(harness, "memory", None)
+    griot_obj = getattr(mem_organ, "griot", None) if mem_organ is not None else None
+    if forbidden_griot_methods:
+        violations.append(f"GriotEngine class violated passivity boundary: forbidden methods {forbidden_griot_methods}.")
+    if not isinstance(griot_obj, GriotEngine):
+        violations.append("MemorySystemOrgan missing passive SIG-7 GriotEngine instance.")
+    else:
+        inst_forbidden = [
+            m for m in ("execute", "plan", "decide", "authorize", "approve", "invoke_tool", "invoke_llm")
+            if hasattr(griot_obj, m)
+        ]
+        if inst_forbidden:
+            violations.append(f"Live GriotEngine instance violated passivity boundary: {inst_forbidden}.")
+        if griot_obj.passive_only is not True:
+            violations.append("Live GriotEngine instance must preserve passive_only=True.")
+        if griot_obj.component_id != S8_MEMORY_COMPONENT:
+            violations.append(f"Live GriotEngine component_id drift: {griot_obj.component_id!r}.")
+        truths_by_id = {t.truth_id: t for t in griot_obj.primordial_seed_truths}
+        missing_pst = sorted(GRIOT_CANONICAL_PRIMORDIAL_IDS - set(truths_by_id.keys()))
+        if missing_pst:
+            violations.append(f"Live GriotEngine missing canonical PrimordialSeedTruth(s): {missing_pst}.")
+        mutable_pst = [t.truth_id for t in griot_obj.primordial_seed_truths if t.immutable is not True]
+        if mutable_pst:
+            violations.append(f"Live GriotEngine has non-immutable PrimordialSeedTruth(s): {mutable_pst}.")
 
     # 7. Verify Spec 02..11 registries are populated
     if len(CALL_AUTHORITY_MATRIX) < 9:

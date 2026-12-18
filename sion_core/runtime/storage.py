@@ -733,6 +733,8 @@ class SionSessionEngine:
         self.store.register_organ_key(self._memory_signer)
         self._persisted_core_ledger_offset: int = 0
         self._persisted_css_digests: dict[str, str] = {}
+        self._persisted_griot_record_ids: set[str] = set()
+        self._persisted_griot_truth_ids: set[str] = set()
         # Bind living SRT-1 continuity database right alongside file-backed SQLite WAL store
         if str(store.db_path) != ":memory:":
             srt1_db_path = f"{store.db_path}.srt1.db"
@@ -758,6 +760,41 @@ class SionSessionEngine:
             signer=self._master_signer,
         )
 
+    def persist_griot_state(self, *, now_utc: str | None = None) -> int:
+        """Delta-persist all signed SIG-7 GriotNarrativeRecords and custom PrimordialSeedTruths to SQLite WAL."""
+        from sion_core.runtime.griot import GRIOT_CANONICAL_PRIMORDIAL_IDS
+
+        resolved_now, _ = _resolve_utc_window(now_utc, None)
+        saved = 0
+        griot = self.organism.harness.memory.griot
+        for rec in griot.narrative_records:
+            if rec.record_id in self._persisted_griot_record_ids:
+                continue
+            self.store.save_memory_record(
+                memory_id=rec.record_id,
+                store_kind="GRIOT",
+                mission_id=rec.mission_id,
+                record=rec.to_dict(),
+                recorded_at=rec.recorded_at or resolved_now,
+                signer=self._memory_signer,
+            )
+            self._persisted_griot_record_ids.add(rec.record_id)
+            saved += 1
+        for truth in griot.primordial_seed_truths:
+            if truth.truth_id in GRIOT_CANONICAL_PRIMORDIAL_IDS or truth.truth_id in self._persisted_griot_truth_ids:
+                continue
+            self.store.save_memory_record(
+                memory_id=f"pst_{truth.truth_id}",
+                store_kind="GRIOT_PRIMORDIAL",
+                mission_id="SION_GRIOT_PRIMORDIAL",
+                record=truth.to_dict(),
+                recorded_at=truth.anchored_at or resolved_now,
+                signer=self._memory_signer,
+            )
+            self._persisted_griot_truth_ids.add(truth.truth_id)
+            saved += 1
+        return saved
+
     def hydrate_organism(self) -> dict[str, int]:
         """Load and cryptographically verify persisted CSS modules, S8 Memory, security state, and constitutional ledger."""
         css_rows = self.store.load_and_verify_css_modules()
@@ -773,6 +810,7 @@ class SionSessionEngine:
         regen_rows = self.store.load_and_verify_memory("REGENERATIVE")
         lin_rows = self.store.load_and_verify_memory("LINEAGE")
         griot_rows = self.store.load_and_verify_memory("GRIOT")
+        griot_primordial_rows = self.store.load_and_verify_memory("GRIOT_PRIMORDIAL")
         lineage_entry_rows = self.store.load_and_verify_memory("LINEAGE_ENTRY")
         sig_anchor_rows = self.store.load_and_verify_memory("SIGNATURE_ANCHOR")
         pinned_s8_keys = self.store.get_pinned_component_public_keys(S8_MEMORY_COMPONENT)
@@ -788,14 +826,19 @@ class SionSessionEngine:
                 raise StorageIntegrityError(
                     f"Hydrated SignatureAnchorEntry failed Ed25519 trust verification: {anc_obj.anchor_id!r}"
                 )
-        self.organism.harness.memory.hydrate_from_verified_records(
+        griot_restored = self.organism.harness.memory.hydrate_from_verified_records(
             regenerative=regen_rows,
             lineage=lin_rows,
             griot=griot_rows,
+            griot_primordial_truths=griot_primordial_rows,
             lineage_entries=lineage_entry_rows,
             signature_anchors=sig_anchor_rows,
             trusted_historical_s8_keys=pinned_s8_keys,
         )
+        for rec in self.organism.harness.memory.griot.narrative_records:
+            self._persisted_griot_record_ids.add(rec.record_id)
+        for tr in self.organism.harness.memory.griot.primordial_seed_truths:
+            self._persisted_griot_truth_ids.add(tr.truth_id)
 
         # Restore persisted security state (mutating shared sets in place so Guardian sees them!)
         sec_rows = self.store.load_and_verify_memory("SECURITY_STATE")
@@ -835,7 +878,7 @@ class SionSessionEngine:
             "lineage_records_restored": len(lin_rows),
             "lineage_entries_restored": len(lineage_entry_rows),
             "signature_anchors_restored": len(sig_anchor_rows),
-            "griot_records_restored": len(griot_rows),
+            "griot_records_restored": griot_restored,
             "contained_components_restored": contained_restored,
             "revoked_leases_restored": revoked_restored,
             "used_unlock_nonces_restored": nonces_restored,
@@ -1064,22 +1107,8 @@ class SionSessionEngine:
                 recorded_at=now_utc,
                 signer=self._memory_signer,
             )
-            self.store.save_memory_record(
-                memory_id=f"griot_{res.mission_id}",
-                store_kind="GRIOT",
-                mission_id=res.mission_id,
-                record={
-                    "mission_id": res.mission_id,
-                    "creator_display_name": res.creator_attribution.creator_display_name,
-                    "creator_id": res.creator_attribution.creator_id,
-                    "origin_seed_id": res.creator_attribution.origin_seed_id,
-                    "status": res.status,
-                    "narrative_summary": res.user_response,
-                    "recorded_at": now_utc,
-                },
-                recorded_at=now_utc,
-                signer=self._memory_signer,
-            )
+            # Persist all signed SIG-7 GriotNarrativeRecords and custom PrimordialSeedTruths (zero unsigned fallback dicts!)
+            self.persist_griot_state(now_utc=now_utc)
             self.store.save_memory_record(
                 memory_id=f"trace_{res.mission_id}",
                 store_kind="EXECUTION_GRAPH_TRACE",

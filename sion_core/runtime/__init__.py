@@ -132,6 +132,21 @@ from sion_core.runtime.expert_runtime import (
     ExpertConsultationSession,
     ExpertRuntimeOrgan,
 )
+from sion_core.runtime.griot import (
+    GRIOT_AUTHORIZED_TRANSMISSION_CONSUMERS,
+    GRIOT_EMPIRICAL_CATEGORIES,
+    GRIOT_EPISTEMIC_CATEGORIES,
+    ConceptLineagePath,
+    GriotAccessError,
+    GriotAntiErasureError,
+    GriotContextPackage,
+    GriotEngine,
+    GriotError,
+    GriotNarrativeRecord,
+    GriotPerspective,
+    GriotValidationError,
+    PrimordialSeedTruth,
+)
 from sion_core.runtime.interactive_loop import SionInteractiveLoop
 from sion_core.runtime.execution_engine import (
     B11ProductEnforcementBoundary,
@@ -522,6 +537,19 @@ __all__ = [
     "is_permitted_llm_caller",
     "validate_artifact_registration",
     "validate_signature_stage_policy",
+    "GRIOT_AUTHORIZED_TRANSMISSION_CONSUMERS",
+    "GRIOT_EMPIRICAL_CATEGORIES",
+    "GRIOT_EPISTEMIC_CATEGORIES",
+    "ConceptLineagePath",
+    "GriotAccessError",
+    "GriotAntiErasureError",
+    "GriotContextPackage",
+    "GriotEngine",
+    "GriotError",
+    "GriotNarrativeRecord",
+    "GriotPerspective",
+    "GriotValidationError",
+    "PrimordialSeedTruth",
     "verify_architectural_compliance",
     "verify_folder_package_authority",
 ]

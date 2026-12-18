@@ -53,6 +53,7 @@ from sion_core.runtime.contracts import (
     verify_harness_contract,
 )
 from sion_core.runtime.mco import MCOCorrectionMarker
+from sion_core.runtime.griot import GriotEngine, GriotNarrativeRecord
 from sion_core.runtime.memory_pyramid import (
     GatekeeperRefusal,
     LineageIndexEntry,
@@ -1880,9 +1881,15 @@ class MemorySystemOrgan:
         self._lineage_index: dict[str, tuple[str, ...]] = {}
         self._lineage_entries: list[LineageIndexEntry] = []
         self._signature_anchors: list[SignatureAnchorEntry] = []
+        self.griot = GriotEngine(signer=signer, key_registry=core.key_registry)
         self._griot_wisdom_archive: list[dict[str, Any]] = []
         self._offline_handoff_queue: list[HarnessContractEnvelope] = []
         self._trusted_historical_s8_keys: dict[str, set[str]] = {}
+
+    @property
+    def griot_records(self) -> tuple[GriotNarrativeRecord, ...]:
+        """Read-only SIG-7 Griot narrative & contextual continuity records."""
+        return self.griot.narrative_records
 
     @property
     def regenerative_records(self) -> tuple[dict[str, Any], ...]:
@@ -2114,10 +2121,11 @@ class MemorySystemOrgan:
         regenerative: tuple[dict[str, Any], ...] = (),
         lineage: tuple[dict[str, Any], ...] = (),
         griot: tuple[dict[str, Any], ...] = (),
+        griot_primordial_truths: tuple[dict[str, Any], ...] = (),
         lineage_entries: tuple[dict[str, Any], ...] = (),
         signature_anchors: tuple[dict[str, Any], ...] = (),
         trusted_historical_s8_keys: dict[str, set[str]] | None = None,
-    ) -> None:
+    ) -> int:
         """Restore cryptographically verified S8 memory pyramid records on cold organism startup."""
         if trusted_historical_s8_keys:
             for kid, pks in trusted_historical_s8_keys.items():
@@ -2144,11 +2152,21 @@ class MemorySystemOrgan:
             if aid and aid not in existing_anc_ids:
                 self._signature_anchors.append(SignatureAnchorEntry.from_dict(anc_dict))
                 existing_anc_ids.add(aid)
-        existing_griot_ids = {r.get("mission_id") for r in self._griot_wisdom_archive}
-        for rec in griot:
-            if rec.get("mission_id") not in existing_griot_ids:
-                self._griot_wisdom_archive.append(dict(rec))
-                existing_griot_ids.add(rec.get("mission_id"))
+        if griot_primordial_truths:
+            self.griot.hydrate_primordial_truths(griot_primordial_truths)
+        griot_restored = self.griot.hydrate_verified_records(
+            griot,
+            trusted_historical_s8_keys=trusted_historical_s8_keys,
+        )
+        # Only append cryptographically verified GriotNarrativeRecord snapshots into _griot_wisdom_archive!
+        existing_griot_record_ids = {
+            r.get("record_id") or r.get("wisdom_id") for r in self._griot_wisdom_archive
+        }
+        for verified_rec in self.griot.narrative_records:
+            if verified_rec.record_id not in existing_griot_record_ids:
+                self._griot_wisdom_archive.append(verified_rec.to_dict())
+                existing_griot_record_ids.add(verified_rec.record_id)
+        return griot_restored
 
     @property
     def lineage_index(self) -> dict[str, tuple[str, ...]]:
@@ -2342,17 +2360,35 @@ class MemorySystemOrgan:
             }
         )
         self._lineage_index[mission_id] = full_chain
-        self._griot_wisdom_archive.append(
-            {
-                "wisdom_id": f"grt_{secrets.token_hex(6)}",
-                "mission_id": mission_id,
-                "domains": list(domains),
-                "origin_seed_id": creator_attribution.origin_seed_id,
-                "creator_id": creator_attribution.creator_id,
-                "sig_id": sig_7_id,
-                "signature_anchor_id": pyr_anchor.anchor_id,
-            }
+        griot_rec = self.griot.preserve_context(
+            mission_id=mission_id,
+            domains=domains,
+            creator_attribution=creator_attribution,
+            contributor_context=(
+                f"Mission originated by {creator_attribution.creator_display_name} "
+                f"({creator_attribution.creator_id}) under Original Seed {creator_attribution.origin_seed_id}."
+            ),
+            origin_circumstances=(
+                f"Verified S0-S8 execution outcome {outcome_envelope.contract_id} "
+                f"and S7 reflection {reflection_envelope.contract_id} across domains {list(domains)}."
+            ),
+            cultural_and_narrative_meaning=(
+                str(outcome_envelope.payload.get("user_response") or "").strip()
+                or f"Verified mission {mission_id} preserving Original Seed lineage and human context."
+            ),
+            epistemic_category="verified_event",
+            decontextualization_warnings=(
+                f"Preserve attribution to {creator_attribution.creator_display_name} "
+                f"({creator_attribution.origin_seed_id}) and mission scope ({', '.join(domains)}) "
+                "before reusing or evolving this knowledge.",
+            ),
+            linked_regenerative_record_ids=(_pyr_rec.record_id, commit_id),
+            lineage_sig_chain=full_chain,
+            signature_anchor_id=pyr_anchor.anchor_id,
+            sig_id=sig_7_id,
+            now_utc=now_utc,
         )
+        self._griot_wisdom_archive.append(griot_rec.to_dict())
 
         rec = MemoryCommitRecord(
             commit_id=commit_id,
